@@ -126,7 +126,7 @@ func (h *WatchListHandler) LookupProductHandler(c echo.Context) error {
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param request body WatchListInputRequest true "상품 URL 또는 상품 코드"
 // @Success 201 {object} response.DataResponse "감시 상품 등록 완료"
-// @Failure 400 {object} response.ErrorResponse "유효하지 않은 입력 또는 판매 중지/미존재 상품"
+// @Failure 400 {object} response.ErrorResponse "유효하지 않은 입력 또는 판매 종료/미존재 상품"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 409 {object} response.ErrorResponse "이미 감시 목록에 등록된 상품"
 // @Failure 500 {object} response.ErrorResponse "서버 내부 오류"
@@ -167,7 +167,7 @@ func (h *WatchListHandler) AddProductHandler(c echo.Context) error {
 	}
 
 	if preview.IsUnavailable || strings.TrimSpace(preview.Name) == "" {
-		return httputil.NewBadRequestError("존재하지 않거나 현재 판매 중지된 상품은 신규 등록할 수 없습니다")
+		return httputil.NewBadRequestError("존재하지 않거나 현재 판매 종료된 상품은 신규 등록할 수 없습니다")
 	}
 
 	item, err := h.store.AddWatchItem(c.Request().Context(), taskID, *preview, h.nowFunc().UTC())

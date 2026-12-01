@@ -31,6 +31,7 @@
 
     appShell: document.getElementById('app-shell'),
     lastCheckedAt: document.getElementById('last-checked-at'),
+    currentUserPill: document.getElementById('current-user-pill'),
     currentUserBadge: document.getElementById('current-user-badge'),
     openAddModalBtn: document.getElementById('open-add-modal-btn'),
     runCollectBtn: document.getElementById('run-collect-btn'),
@@ -312,7 +313,11 @@
   function showApp(user) {
     els.loginOverlay.classList.add('hidden');
     els.appShell.classList.remove('hidden');
-    els.currentUserBadge.textContent = user?.username || '인증됨';
+    const username = user?.username || '인증됨';
+    els.currentUserBadge.textContent = username;
+    if (els.currentUserPill) {
+      els.currentUserPill.title = `로그인 계정: ${username}`;
+    }
   }
 
   async function checkSession() {
@@ -412,7 +417,7 @@
         const isActive = p.product_id === state.selectedProductId;
         const badges = [];
         if (p.is_unavailable) {
-          badges.push('<span class="badge badge-muted">판매 중지</span>');
+          badges.push('<span class="badge badge-muted">판매 종료</span>');
         } else {
           if (p.discount_rate > 0) {
             badges.push(`<span class="badge badge-sale">-${p.discount_rate}%</span>`);
@@ -431,7 +436,7 @@
 
         let priceHtml = '';
         if (p.is_unavailable) {
-          priceHtml = '<span class="price-unavailable">판매 중지 / 품절</span>';
+          priceHtml = '<span class="price-unavailable">판매 종료</span>';
         } else {
           const origHtml = p.price > p.effective_price ? `<span class="price-orig">${formatKRW(p.price)}</span>` : '';
           priceHtml = `<span class="price-now">${formatKRW(p.effective_price)}</span>${origHtml}`;
@@ -448,18 +453,25 @@
           ? `<img class="product-thumb-sm" src="${escapeHtml(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" /><span class="thumb-fallback thumb-fallback-sm hidden" aria-hidden="true">🛍️</span>`
           : `<span class="thumb-fallback thumb-fallback-sm" aria-hidden="true">🛍️</span>`;
 
+        const badgesHtml = badges.length > 0
+          ? `<div class="product-item-badges">${badges.join('')}</div>`
+          : '';
+        const deltaRowHtml = deltaHtml
+          ? `<div class="product-item-delta">${deltaHtml}</div>`
+          : '';
+
         return `
           <button type="button" class="product-item ${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}" role="option" aria-selected="${isActive}">
             ${thumbHtml}
             <div class="product-item-body">
               <div class="product-item-top">
                 <span class="product-item-name">${escapeHtml(p.name || `상품 #${p.product_id}`)}</span>
-                <div>${badges.join(' ')}</div>
               </div>
               <div class="product-item-bottom">
                 <div class="price-group">${priceHtml}</div>
-                <div>${deltaHtml}</div>
+                ${badgesHtml}
               </div>
+              ${deltaRowHtml}
             </div>
           </button>`;
       })
@@ -487,7 +499,7 @@
 
     const badges = [];
     if (p.is_unavailable) {
-      badges.push('<span class="badge badge-muted">판매 중지</span>');
+      badges.push('<span class="badge badge-muted">판매 종료</span>');
     } else if (p.is_lowest_now) {
       badges.push('<span class="badge badge-lowest">역대 최저가 달성</span>');
     }
@@ -538,7 +550,7 @@
 
     // 지표 카드
     if (p.is_unavailable) {
-      els.metricCurrent.textContent = '판매 중지';
+      els.metricCurrent.textContent = '판매 종료';
       els.metricDiscount.classList.add('hidden');
       els.metricOriginal.textContent = p.price > 0 ? `마지막 확인 정가 ${formatKRW(p.price)}` : '현재 구매 불가';
     } else {
@@ -733,11 +745,11 @@
               },
               label: (item) => {
                 if (item.datasetIndex === 2) {
-                  return `역대 최저가 기준: ${formatKRW(item.parsed.y)}`;
+                  return `역대 최저가: ${formatKRW(item.parsed.y)}`;
                 }
                 const meta = item.raw?.meta;
                 if (meta && meta.is_unavailable) {
-                  return `${item.dataset.label}: 판매 중지 / 품절`;
+                  return `${item.dataset.label}: 판매 종료`;
                 }
                 if (item.datasetIndex === 0 && meta) {
                   const rateStr = meta.discount_rate > 0 ? ` (${meta.discount_rate}% 할인)` : '';
@@ -826,7 +838,7 @@
         const badge = reasonLabel(pt.reason);
         let deltaCell = '<span class="delta-flat">-</span>';
         if (pt.is_unavailable) {
-          deltaCell = '<span class="badge badge-muted">판매 중지</span>';
+          deltaCell = '<span class="badge badge-muted">판매 종료</span>';
         } else if (pt.delta != null && pt.delta < 0) {
           deltaCell = `<span class="delta-down">▼ ${krwFmt.format(Math.abs(pt.delta))}원 (${pt.deltaPct}%)</span>`;
         } else if (pt.delta != null && pt.delta > 0) {
@@ -839,7 +851,7 @@
           <tr>
             <td>${formatKSTDateTime(pt.recorded_at)}</td>
             <td><span class="badge ${badge.cls}">${badge.text}</span></td>
-            <td class="num"><strong>${pt.is_unavailable ? '판매 중지' : formatKRW(pt.effective_price)}</strong></td>
+            <td class="num"><strong>${pt.is_unavailable ? '판매 종료' : formatKRW(pt.effective_price)}</strong></td>
             <td class="num">${pt.is_unavailable ? '-' : formatKRW(pt.price)}</td>
             <td class="num">${pt.is_unavailable ? '-' : (pt.discount_rate > 0 ? `${pt.discount_rate}%` : '-')}</td>
             <td class="num">${deltaCell}</td>
@@ -1050,12 +1062,12 @@
         applyThumbElement(els.previewThumbImg, els.previewThumbFallback, pv.image_url, pv.name);
 
         if (pv.is_unavailable || !pv.name) {
-          els.previewStatusBadge.textContent = '판매 중지 / 미존재';
+          els.previewStatusBadge.textContent = '판매 종료 / 미존재';
           els.previewStatusBadge.className = 'badge badge-muted';
           els.previewEffectivePrice.textContent = '구매 불가';
           els.previewOrigPrice.textContent = '';
           els.previewDiscount.classList.add('hidden');
-          els.previewNotice.textContent = '현재 판매 중지되었거나 존재하지 않는 상품은 신규 등록할 수 없습니다.';
+          els.previewNotice.textContent = '현재 판매 종료되었거나 존재하지 않는 상품은 신규 등록할 수 없습니다.';
           els.previewNotice.classList.remove('hidden');
           els.confirmAddBtn.disabled = true;
         } else {

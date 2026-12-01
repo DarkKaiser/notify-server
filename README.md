@@ -44,7 +44,7 @@
 ### 가격 추이 웹 대시보드
 
 - **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`)에 상품별 정가·할인가·실구매가·할인율·판매 상태 이력을 누적 저장하고, 기간별(`7일`~`전체`) 계단형 그래프로 조회
-- **감시 대상 관리**: 웹 대시보드(`/dashboard`)에서 마켓컬리 URL/상품코드 즉시 검증 후 신규 등록, 감시 중지/재개 토글, 제거(이력 보관/완전 삭제 선택), 즉시 가격 수집 실행 지원
+- **감시 대상 관리**: 웹 대시보드(`/dashboard/kurly`)에서 마켓컬리 URL/상품코드 즉시 검증 후 신규 등록, 감시 중지/재개 토글, 제거(이력 보관/완전 삭제 선택), 즉시 가격 수집 실행 지원
 - **단일 바이너리 내장**: `go:embed` + Chart.js v4 로컬 번들로 별도 프론트엔드 서버나 외부 CDN 없이 동작
 - **세션 인증 보호**: 아이디·비밀번호(`bcrypt` 해시 지원) 기반 `HttpOnly; SameSite=Strict` 서명 쿠키 인증 및 아이디 저장 기능
 
@@ -58,7 +58,7 @@
 ```mermaid
 graph TD
     User[User / External App] -->|HTTP Request| API[Notify API]
-    Browser[Web Browser] -->|"/dashboard & Session Cookie"| API
+    Browser[Web Browser] -->|"/dashboard/kurly & Session Cookie"| API
     Scheduler[Task Scheduler] -->|Trigger| TaskService
 
     subgraph Notify Server
@@ -144,7 +144,7 @@ swag init -g cmd/notify-server/main.go
 go run cmd/notify-server/main.go
 ```
 
-> 로컬 실행 시 `notify-server.json` 설정 파일이 필요합니다.
+> 로컬 실행 시 `secrets/notify-server.개발.json`이 존재하면 최우선 로드하며, 없을 경우 프로젝트 루트의 `notify-server.json`을 로드합니다.
 
 ## 설정 가이드
 
@@ -221,22 +221,22 @@ go run cmd/notify-server/main.go
 
 ### 주요 설정 항목
 
-| 항목                            | 설명                            | 필수             |
-| ------------------------------- | ------------------------------- | ---------------- |
-| `debug`                         | 디버그 모드 활성화              | 아니오           |
-| `http_retry.max_retries`        | HTTP 요청 최대 재시도 횟수      | 아니오           |
-| `http_retry.retry_delay`        | 재시도 대기 시간                | 아니오           |
-| `notifier.default_notifier_id`  | 기본 알림 채널 ID                                        | 예               |
-| `notifier.telegrams`            | Telegram 봇 설정                                         | 예               |
-| `tasks`                         | 실행할 작업 목록                | 예               |
-| `notify_api.ws.listen_port`     | API 서버 포트                   | 예               |
-| `notify_api.ws.tls_server`      | HTTPS 사용 여부                 | 아니오           |
-| `notify_api.ws.tls_cert_file`   | TLS 인증서 파일 경로            | HTTPS 사용 시 예 |
-| `notify_api.ws.tls_key_file`    | TLS 키 파일 경로                | HTTPS 사용 시 예 |
-| `notify_api.cors.allow_origins` | CORS 허용 도메인 목록                                    | 아니오           |
-| `notify_api.dashboard.username` | 웹 대시보드 로그인 아이디                                | 대시보드 사용 시 |
-| `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원) | 대시보드 사용 시 |
-| `notify_api.applications`       | API 접근 허용 애플리케이션 목록                          | 예               |
+| 항목                            | 설명                                                       | 필수                  |
+| ------------------------------- | ---------------------------------------------------------- | --------------------- |
+| `debug`                         | 디버그 모드 활성화                                         | 아니오                |
+| `http_retry.max_retries`        | HTTP 요청 최대 재시도 횟수 (기본값: `3`)                   | 아니오                |
+| `http_retry.retry_delay`        | 재시도 대기 시간 (기본값: `2s`)                            | 아니오                |
+| `notifier.default_notifier_id`  | 기본 알림 채널 ID                                          | 예                    |
+| `notifier.telegrams`            | Telegram 봇 설정                                           | 예                    |
+| `tasks`                         | 실행할 작업 목록                                           | 아니오                |
+| `notify_api.ws.listen_port`     | API 서버 포트 (기본값: `8080`)                             | 아니오                |
+| `notify_api.ws.tls_server`      | HTTPS 사용 여부                                            | 아니오                |
+| `notify_api.ws.tls_cert_file`   | TLS 인증서 파일 경로                                       | HTTPS 사용 시 예      |
+| `notify_api.ws.tls_key_file`    | TLS 키 파일 경로                                           | HTTPS 사용 시 예      |
+| `notify_api.cors.allow_origins` | CORS 허용 도메인 목록 (`*` 단독 또는 명시적 Origin 목록)   | 예                    |
+| `notify_api.dashboard.username` | 웹 대시보드 로그인 아이디 (`password`와 쌍으로 설정)       | 대시보드 사용 시      |
+| `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원) | 대시보드 사용 시      |
+| `notify_api.applications`       | 외부 알림 API 접근 허용 애플리케이션 목록                  | 외부 알림 API 사용 시 |
 
 > **대시보드 계정 보안 팁**: `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다. 또한 `NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD` 환경변수로도 주입할 수 있습니다.
 
@@ -306,30 +306,30 @@ curl -X POST "http://localhost:2443/api/v1/notifications?app_key=your-secret-key
 
 서버 실행 후 웹 대시보드와 Swagger UI를 확인할 수 있습니다.
 
-- **웹 대시보드**: `https://api.darkkaiser.com:2443/dashboard` (`/` 접근 시 자동 리다이렉트)
+- **웹 대시보드 (마켓컬리)**: `https://api.darkkaiser.com:2443/dashboard/kurly` (`/`·`/dashboard` 접근 시 자동 리다이렉트)
 - **Swagger UI**: `https://api.darkkaiser.com:2443/swagger/index.html`
 - **Health Check**: `https://api.darkkaiser.com:2443/health`
 - **Version Info**: `https://api.darkkaiser.com:2443/version`
 
 ### 주요 엔드포인트
 
-| 엔드포인트                                        | 메서드 | 설명                                                         | 인증 필요        |
-| ------------------------------------------------- | ------ | ------------------------------------------------------------ | ---------------- |
-| `/dashboard`                                      | GET    | 내장 웹 대시보드 UI (`go:embed` 정적 자산)                   | 페이지 내 로그인 |
-| `/health`                                         | GET    | 서버 상태 확인 (uptime, 의존성 상태)                         | 아니오           |
-| `/version`                                        | GET    | 빌드 정보 확인 (Git 커밋, 빌드 날짜, Go 버전)                | 아니오           |
-| `/api/v1/notifications`                           | POST   | 알림 메시지 게시 (권장)                                      | 예 (App Key)     |
-| `/api/v1/notice/message`                          | POST   | 알림 메시지 전송 (레거시, 하위 호환성 유지)                  | 예 (App Key)     |
-| `/api/v1/auth/login`                              | POST   | 대시보드 로그인 (`HttpOnly` 서명 세션 쿠키 발급, 7일 유효)   | 아니오           |
-| `/api/v1/auth/logout`                             | POST   | 대시보드 로그아웃 (세션 쿠키 만료)                           | 아니오           |
-| `/api/v1/auth/me`                                 | GET    | 현재 로그인된 대시보드 세션 사용자 확인                      | 예 (세션 쿠키)   |
-| `/api/v1/price-history/:task_id/products`         | GET    | 대시보드 요약 KPI 및 필터·검색·정렬된 상품 목록 조회         | 예 (세션 쿠키)   |
-| `/api/v1/price-history/:task_id/products/:id`     | GET    | 특정 상품의 상세 정보·기간 통계·시계열 가격 변동 이력 조회   | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/lookup`              | POST   | 마켓컬리 상품 URL/코드 즉시 검증 및 미리보기(상품명·가격·이미지) | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/products`            | POST   | 마켓컬리 상품 즉시 검증 후 감시 대상 등록 및 초기 이력 기록  | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/products/:id`        | PATCH  | 특정 상품 감시 중지(`false`) / 감시 재개(`true`) 토글        | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/products/:id`        | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제) | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/run`                 | POST   | 가격 수집 작업 즉시 백그라운드 실행                          | 예 (세션 쿠키)   |
+| 엔드포인트                                           | 메서드 | 설명                                                              | 인증 필요        |
+| ---------------------------------------------------- | ------ | ----------------------------------------------------------------- | ---------------- |
+| `/dashboard/kurly`                                   | GET    | 마켓컬리 가격 추이 웹 대시보드 UI (`/`·`/dashboard` 리다이렉트)   | 페이지 내 로그인 |
+| `/health`                                            | GET    | 서버 상태 확인 (uptime, 의존성 상태)                              | 아니오           |
+| `/version`                                           | GET    | 빌드 정보 확인 (Git 커밋, 빌드 날짜, Go 버전)                     | 아니오           |
+| `/api/v1/notifications`                              | POST   | 알림 메시지 게시 (권장)                                           | 예 (App Key)     |
+| `/api/v1/notice/message`                             | POST   | 알림 메시지 전송 (레거시, 하위 호환성 유지)                       | 예 (App Key)     |
+| `/api/v1/auth/login`                                 | POST   | 대시보드 로그인 (`HttpOnly` 서명 세션 쿠키 발급, 7일 유효)        | 아니오           |
+| `/api/v1/auth/logout`                                | POST   | 대시보드 로그아웃 (세션 쿠키 만료)                                | 아니오           |
+| `/api/v1/auth/me`                                    | GET    | 현재 로그인된 대시보드 세션 사용자 확인                           | 예 (세션 쿠키)   |
+| `/api/v1/price-history/:task_id/products`            | GET    | 대시보드 요약 KPI 및 필터·검색·정렬된 상품 목록 조회              | 예 (세션 쿠키)   |
+| `/api/v1/price-history/:task_id/products/:product_id` | GET   | 특정 상품의 상세 정보·기간 통계·시계열 가격 변동 이력 조회        | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/lookup`                 | POST   | 마켓컬리 상품 URL/코드 즉시 검증 및 미리보기(상품명·가격·이미지)  | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products`               | POST   | 마켓컬리 상품 즉시 검증 후 감시 대상 등록 및 초기 이력 기록       | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products/:product_id`   | PATCH  | 특정 상품 감시 중지(`false`) / 감시 재개(`true`) 토글             | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products/:product_id`   | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제)     | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/run`                    | POST   | 가격 수집 작업 즉시 백그라운드 실행                               | 예 (세션 쿠키)   |
 
 ## 개발 가이드
 
@@ -468,34 +468,36 @@ Jenkins를 통한 자동화된 빌드 및 배포 파이프라인이 구축되어
 
 ### 파이프라인 단계
 
-| 단계               | 설명                    | 주요 작업                                |
-| ------------------ | ----------------------- | ---------------------------------------- |
-| 환경 검증          | 필수 환경 변수 확인     | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` |
-| 소스 체크아웃      | Git 소스 코드 체크아웃  | 서브모듈 포함                            |
-| 테스트 & 품질 검사 | 테스트 및 커버리지 수집 | `go test`, `coverage.out` 아카이빙       |
-| 이미지 빌드        | Docker 이미지 빌드      | `latest`, `{빌드번호}-{커밋해시}` 태그   |
-| 컨테이너 배포      | 새 컨테이너 실행        | 기존 컨테이너 안전 교체                  |
-| 이미지 정리        | 오래된 이미지 삭제      | 최근 5개 버전만 유지                     |
-| 알림 전송          | 빌드 결과 알림          | Telegram 메시지 전송                     |
+| 단계               | 설명                    | 주요 작업                                        |
+| ------------------ | ----------------------- | ------------------------------------------------ |
+| 환경 검증          | 필수 환경 변수 확인     | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`         |
+| 소스 체크아웃      | Git 소스 코드 체크아웃  | 서브모듈 포함 (`master` 브랜치)                  |
+| 테스트 & 품질 검사 | 테스트 및 커버리지 수집 | `Dockerfile` `builder` 타겟, `coverage.out` 아카이빙 |
+| 이미지 빌드        | Docker 이미지 빌드      | `latest`, `{APP_VERSION}` 태그 (`git describe`)  |
+| 컨테이너 배포      | 새 컨테이너 실행        | 기존 컨테이너 안전 교체                          |
+| 이미지 정리        | 오래된 이미지 삭제      | dangling 제거 및 최근 5개 버전만 유지            |
+| 알림 전송          | 빌드 결과 알림          | Telegram 메시지 전송                             |
 
 ### 빌드 메타데이터
 
-빌드된 이미지에는 다음 정보가 포함됩니다:
+빌드된 이미지에는 다음 인자가 바이너리(`internal/pkg/version`)와 OCI 레이블에 주입됩니다:
 
-| 메타데이터     | 설명              | 예시                   |
-| -------------- | ----------------- | ---------------------- |
-| `GIT_COMMIT`   | Git 커밋 해시     | `abc1234`              |
-| `BUILD_DATE`   | 빌드 시간 (UTC)   | `2025-12-01T14:00:00Z` |
-| `BUILD_NUMBER` | Jenkins 빌드 번호 | `100`                  |
+| 메타데이터        | 설명                        | 예시                   |
+| ----------------- | --------------------------- | ---------------------- |
+| `APP_VERSION`     | Git 태그 또는 커밋 기반 버전 | `v1.0.0`, `abc1234`    |
+| `GIT_COMMIT_HASH` | Git 커밋 해시 (short)       | `abc1234`              |
+| `GIT_TREE_STATE`  | Git 작업 트리 상태          | `clean` / `dirty`      |
+| `BUILD_DATE`      | 빌드 시간 (UTC)             | `2025-12-01T14:00:00Z` |
+| `BUILD_NUMBER`    | Jenkins 빌드 번호           | `100`                  |
 
 ### 버전 관리
 
-| 태그                    | 설명           | 용도          |
-| ----------------------- | -------------- | ------------- |
-| `latest`                | 항상 최신 빌드 | 프로덕션 배포 |
-| `{빌드번호}-{커밋해시}` | 특정 버전      | 롤백, 디버깅  |
+| 태그            | 설명                                    | 용도          |
+| --------------- | --------------------------------------- | ------------- |
+| `latest`        | 항상 최신 빌드                          | 프로덕션 배포 |
+| `{APP_VERSION}` | `git describe --tags --always --dirty`  | 롤백, 디버깅  |
 
-예시: `100-abc1234`, `101-def5678`
+예시: `v1.0.0`, `abc1234`
 
 ### 롤백
 

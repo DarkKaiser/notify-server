@@ -295,7 +295,7 @@ info:
     - 알림 메시지 전송
     - 다양한 알림 채널 지원 (Telegram 등)
     - 애플리케이션별 인증 및 권한 관리
-    - 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard)
+    - 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard/kurly)
     - 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행
 
     ## 인증 방법
@@ -652,7 +652,7 @@ paths:
           schema:
             $ref: '#/definitions/response.DataResponse'
         "400":
-          description: 유효하지 않은 입력 또는 판매 중지/미존재 상품
+          description: 유효하지 않은 입력 또는 판매 종료/미존재 상품
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "401":

@@ -87,8 +87,8 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 
 **감시 목록 관리 (SQLite 이관 및 웹 대시보드)**
 
-- 서버 기동 또는 첫 수집 시 `watch_list_file`에 지정된 CSV 파일의 감시 목록을 `data/kurly_price_history.db`(`watch_list` 테이블)로 **최초 1회 자동 가져오기**합니다. (`watch_list_meta` 플래그로 멱등성을 보장하여, 이후 대시보드에서 삭제한 상품이 기존 CSV에서 다시 부활하지 않습니다.)
-- 초기 이관 이후에는 웹 대시보드(`/dashboard`)에서 다음 작업을 직접 수행할 수 있습니다:
+- 서버 기동 또는 첫 수집 시 `watch_list_file`에 지정된 CSV 파일의 감시 목록을 `data/kurly_price_history.db`(`watch_list` 테이블)로 **최초 1회 자동 가져오기**합니다. (`watch_list_meta` 플래그로 멱등성을 보장하여, 서버가 재시작되어도 CSV를 다시 읽지 않으며 대시보드에서 삭제한 상품이 부활하지 않습니다. 다만 `watch_list_file` 설정 키는 `.csv` 형식 검증을 위해 설정 파일에 유지해야 합니다.)
+- 초기 이관 이후에는 웹 대시보드(`/dashboard/kurly`)에서 다음 작업을 직접 수행할 수 있습니다:
   - **새 상품 등록**: 마켓컬리 상품 URL 또는 숫자 코드 입력 → 서버가 즉시 상품명·대표 이미지·현재가를 검증 후 등록
   - **감시 중지 / 재개**: 크롤링 및 알림 대상에서 일시 제외(`감시 중지`)하거나 복원(`감시 재개`)
   - **감시 대상 제거**: 감시 대상에서 제외(기본: 과거 가격 이력 보관 / 체크박스 선택 시 과거 이력까지 완전 삭제)
@@ -150,9 +150,11 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 
 **설정 옵션**
 
-| 옵션       | 설명                                      | 필수 |
-| ---------- | ----------------------------------------- | ---- |
-| `app_path` | 로또 예측 Java 애플리케이션 디렉토리 경로 | 예   |
+| 옵션       | 설명                                                                     | 필수 |
+| ---------- | ------------------------------------------------------------------------ | ---- |
+| `app_path` | 로또 예측 Java 애플리케이션(`lottoprediction-1.0.0.jar`) 디렉터리 경로   | 예   |
+
+> **전제 조건**: 실행 환경에 `java` 명령이 설치되어 있어야 하며, `app_path` 내부에 `lottoprediction-1.0.0.jar` 파일이 존재해야 합니다.
 
 **알림 내용**
 
@@ -297,7 +299,7 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 | `query`                     | 검색 키워드                                   | 예                    |
 | `filters.included_keywords` | 포함되어야 할 키워드 (쉼표로 구분)            | 아니오                |
 | `filters.excluded_keywords` | 제외할 키워드 (쉼표로 구분)                   | 아니오                |
-| `filters.price_less_than`   | 최대 가격 (원)                                | 아니오 (0보다 커야함) |
+| `filters.price_less_than`   | 최대 가격 (원, 미만 조건)                     | 예 (0보다 큰 양수) |
 | `page_fetch_delay_ms`       | 페이지 수집 간 대기 시간 밀리초 (기본값: 100) | 아니오                |
 
 **알림 내용**
@@ -495,4 +497,4 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 
 1. **로그인 시 503 오류**: `notify-server.json`의 `notify_api.dashboard.username`/`password` 또는 환경변수(`NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD`)가 설정되었는지 확인
 2. **컨테이너 재시작 후 데이터 유실**: Docker 실행 시 `/usr/local/app` 볼륨이 호스트 경로에 정상 마운트되어 `data/kurly_price_history.db`가 보존되는지 확인
-3. **기존 CSV 변경이 반영되지 않음**: 최초 1회 SQLite 이관 완료 후에는 `data/kurly_price_history.db`가 기준 원본이므로 웹 대시보드(`/dashboard`)에서 감시 대상을 직접 추가·수정·제거하세요
+3. **기존 CSV 변경이 반영되지 않음**: 최초 1회 SQLite 이관 완료 후에는 `data/kurly_price_history.db`가 기준 원본이므로 웹 대시보드(`/dashboard/kurly`)에서 감시 대상을 직접 추가·수정·제거하세요
