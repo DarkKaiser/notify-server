@@ -13,7 +13,12 @@ import (
 //go:embed static/*
 var staticFiles embed.FS
 
-// RegisterRoutes Echo 서버에 내장 웹 대시보드(/dashboard) 라우트를 등록합니다.
+const (
+	// kurlyDashboardPath 마켓컬리 가격 추이 대시보드의 정식 경로입니다.
+	kurlyDashboardPath = "/dashboard/kurly"
+)
+
+// RegisterRoutes Echo 서버에 내장 웹 대시보드(/dashboard/kurly) 라우트를 등록합니다.
 func RegisterRoutes(e *echo.Echo) {
 	if e == nil {
 		panic("Echo 인스턴스는 필수입니다")
@@ -36,19 +41,26 @@ func RegisterRoutes(e *echo.Echo) {
 		return c.HTMLBlob(http.StatusOK, data)
 	}
 
-	// 루트 접근 시 대시보드로 안내 리다이렉트
-	e.GET("/", func(c echo.Context) error {
-		return c.Redirect(http.StatusFound, "/dashboard")
-	})
+	redirectToDefaultDashboard := func(c echo.Context) error {
+		return c.Redirect(http.StatusFound, kurlyDashboardPath)
+	}
 
-	e.GET("/dashboard", serveIndex)
-	e.GET("/dashboard/", serveIndex)
+	// 루트 및 대시보드 진입 경로 접근 시 기본 대시보드(/dashboard/kurly)로 안내 리다이렉트
+	e.GET("/", redirectToDefaultDashboard)
+	e.GET("/dashboard", redirectToDefaultDashboard)
+	e.GET("/dashboard/", redirectToDefaultDashboard)
+
+	// 마켓컬리 가격 추이 대시보드
+	e.GET(kurlyDashboardPath, serveIndex)
+	e.GET(kurlyDashboardPath+"/", serveIndex)
+
+	// 대시보드 공용 정적 자산 서빙 (/dashboard/css/*, /dashboard/js/* 등)
 	e.GET("/dashboard/*", func(c echo.Context) error {
 		relPath := strings.TrimPrefix(c.Param("*"), "/")
 		cleanPath := path.Clean("/" + relPath)
 		trimmed := strings.TrimPrefix(cleanPath, "/")
 		if trimmed == "" || trimmed == "." {
-			return serveIndex(c)
+			return redirectToDefaultDashboard(c)
 		}
 
 		if _, err := fs.Stat(subFS, trimmed); err != nil {

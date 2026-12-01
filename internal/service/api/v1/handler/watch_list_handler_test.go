@@ -364,7 +364,7 @@ func TestWatchListHandler_AddProductHandler(t *testing.T) {
 			expectedErrMsg: "상품 정보를 검증하지 못했습니다",
 		},
 		{
-			name:        "실패: 판매 중지 상품 등록 거부 (400)",
+			name:        "실패: 판매 종료 상품 등록 거부 (400)",
 			taskIDParam: "KURLY",
 			reqBody:     WatchListInputRequest{Input: "9999"},
 			lookupFn: func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
@@ -373,7 +373,7 @@ func TestWatchListHandler_AddProductHandler(t *testing.T) {
 				return p, nil
 			},
 			expectedStatus: http.StatusBadRequest,
-			expectedErrMsg: "판매 중지된 상품은 신규 등록할 수 없습니다",
+			expectedErrMsg: "판매 종료된 상품은 신규 등록할 수 없습니다",
 		},
 		{
 			name:        "실패: 상품명이 비어 있는 경우 등록 거부 (400)",
@@ -385,7 +385,7 @@ func TestWatchListHandler_AddProductHandler(t *testing.T) {
 				return p, nil
 			},
 			expectedStatus: http.StatusBadRequest,
-			expectedErrMsg: "판매 중지된 상품은 신규 등록할 수 없습니다",
+			expectedErrMsg: "판매 종료된 상품은 신규 등록할 수 없습니다",
 		},
 		{
 			name:        "실패: 이미 등록된 상품 중복 등록 (409)",

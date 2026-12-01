@@ -41,7 +41,7 @@ import (
 // @description - 알림 메시지 전송
 // @description - 다양한 알림 채널 지원 (Telegram 등)
 // @description - 애플리케이션별 인증 및 권한 관리
-// @description - 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard)
+// @description - 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard/kurly)
 // @description - 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행
 // @description
 // @description ## 인증 방법

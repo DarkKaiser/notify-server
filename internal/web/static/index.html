@@ -51,12 +51,20 @@
         </div>
       </div>
       <div class="header-actions">
-        <span id="current-user-badge" class="user-pill"></span>
         <button id="open-add-modal-btn" type="button" class="btn btn-primary">+ 상품 등록</button>
         <button id="run-collect-btn" type="button" class="btn btn-outline" title="마켓컬리 전체 감시 상품 가격을 지금 즉시 수집합니다">지금 수집 실행</button>
         <button id="refresh-btn" type="button" class="btn btn-ghost" title="새로고침">새로고침</button>
         <button id="theme-toggle-btn" type="button" class="btn btn-ghost" title="다크 모드 전환">테마 전환</button>
-        <button id="logout-btn" type="button" class="btn btn-outline">로그아웃</button>
+        <div class="header-account" aria-label="로그인 계정">
+          <span id="current-user-pill" class="user-pill" title="로그인 계정">
+            <svg class="user-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <span id="current-user-badge" class="user-pill-name"></span>
+          </span>
+          <button id="logout-btn" type="button" class="btn btn-outline">로그아웃</button>
+        </div>
       </div>
     </header>
 
@@ -78,7 +86,7 @@
         <span class="kpi-sub">수집 이력 중 최저</span>
       </button>
       <button type="button" class="kpi-card accent-muted" data-status-jump="unavailable">
-        <span class="kpi-label">품절 / 판매 중지</span>
+        <span class="kpi-label">판매 종료</span>
         <strong id="kpi-unavailable" class="kpi-value">0</strong>
         <span class="kpi-sub">감시 종료 <span id="kpi-unwatched">0</span>건</span>
       </button>
@@ -97,7 +105,7 @@
             <button type="button" class="chip active" data-status="watched">감시 중</button>
             <button type="button" class="chip" data-status="on_sale">할인 중</button>
             <button type="button" class="chip" data-status="lowest">역대 최저가</button>
-            <button type="button" class="chip" data-status="unavailable">판매 중지</button>
+            <button type="button" class="chip" data-status="unavailable">판매 종료</button>
             <button type="button" class="chip" data-status="unwatched">감시 종료</button>
             <button type="button" class="chip" data-status="all">전체</button>
           </div>

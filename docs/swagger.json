@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "웹 스크래핑을 통해 수집한 정보를 알림으로 전송하는 서버의 REST API입니다.\n\n이 API를 사용하면 외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송할 수 있습니다.\n\n## 주요 기능\n- 알림 메시지 전송\n- 다양한 알림 채널 지원 (Telegram 등)\n- 애플리케이션별 인증 및 권한 관리\n- 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard)\n- 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행\n\n## 인증 방법\n### 1. 알림 발송 API (`/api/v1/notifications`)\n사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 `notify_api.applications`에 애플리케이션을 등록한 후\n`X-Application-Id` + `X-App-Key` 헤더(또는 레거시 `app_key` 쿼리 파라미터)로 전달합니다.\n\n### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`)\n설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면\n서버가 HMAC-SHA256으로 서명된 `HttpOnly` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.\n비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.",
+        "description": "웹 스크래핑을 통해 수집한 정보를 알림으로 전송하는 서버의 REST API입니다.\n\n이 API를 사용하면 외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송할 수 있습니다.\n\n## 주요 기능\n- 알림 메시지 전송\n- 다양한 알림 채널 지원 (Telegram 등)\n- 애플리케이션별 인증 및 권한 관리\n- 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard/kurly)\n- 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행\n\n## 인증 방법\n### 1. 알림 발송 API (`/api/v1/notifications`)\n사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 `notify_api.applications`에 애플리케이션을 등록한 후\n`X-Application-Id` + `X-App-Key` 헤더(또는 레거시 `app_key` 쿼리 파라미터)로 전달합니다.\n\n### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`)\n설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면\n서버가 HMAC-SHA256으로 서명된 `HttpOnly` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.\n비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.",
         "title": "Notify Server API",
         "termsOfService": "http://swagger.io/terms/",
         "contact": {
@@ -497,7 +497,7 @@
                         }
                     },
                     "400": {
-                        "description": "유효하지 않은 입력 또는 판매 중지/미존재 상품",
+                        "description": "유효하지 않은 입력 또는 판매 종료/미존재 상품",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
