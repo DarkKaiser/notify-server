@@ -21,6 +21,10 @@ const (
 
 	// defaultDBPath 마켓컬리 가격 이력 SQLite DB의 기본 저장 경로입니다.
 	defaultDBPath = "data/kurly_price_history.db"
+
+	// initTimeout SQLite 연결·PRAGMA·스키마 초기화에 허용하는 최대 대기 시간입니다.
+	// 저사양 ARM 서버나 컨테이너 I/O 경합 상황에서도 WAL 전환(fsync)이 안정적으로 완료되도록 여유 있게 설정합니다.
+	initTimeout = 30 * time.Second
 )
 
 // kstLocation 일별 기준점(heartbeat) 날짜 경계 판별에 사용하는 한국 표준시(UTC+9)입니다.
@@ -74,7 +78,7 @@ func NewStore(dbPath string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), initTimeout)
 	defer cancel()
 
 	if err := db.PingContext(ctx); err != nil {
@@ -82,15 +86,24 @@ func NewStore(dbPath string) (*Store, error) {
 		return nil, apperrors.Wrap(err, apperrors.System, "가격 이력 SQLite DB 연결 확인 실패")
 	}
 
+	var pragmas []string
 	if !isMemory {
-		if _, err := db.ExecContext(ctx, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;"); err != nil {
-			_ = db.Close()
-			return nil, apperrors.Wrap(err, apperrors.System, "가격 이력 SQLite PRAGMA 설정 실패")
+		pragmas = []string{
+			"PRAGMA busy_timeout=5000;",
+			"PRAGMA journal_mode=WAL;",
+			"PRAGMA synchronous=NORMAL;",
+			"PRAGMA foreign_keys=ON;",
 		}
 	} else {
-		if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys=ON;"); err != nil {
+		pragmas = []string{
+			"PRAGMA foreign_keys=ON;",
+		}
+	}
+
+	for _, pragma := range pragmas {
+		if _, err := db.ExecContext(ctx, pragma); err != nil {
 			_ = db.Close()
-			return nil, apperrors.Wrap(err, apperrors.System, "가격 이력 SQLite PRAGMA 설정 실패")
+			return nil, apperrors.Wrap(err, apperrors.System, fmt.Sprintf("가격 이력 SQLite PRAGMA 설정 실패 (%s)", pragma))
 		}
 	}
 
