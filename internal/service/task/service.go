@@ -58,6 +58,12 @@ type Service struct {
 	// taskResultStore Task가 스크래핑한 결과물(이전 스냅샷 등)을 영속적으로 저장하고 조회하는 저장소입니다.
 	taskResultStore contract.TaskResultStore
 
+	// priceHistoryRecorder 가격 모니터링 Task의 시계열 이력을 기록하는 선택적 저장소입니다.
+	priceHistoryRecorder contract.PriceHistoryRecorder
+
+	// watchListStore 감시 대상 상품 목록을 보관하는 선택적 SQLite 저장소입니다.
+	watchListStore contract.WatchListStore
+
 	// fetcher 모든 Task가 공유하는 HTTP 클라이언트입니다.
 	fetcher fetcher.Fetcher
 
@@ -104,6 +110,21 @@ func NewService(appConfig *config.AppConfig, idGenerator contract.IDGenerator, t
 //   - notificationSender: 알림을 전송할 구현체입니다. nil을 전달하면 Start() 시 오류가 반환됩니다.
 func (s *Service) SetNotificationSender(notificationSender contract.NotificationSender) {
 	s.notificationSender = notificationSender
+}
+
+// SetPriceHistoryRecorder 상품 가격 변동 이력을 기록할 선택적 저장소를 주입합니다.
+func (s *Service) SetPriceHistoryRecorder(recorder contract.PriceHistoryRecorder) {
+	s.priceHistoryRecorder = recorder
+}
+
+// SetWatchListStore 감시 대상 상품 목록을 조회할 선택적 SQLite 저장소를 주입합니다.
+func (s *Service) SetWatchListStore(store contract.WatchListStore) {
+	s.watchListStore = store
+}
+
+// Fetcher Task 서비스가 공유하는 HTTP Fetcher 인스턴스를 반환합니다.
+func (s *Service) Fetcher() fetcher.Fetcher {
+	return s.fetcher
 }
 
 // Start Task 서비스를 시작하고 이벤트 루프를 준비합니다.
@@ -528,12 +549,14 @@ func (s *Service) registerAndRunTask(serviceStopCtx context.Context, req *contra
 	// [단계 3] Task 인스턴스 생성
 	// =====================================================================
 	task, err := cfg.Task.NewTask(provider.NewTaskParams{
-		AppConfig:   s.appConfig,
-		Request:     req,
-		InstanceID:  instanceID,
-		Storage:     s.taskResultStore,
-		Fetcher:     s.fetcher,
-		NewSnapshot: cfg.Command.NewSnapshot,
+		AppConfig:    s.appConfig,
+		Request:      req,
+		InstanceID:   instanceID,
+		Storage:      s.taskResultStore,
+		PriceHistory: s.priceHistoryRecorder,
+		WatchList:    s.watchListStore,
+		Fetcher:      s.fetcher,
+		NewSnapshot:  cfg.Command.NewSnapshot,
 	})
 	if task == nil {
 		applog.WithComponentAndFields(component, applog.Fields{

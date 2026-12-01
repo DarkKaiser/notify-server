@@ -2,15 +2,102 @@ package kurly
 
 import (
 	"context"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
+	"github.com/darkkaiser/notify-server/internal/service/contract"
+	"github.com/darkkaiser/notify-server/internal/service/task/fetcher"
+	"github.com/darkkaiser/notify-server/internal/service/task/scraper"
 	"github.com/darkkaiser/notify-server/pkg/strutil"
 	"github.com/tidwall/gjson"
 )
+
+var kurlyGoodsPathRegex = regexp.MustCompile(`^/goods/(\d+)(?:/.*)?$`)
+
+// ParseProductID 마켓컬리 상품 URL 또는 숫자 상품 코드 문자열에서 양의 정수 상품 ID를 추출합니다.
+//
+// 지원 예시:
+//   - "1001472412"
+//   - "https://www.kurly.com/goods/1001472412"
+//   - "https://www.kurly.com/goods/1001472412?utm_source=..."
+//   - "www.kurly.com/goods/1001472412"
+func ParseProductID(raw string) (int, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, apperrors.New(apperrors.InvalidInput, "상품 코드 또는 마켓컬리 상품 URL을 입력해주세요")
+	}
+
+	// 순수 숫자 상품 코드
+	if id, err := strconv.Atoi(trimmed); err == nil {
+		if id <= 0 {
+			return 0, apperrors.New(apperrors.InvalidInput, "유효한 양수 상품 코드를 입력해주세요")
+		}
+		return id, nil
+	}
+
+	// 스킴이 생략된 URL 보정 (예: www.kurly.com/goods/12345)
+	candidate := trimmed
+	if !strings.Contains(candidate, "://") && strings.Contains(strings.ToLower(candidate), "kurly.com/") {
+		candidate = "https://" + candidate
+	}
+
+	parsed, err := url.Parse(candidate)
+	if err != nil || parsed.Host == "" {
+		return 0, apperrors.New(apperrors.InvalidInput, "올바른 마켓컬리 상품 URL 또는 숫자 상품 코드를 입력해주세요")
+	}
+
+	host := strings.ToLower(parsed.Hostname())
+	if host != "kurly.com" && !strings.HasSuffix(host, ".kurly.com") {
+		return 0, apperrors.New(apperrors.InvalidInput, "마켓컬리(kurly.com) 상품 URL만 등록할 수 있습니다")
+	}
+
+	matches := kurlyGoodsPathRegex.FindStringSubmatch(parsed.Path)
+	if len(matches) != 2 {
+		return 0, apperrors.New(apperrors.InvalidInput, "마켓컬리 상품 상세 URL(/goods/상품번호) 형식이 아닙니다")
+	}
+
+	id, err := strconv.Atoi(matches[1])
+	if err != nil || id <= 0 {
+		return 0, apperrors.New(apperrors.InvalidInput, "상품 번호를 숫자로 해석할 수 없습니다")
+	}
+
+	return id, nil
+}
+
+// FetchProductPreview 상품 URL 또는 코드를 즉시 스크래핑하여 대시보드 등록 전 미리보기 정보를 반환합니다.
+func FetchProductPreview(ctx context.Context, httpFetcher fetcher.Fetcher, rawInput string) (*contract.ProductPreview, error) {
+	if httpFetcher == nil {
+		return nil, apperrors.New(apperrors.Internal, "HTTP Fetcher가 초기화되지 않았습니다")
+	}
+
+	id, err := ParseProductID(rawInput)
+	if err != nil {
+		return nil, err
+	}
+
+	scr := scraper.New(httpFetcher)
+	p, err := fetchProductByScraper(ctx, scr, id)
+	if err != nil {
+		return nil, err
+	}
+
+	return &contract.ProductPreview{
+		ProductID:       strconv.Itoa(p.ID),
+		Name:            p.Name,
+		URL:             p.pageURL(),
+		ImageURL:        p.ImageURL,
+		Price:           p.Price,
+		DiscountedPrice: p.DiscountedPrice,
+		EffectivePrice:  p.effectivePrice(),
+		DiscountRate:    p.DiscountRate,
+		IsUnavailable:   p.IsUnavailable,
+	}, nil
+}
 
 // fetchProduct 상품 ID를 받아 마켓컬리 상품 상세 페이지를 수집하고, 파싱하여 최신 상품 정보를 반환합니다.
 //
@@ -34,11 +121,15 @@ import (
 //   - *product: 수집된 상품 정보 (판매 불가 상품은 IsUnavailable=true로 반환)
 //   - error: HTTP 수집 실패, HTML 파싱 실패, DOM 구조 변경 등의 에러
 func (t *task) fetchProduct(ctx context.Context, id int) (*product, error) {
+	return fetchProductByScraper(ctx, t.Scraper(), id)
+}
+
+func fetchProductByScraper(ctx context.Context, scr scraper.Scraper, id int) (*product, error) {
 	// =====================================================================
 	// [단계 1] 상품 상세 페이지 HTML을 HTTP로 수집합니다.
 	// =====================================================================
 	targetURL := productPageURL(id)
-	doc, err := t.Scraper().FetchHTMLDocument(ctx, targetURL, nil)
+	doc, err := scr.FetchHTMLDocument(ctx, targetURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -126,9 +217,63 @@ func (t *task) fetchProduct(ctx context.Context, id int) (*product, error) {
 		product.Price = price
 		product.DiscountedPrice = discountedPrice
 		product.DiscountRate = discountRate
+		product.ImageURL = extractProductImageURL(doc, nextDataJSON)
 	}
 
 	return product, nil
+}
+
+// extractProductImageURL 마켓컬리 상품 상세 페이지에서 대표 이미지 URL을 3단계 폴백으로 추출합니다.
+//
+//  1. <meta property="og:image"> (가장 안정적인 SEO 메타태그)
+//  2. __NEXT_DATA__ JSON 내부 상품 이미지 필드 (mainImageUrl 등)
+//  3. #product-atf 영역 내 첫 번째 <img> 태그의 src
+func extractProductImageURL(doc *goquery.Document, nextDataJSON string) string {
+	// 1순위: og:image 메타태그
+	if content, exists := doc.Find(`meta[property="og:image"]`).First().Attr("content"); exists {
+		if normalized := normalizeImageURL(content); normalized != "" {
+			return normalized
+		}
+	}
+
+	// 2순위: __NEXT_DATA__ 상품 객체의 대표 이미지 필드
+	jsonImagePaths := []string{
+		"props.pageProps.product.mainImageUrl",
+		"props.pageProps.product.listImageUrl",
+		"props.pageProps.product.productVerticalMediumUrl",
+		"props.pageProps.product.detailImageUrl",
+	}
+	for _, p := range jsonImagePaths {
+		if val := gjson.Get(nextDataJSON, p); val.Exists() && val.Type == gjson.String {
+			if normalized := normalizeImageURL(val.String()); normalized != "" {
+				return normalized
+			}
+		}
+	}
+
+	// 3순위: 상품 상단 섹션(#product-atf) 내 <img> 태그
+	if src, exists := doc.Find("#product-atf img").First().Attr("src"); exists {
+		if normalized := normalizeImageURL(src); normalized != "" {
+			return normalized
+		}
+	}
+
+	return ""
+}
+
+func normalizeImageURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, "//") {
+		trimmed = "https:" + trimmed
+	}
+	lower := strings.ToLower(trimmed)
+	if !strings.HasPrefix(lower, "https://") && !strings.HasPrefix(lower, "http://") {
+		return ""
+	}
+	return trimmed
 }
 
 // extractPriceDetails 상품의 가격 상세 정보(정가, 할인가, 할인율)를 DOM에서 추출합니다.

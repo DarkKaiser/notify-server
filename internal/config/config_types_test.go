@@ -459,4 +459,39 @@ func TestStringers(t *testing.T) {
 		assert.NotContains(t, str, "very-secret-key")
 		assert.Contains(t, str, "***")
 	})
+
+	t.Run("DashboardConfig Masking", func(t *testing.T) {
+		dc := DashboardConfig{
+			Username: "admin",
+			Password: "very-secret-password",
+		}
+		str := dc.String()
+		assert.Contains(t, str, "admin")
+		assert.NotContains(t, str, "very-secret-password")
+		assert.Contains(t, str, "***")
+	})
+}
+
+func TestDashboardConfig_Validate(t *testing.T) {
+	t.Parallel()
+
+	t.Run("둘 다 비어 있으면 통과한다 (선택 설정)", func(t *testing.T) {
+		cfg := DashboardConfig{}
+		require.NoError(t, cfg.validate())
+	})
+
+	t.Run("username과 password가 모두 있으면 통과한다", func(t *testing.T) {
+		cfg := DashboardConfig{Username: "admin", Password: "secret"}
+		require.NoError(t, cfg.validate())
+	})
+
+	t.Run("username만 있으면 실패한다", func(t *testing.T) {
+		cfg := DashboardConfig{Username: "admin"}
+		require.Error(t, cfg.validate())
+	})
+
+	t.Run("password만 있으면 실패한다", func(t *testing.T) {
+		cfg := DashboardConfig{Password: "secret"}
+		require.Error(t, cfg.validate())
+	})
 }

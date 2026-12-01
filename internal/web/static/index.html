@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>마켓컬리 가격 추이 대시보드 | Notify Server</title>
+  <link rel="stylesheet" href="/dashboard/css/dashboard.css" />
+</head>
+<body>
+  <!-- 로그인 화면 -->
+  <div id="login-overlay" class="login-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-badge">K</div>
+        <div>
+          <h1 id="login-title">마켓컬리 가격 추이</h1>
+          <p class="login-subtitle">Notify Server 대시보드 로그인</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form" autocomplete="on">
+        <div class="form-group">
+          <label for="username">아이디</label>
+          <input id="username" name="username" type="text" placeholder="아이디 입력" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="password">비밀번호</label>
+          <input id="password" name="password" type="password" placeholder="비밀번호 입력" required autocomplete="current-password" />
+        </div>
+        <div class="login-options">
+          <label class="checkbox-label">
+            <input id="remember-username" name="remember_username" type="checkbox" />
+            <span>아이디 저장</span>
+          </label>
+        </div>
+        <div id="login-error" class="login-error hidden" role="alert"></div>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-full">로그인</button>
+      </form>
+      <p class="login-hint">로그인 시 안전한 <code>HttpOnly</code> 세션 쿠키가 7일간 유지됩니다.</p>
+    </div>
+  </div>
+
+  <!-- 메인 대시보드 -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="top-header">
+      <div class="header-left">
+        <div class="brand-badge small">K</div>
+        <div>
+          <h1 class="header-title">마켓컬리 가격 추이 대시보드</h1>
+          <p class="header-meta">마지막 수집 확인: <span id="last-checked-at">-</span></p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="current-user-badge" class="user-pill"></span>
+        <button id="open-add-modal-btn" type="button" class="btn btn-primary">+ 상품 등록</button>
+        <button id="run-collect-btn" type="button" class="btn btn-outline" title="마켓컬리 전체 감시 상품 가격을 지금 즉시 수집합니다">지금 수집 실행</button>
+        <button id="refresh-btn" type="button" class="btn btn-ghost" title="새로고침">새로고침</button>
+        <button id="theme-toggle-btn" type="button" class="btn btn-ghost" title="다크 모드 전환">테마 전환</button>
+        <button id="logout-btn" type="button" class="btn btn-outline">로그아웃</button>
+      </div>
+    </header>
+
+    <!-- KPI 요약 카드 -->
+    <section class="kpi-grid" aria-label="요약 통계">
+      <button type="button" class="kpi-card" data-status-jump="watched">
+        <span class="kpi-label">감시 중인 상품</span>
+        <strong id="kpi-watched" class="kpi-value">0</strong>
+        <span class="kpi-sub">현재 활성 감시</span>
+      </button>
+      <button type="button" class="kpi-card accent-sale" data-status-jump="on_sale">
+        <span class="kpi-label">현재 할인 중</span>
+        <strong id="kpi-on-sale" class="kpi-value">0</strong>
+        <span class="kpi-sub">정가 대비 할인 적용</span>
+      </button>
+      <button type="button" class="kpi-card accent-lowest" data-status-jump="lowest">
+        <span class="kpi-label">역대 최저가 달성</span>
+        <strong id="kpi-lowest" class="kpi-value">0</strong>
+        <span class="kpi-sub">수집 이력 중 최저</span>
+      </button>
+      <button type="button" class="kpi-card accent-muted" data-status-jump="unavailable">
+        <span class="kpi-label">품절 / 판매 중지</span>
+        <strong id="kpi-unavailable" class="kpi-value">0</strong>
+        <span class="kpi-sub">감시 종료 <span id="kpi-unwatched">0</span>건</span>
+      </button>
+    </section>
+
+    <!-- 메인 2컬럼 컨텐츠 -->
+    <main class="workspace">
+      <!-- 좌측 상품 목록 -->
+      <aside class="sidebar-panel" aria-label="상품 목록">
+        <div class="sidebar-controls">
+          <div class="search-box">
+            <input id="search-input" type="search" placeholder="상품명 또는 상품코드 검색 (/)" aria-label="상품 검색" />
+          </div>
+
+          <div class="filter-chips" role="tablist" aria-label="상태 필터">
+            <button type="button" class="chip active" data-status="watched">감시 중</button>
+            <button type="button" class="chip" data-status="on_sale">할인 중</button>
+            <button type="button" class="chip" data-status="lowest">역대 최저가</button>
+            <button type="button" class="chip" data-status="unavailable">판매 중지</button>
+            <button type="button" class="chip" data-status="unwatched">감시 종료</button>
+            <button type="button" class="chip" data-status="all">전체</button>
+          </div>
+
+          <div class="list-toolbar">
+            <span id="product-count-label" class="count-label">0개 상품</span>
+            <select id="sort-select" class="sort-select" aria-label="정렬 기준">
+              <option value="discount_rate">할인율 높은순</option>
+              <option value="updated_at">최근 변동순</option>
+              <option value="price_asc">가격 낮은순</option>
+              <option value="price_desc">가격 높은순</option>
+              <option value="name">이름순</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="product-list" class="product-list" role="listbox" aria-label="상품 선택 목록"></div>
+      </aside>
+
+      <!-- 우측 상세 차트 & 이력 -->
+      <section class="detail-panel" aria-label="가격 변동 상세">
+        <div id="detail-empty" class="empty-state">
+          <div class="empty-icon">📈</div>
+          <h2>상품을 선택해 주세요</h2>
+          <p>좌측 목록에서 상품을 선택하면 기간별 가격 변동 그래프와 상세 이력을 확인할 수 있습니다.</p>
+        </div>
+
+        <div id="detail-content" class="detail-content hidden">
+          <!-- 상품 헤더 -->
+          <div class="detail-header">
+            <div class="detail-header-main">
+              <a id="detail-thumb-link" href="#" target="_blank" rel="noopener noreferrer" class="detail-thumb-wrap" title="마켓컬리 상품 페이지 열기">
+                <img id="detail-thumb-img" class="product-thumb-lg hidden" alt="" referrerpolicy="no-referrer" />
+                <span id="detail-thumb-fallback" class="thumb-fallback thumb-fallback-lg" aria-hidden="true">🛍️</span>
+              </a>
+              <div class="detail-title-wrap">
+                <div class="detail-badges" id="detail-badges"></div>
+                <h2 id="detail-name" class="detail-name">-</h2>
+                <div class="detail-submeta">
+                  <span>상품코드: <strong id="detail-code">-</strong></span>
+                  <span class="dot">·</span>
+                  <span>최근 확인: <span id="detail-checked">-</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="detail-header-actions">
+              <button id="toggle-watch-btn" type="button" class="btn btn-outline hidden">감시 중지</button>
+              <button id="readd-watch-btn" type="button" class="btn btn-primary hidden">다시 감시 등록</button>
+              <button id="remove-watch-btn" type="button" class="btn btn-danger-outline hidden">감시 대상 제거</button>
+              <a id="detail-url" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+                마켓컬리에서 보기 ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- 핵심 가격 지표 카드 -->
+          <div class="metric-grid">
+            <div class="metric-card">
+              <span class="metric-label">현재 실구매가</span>
+              <div class="metric-main">
+                <strong id="metric-current" class="metric-value">-</strong>
+                <span id="metric-discount" class="badge badge-sale hidden"></span>
+              </div>
+              <span id="metric-original" class="metric-sub">-</span>
+            </div>
+
+            <div class="metric-card">
+              <span class="metric-label">역대 최저가</span>
+              <div class="metric-main">
+                <strong id="metric-lowest" class="metric-value text-emerald">-</strong>
+              </div>
+              <span id="metric-lowest-at" class="metric-sub">-</span>
+            </div>
+
+            <div class="metric-card">
+              <span class="metric-label">선택 기간 최고가</span>
+              <div class="metric-main">
+                <strong id="metric-period-max" class="metric-value">-</strong>
+              </div>
+              <span id="metric-period-min" class="metric-sub">-</span>
+            </div>
+
+            <div class="metric-card">
+              <span class="metric-label">선택 기간 평균가</span>
+              <div class="metric-main">
+                <strong id="metric-period-avg" class="metric-value">-</strong>
+              </div>
+              <span id="metric-change-count" class="metric-sub">-</span>
+            </div>
+          </div>
+
+          <!-- 차트 카드 -->
+          <div class="chart-card">
+            <div class="chart-toolbar">
+              <div>
+                <h3 class="section-title">가격 변동 추이</h3>
+                <p class="section-desc">실구매가(실선), 정가(회색 점선), 역대 최저가(녹색 기준선)를 시간 순으로 표시합니다.</p>
+              </div>
+              <div class="range-tabs" role="tablist" aria-label="조회 기간">
+                <button type="button" class="range-btn" data-range="7d">7일</button>
+                <button type="button" class="range-btn active" data-range="30d">30일</button>
+                <button type="button" class="range-btn" data-range="90d">90일</button>
+                <button type="button" class="range-btn" data-range="180d">6개월</button>
+                <button type="button" class="range-btn" data-range="1y">1년</button>
+                <button type="button" class="range-btn" data-range="all">전체</button>
+              </div>
+            </div>
+
+            <div class="chart-container">
+              <canvas id="price-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- 가격 변동 이력 테이블 -->
+          <div class="history-card">
+            <div class="history-header">
+              <div>
+                <h3 class="section-title">가격 변동 이력</h3>
+                <p class="section-desc">실제 가격·할인율·판매 상태가 변경된 시점을 최신순으로 보여줍니다.</p>
+              </div>
+              <label class="toggle-label">
+                <input id="show-heartbeat-toggle" type="checkbox" />
+                <span>일별 기준점 포함</span>
+              </label>
+            </div>
+
+            <div class="table-wrap">
+              <table class="history-table">
+                <thead>
+                  <tr>
+                    <th>일시 (KST)</th>
+                    <th>구분</th>
+                    <th class="num">실구매가</th>
+                    <th class="num">정가</th>
+                    <th class="num">할인율</th>
+                    <th class="num">직전 대비</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 새 감시 상품 등록 모달 -->
+  <div id="add-product-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="add-modal-title">새 감시 상품 등록</h2>
+        <button type="button" class="modal-close" data-close-modal="add-product-modal" aria-label="닫기">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">마켓컬리 상품 URL 또는 숫자 상품 코드를 입력하면 즉시 상품명과 현재 가격을 검증합니다.</p>
+        <form id="lookup-form" class="lookup-form">
+          <input id="add-product-input" type="text" placeholder="예: https://www.kurly.com/goods/1001472412 또는 1001472412" required autocomplete="off" />
+          <button id="lookup-btn" type="submit" class="btn btn-outline">상품 조회</button>
+        </form>
+
+        <div id="add-modal-error" class="login-error hidden" role="alert"></div>
+
+        <div id="lookup-preview" class="preview-box hidden">
+          <div class="preview-layout">
+            <div class="preview-thumb-wrap">
+              <img id="preview-thumb-img" class="product-thumb-md hidden" alt="" referrerpolicy="no-referrer" />
+              <span id="preview-thumb-fallback" class="thumb-fallback thumb-fallback-md" aria-hidden="true">🛍️</span>
+            </div>
+            <div class="preview-info">
+              <div class="preview-top">
+                <span id="preview-code" class="badge badge-muted"></span>
+                <span id="preview-status-badge" class="badge"></span>
+              </div>
+              <h3 id="preview-name" class="preview-name">-</h3>
+              <div class="preview-price-row">
+                <strong id="preview-effective-price" class="preview-price">-</strong>
+                <span id="preview-orig-price" class="price-orig"></span>
+                <span id="preview-discount" class="badge badge-sale hidden"></span>
+              </div>
+            </div>
+          </div>
+          <p id="preview-notice" class="preview-notice hidden"></p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="add-product-modal">취소</button>
+        <button id="confirm-resume-btn" type="button" class="btn btn-emerald hidden">감시 재개하기</button>
+        <button id="confirm-add-btn" type="button" class="btn btn-primary" disabled>감시 대상에 등록</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 감시 대상 제거 확인 모달 -->
+  <div id="remove-product-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="remove-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="remove-modal-title">감시 대상 제거</h2>
+        <button type="button" class="modal-close" data-close-modal="remove-product-modal" aria-label="닫기">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          <strong id="remove-target-name">-</strong> (<span id="remove-target-code">-</span>) 상품을 감시 목록에서 제거합니다.
+        </p>
+
+        <div class="danger-option-box">
+          <label class="checkbox-label">
+            <input id="delete-history-checkbox" type="checkbox" />
+            <span><strong>과거 가격 변동 이력까지 완전 삭제</strong></span>
+          </label>
+          <p id="delete-history-hint" class="option-hint">
+            체크하지 않으면 감시 대상에서 제외되며, 과거 가격 그래프 이력은 '감시 종료' 탭에 그대로 보관됩니다.
+          </p>
+        </div>
+        <div id="remove-modal-error" class="login-error hidden" role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close-modal="remove-product-modal">취소</button>
+        <button id="confirm-remove-btn" type="button" class="btn btn-danger">제거하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/dashboard/js/vendor/chart.umd.min.js"></script>
+  <script src="/dashboard/js/app.js"></script>
+</body>
+</html>

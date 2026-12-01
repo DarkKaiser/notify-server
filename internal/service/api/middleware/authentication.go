@@ -96,6 +96,35 @@ func RequireAuthentication(authenticator *auth.Authenticator) echo.MiddlewareFun
 	}
 }
 
+// RequireDashboardAuthentication 대시보드 및 가격 이력 조회 API를 위한 세션 쿠키 전용 인증 미들웨어를 반환합니다.
+//
+// POST /api/v1/auth/login(아이디/비밀번호)으로 발급받은 HttpOnly 서명 세션 쿠키를 검증하며,
+// 검증에 성공하면 사용자 아이디를 Context에 저장합니다.
+func RequireDashboardAuthentication(dashboardAuthenticator *auth.DashboardAuthenticator, sessionManager *auth.SessionManager) echo.MiddlewareFunc {
+	if dashboardAuthenticator == nil {
+		panic("DashboardAuthenticator는 필수입니다")
+	}
+	if sessionManager == nil {
+		panic("SessionManager는 필수입니다")
+	}
+
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			username, err := sessionManager.VerifyCookie(c)
+			if err != nil {
+				return err
+			}
+
+			if !dashboardAuthenticator.IsValidUsername(username) {
+				return auth.ErrUnauthorizedSession
+			}
+
+			auth.SetDashboardUser(c, username)
+			return next(c)
+		}
+	}
+}
+
 // extractAppKey App Key를 추출합니다.
 //
 // 우선순위:

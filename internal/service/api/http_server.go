@@ -153,7 +153,7 @@ func NewEchoServer(cfg ServerConfig) *echo.Echo {
 	// 보안 헤더와 마찬가지로 모든 응답에 적용되어야 하므로 상위에 위치합니다.
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins: cfg.AllowOrigins,
-		AllowMethods: []string{http.MethodGet, http.MethodPut, http.MethodPost, http.MethodDelete},
+		AllowMethods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete},
 	}))
 	// 6. Server 헤더 제거 (보안 강화)
 	// 공격자에게 서버 스택 정보(Go/Echo 버전 등)를 노출하지 않도록 합니다.

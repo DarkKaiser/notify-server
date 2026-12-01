@@ -1,5 +1,177 @@
 basePath: /
 definitions:
+  contract.PriceHistoryPoint:
+    properties:
+      discount_rate:
+        type: integer
+      discounted_price:
+        type: integer
+      effective_price:
+        type: integer
+      is_unavailable:
+        type: boolean
+      price:
+        type: integer
+      reason:
+        $ref: '#/definitions/contract.PriceRecordReason'
+      recorded_at:
+        type: string
+    type: object
+  contract.PricePeriodStats:
+    properties:
+      avg_price:
+        type: integer
+      change_count:
+        type: integer
+      max_price:
+        type: integer
+      min_price:
+        type: integer
+    type: object
+  contract.PriceRecordReason:
+    enum:
+    - initial
+    - change
+    - heartbeat
+    type: string
+    x-enum-varnames:
+    - PriceRecordReasonInitial
+    - PriceRecordReasonChange
+    - PriceRecordReasonHeartbeat
+  contract.ProductDashboardSummary:
+    properties:
+      last_checked_at:
+        type: string
+      lowest_price_count:
+        type: integer
+      on_sale_count:
+        type: integer
+      total_watched_count:
+        type: integer
+      unavailable_count:
+        type: integer
+      unwatched_count:
+        type: integer
+    type: object
+  contract.ProductHistoryResult:
+    properties:
+      baseline:
+        $ref: '#/definitions/contract.PriceHistoryPoint'
+      history:
+        items:
+          $ref: '#/definitions/contract.PriceHistoryPoint'
+        type: array
+      period_stats:
+        $ref: '#/definitions/contract.PricePeriodStats'
+      product:
+        $ref: '#/definitions/contract.ProductSummary'
+    type: object
+  contract.ProductListResult:
+    properties:
+      products:
+        items:
+          $ref: '#/definitions/contract.ProductSummary'
+        type: array
+      summary:
+        $ref: '#/definitions/contract.ProductDashboardSummary'
+    type: object
+  contract.ProductPreview:
+    properties:
+      already_in_watch:
+        type: boolean
+      discount_rate:
+        type: integer
+      discounted_price:
+        type: integer
+      effective_price:
+        type: integer
+      image_url:
+        type: string
+      is_unavailable:
+        type: boolean
+      name:
+        type: string
+      price:
+        type: integer
+      product_id:
+        type: string
+      url:
+        type: string
+      watch_enabled:
+        type: boolean
+    type: object
+  contract.ProductSummary:
+    properties:
+      discount_rate:
+        type: integer
+      discounted_price:
+        type: integer
+      effective_price:
+        type: integer
+      highest_price:
+        type: integer
+      highest_price_at:
+        type: string
+      image_url:
+        type: string
+      in_watch_list:
+        type: boolean
+      is_lowest_now:
+        type: boolean
+      is_unavailable:
+        type: boolean
+      is_watched:
+        type: boolean
+      last_checked_at:
+        type: string
+      last_recorded_at:
+        type: string
+      lowest_price:
+        type: integer
+      lowest_price_at:
+        type: string
+      name:
+        type: string
+      prev_effective_price:
+        type: integer
+      price:
+        type: integer
+      price_change:
+        type: integer
+      product_id:
+        type: string
+      task_id:
+        type: string
+      url:
+        type: string
+    type: object
+  handler.AuthUserResponse:
+    properties:
+      username:
+        example: admin
+        type: string
+    type: object
+  handler.LoginRequest:
+    properties:
+      password:
+        example: your-password
+        type: string
+      username:
+        example: admin
+        type: string
+    type: object
+  handler.WatchListInputRequest:
+    properties:
+      input:
+        example: https://www.kurly.com/goods/1001472412
+        type: string
+    type: object
+  handler.WatchListToggleRequest:
+    properties:
+      enabled:
+        example: false
+        type: boolean
+    type: object
   request.NotificationRequest:
     properties:
       application_id:
@@ -19,6 +191,19 @@ definitions:
     required:
     - application_id
     - message
+    type: object
+  response.DataResponse:
+    properties:
+      data:
+        description: Data 응답 페이로드 데이터
+      message:
+        description: Message 성공 메시지
+        example: 성공
+        type: string
+      result_code:
+        description: 'ResultCode 처리 결과 코드 (0: 성공)'
+        example: 0
+        type: integer
     type: object
   response.ErrorResponse:
     properties:
@@ -110,23 +295,19 @@ info:
     - 알림 메시지 전송
     - 다양한 알림 채널 지원 (Telegram 등)
     - 애플리케이션별 인증 및 권한 관리
+    - 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard)
+    - 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행
 
     ## 인증 방법
-    API 사용을 위해서는 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.
-    설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록한 후 사용하세요.
+    ### 1. 알림 발송 API (`/api/v1/notifications`)
+    사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.
+    설정 파일(notify-server.json)의 `notify_api.applications`에 애플리케이션을 등록한 후
+    `X-Application-Id` + `X-App-Key` 헤더(또는 레거시 `app_key` 쿼리 파라미터)로 전달합니다.
 
-    ## 인증 플로우
-    1. **사전 준비**: notify-server.json의 notify_api.applications에 애플리케이션 등록
-    - application_id, app_key, default_notifier_id 설정
-    2. **API 호출**: Query Parameter로 app_key 전달
-    - POST /api/v1/notifications?app_key=YOUR_KEY
-    3. **인증 검증**: 서버에서 application_id와 app_key 확인
-    - 미등록 앱: 401 Unauthorized
-    - 잘못된 app_key: 401 Unauthorized
-    4. **알림 전송**: 인증 성공 시 텔레그램으로 메시지 전송
-    - 성공: 200 OK
-
-    자세한 인증 플로우 다이어그램은 GitHub README를 참조하세요.
+    ### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`)
+    설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면
+    서버가 HMAC-SHA256으로 서명된 `HttpOnly` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.
+    비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.
   license:
     name: MIT
     url: https://github.com/DarkKaiser/notify-server/blob/master/LICENSE
@@ -134,6 +315,81 @@ info:
   title: Notify Server API
   version: 1.0.0
 paths:
+  /api/v1/auth/login:
+    post:
+      consumes:
+      - application/json
+      description: 설정 파일(`notify_api.dashboard`)에 등록된 아이디와 비밀번호를 검증하고, HMAC-SHA256으로
+        서명된 `HttpOnly` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.
+      parameters:
+      - description: 로그인 계정 정보
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 로그인 성공 및 세션 쿠키 발급
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.AuthUserResponse'
+              type: object
+        "400":
+          description: 잘못된 요청 (아이디/비밀번호 누락 또는 JSON 오류)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 아이디 또는 비밀번호 불일치
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: 대시보드 계정 미설정
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 대시보드 로그인
+      tags:
+      - Dashboard Auth
+  /api/v1/auth/logout:
+    post:
+      description: 브라우저의 대시보드 세션 쿠키(`notify_dashboard_session`)를 즉시 만료시킵니다.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 로그아웃 성공
+          schema:
+            $ref: '#/definitions/response.SuccessResponse'
+      summary: 대시보드 로그아웃
+      tags:
+      - Dashboard Auth
+  /api/v1/auth/me:
+    get:
+      description: 요청에 포함된 `HttpOnly` 세션 쿠키를 검증하고 현재 로그인된 대시보드 사용자 아이디를 반환합니다.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 인증된 사용자 정보
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.AuthUserResponse'
+              type: object
+        "401":
+          description: 미인증 또는 만료된 세션
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 현재 로그인 세션 확인
+      tags:
+      - Dashboard Auth
   /api/v1/notifications:
     post:
       consumes:
@@ -219,6 +475,332 @@ paths:
       summary: 알림 메시지 발송
       tags:
       - Notification
+  /api/v1/price-history/{task_id}/products:
+    get:
+      description: 지정한 Task의 대시보드 KPI 요약 통계와 필터·검색·정렬된 상품 목록을 반환합니다. (세션 쿠키 인증 필요)
+      parameters:
+      - description: 'Task ID (예: KURLY)'
+        example: KURLY
+        in: path
+        name: task_id
+        required: true
+        type: string
+      - description: 상품명 또는 상품 코드 검색어
+        in: query
+        name: q
+        type: string
+      - default: watched
+        description: 상태 필터 (watched, all, on_sale, lowest, unavailable, unwatched)
+        in: query
+        name: status
+        type: string
+      - default: discount_rate
+        description: 정렬 기준 (discount_rate, updated_at, price_asc, price_desc, name)
+        in: query
+        name: sort
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 요약 통계 및 상품 목록
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/contract.ProductListResult'
+              type: object
+        "400":
+          description: 잘못된 쿼리 파라미터
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 필요
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 상품 목록 및 대시보드 요약 조회
+      tags:
+      - Price History
+  /api/v1/price-history/{task_id}/products/{product_id}:
+    get:
+      description: 특정 상품의 상세 정보, 기간 통계, 계단형 차트 기준점(baseline) 및 시계열 가격 변동 이력을 반환합니다.
+        (세션 쿠키 인증 필요)
+      parameters:
+      - description: 'Task ID (예: KURLY)'
+        example: KURLY
+        in: path
+        name: task_id
+        required: true
+        type: string
+      - description: 상품 코드
+        example: "1001472412"
+        in: path
+        name: product_id
+        required: true
+        type: string
+      - default: 30d
+        description: 조회 기간 (7d, 30d, 90d, 180d, 1y, all)
+        in: query
+        name: range
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 상품 상세 및 시계열 가격 이력
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/contract.ProductHistoryResult'
+              type: object
+        "400":
+          description: 잘못된 파라미터
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 필요
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: 상품 이력 없음
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 상품별 기간 가격 변동 이력 조회
+      tags:
+      - Price History
+  /api/v1/watch-list/{task_id}/lookup:
+    post:
+      consumes:
+      - application/json
+      description: 마켓컬리 상품 URL 또는 숫자 상품 코드를 즉시 스크래핑하여 상품명, 대표 이미지, 정가·할인가, 판매 상태 및
+        중복 등록 여부를 반환합니다. (세션 쿠키 인증 필요)
+      parameters:
+      - description: 'Task ID (예: KURLY)'
+        example: KURLY
+        in: path
+        name: task_id
+        required: true
+        type: string
+      - description: 상품 URL 또는 상품 코드
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.WatchListInputRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 상품 미리보기 정보
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/contract.ProductPreview'
+              type: object
+        "400":
+          description: 잘못된 URL/코드 또는 상품 조회 실패
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 필요
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: 상품 조회 기능 비활성화
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 신규 상품 즉시 검증 및 미리보기 조회
+      tags:
+      - Watch List
+  /api/v1/watch-list/{task_id}/products:
+    post:
+      consumes:
+      - application/json
+      description: 마켓컬리 상품 페이지를 즉시 검증한 뒤 SQLite 감시 목록에 등록하고 초기 가격 이력을 함께 기록합니다. (세션
+        쿠키 인증 필요)
+      parameters:
+      - description: 'Task ID (예: KURLY)'
+        example: KURLY
+        in: path
+        name: task_id
+        required: true
+        type: string
+      - description: 상품 URL 또는 상품 코드
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.WatchListInputRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: 감시 상품 등록 완료
+          schema:
+            $ref: '#/definitions/response.DataResponse'
+        "400":
+          description: 유효하지 않은 입력 또는 판매 중지/미존재 상품
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 필요
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: 이미 감시 목록에 등록된 상품
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 새 감시 대상 상품 등록
+      tags:
+      - Watch List
+  /api/v1/watch-list/{task_id}/products/{product_id}:
+    delete:
+      description: 감시 목록에서 상품을 제거합니다. `delete_history=true`를 지정하면 과거 가격 변동 이력까지 영구
+        삭제되며, 기본값(`false`)은 과거 이력을 보존합니다. (세션 쿠키 인증 필요)
+      parameters:
+      - description: 'Task ID (예: KURLY)'
+        example: KURLY
+        in: path
+        name: task_id
+        required: true
+        type: string
+      - description: 상품 코드
+        example: "1001472412"
+        in: path
+        name: product_id
+        required: true
+        type: string
+      - default: false
+        description: 과거 가격 이력까지 완전 삭제 여부
+        in: query
+        name: delete_history
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 감시 상품 제거 완료
+          schema:
+            $ref: '#/definitions/response.DataResponse'
+        "400":
+          description: 잘못된 파라미터
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 필요
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: 해당 상품 없음
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 감시 대상 상품 제거
+      tags:
+      - Watch List
+    patch:
+      consumes:
+      - application/json
+      description: '특정 감시 대상 상품의 감시 활성화 상태(true: 감시 중, false: 감시 중지)를 전환합니다. (세션 쿠키
+        인증 필요)'
+      parameters:
+      - description: 'Task ID (예: KURLY)'
+        example: KURLY
+        in: path
+        name: task_id
+        required: true
+        type: string
+      - description: 상품 코드
+        example: "1001472412"
+        in: path
+        name: product_id
+        required: true
+        type: string
+      - description: 감시 활성화 여부
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.WatchListToggleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 감시 상태 변경 성공
+          schema:
+            $ref: '#/definitions/response.DataResponse'
+        "400":
+          description: 잘못된 요청
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 필요
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: 감시 목록에 없는 상품
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 상품 감시 중지/재개 토글
+      tags:
+      - Watch List
+  /api/v1/watch-list/{task_id}/run:
+    post:
+      description: 지정한 Task의 가격 수집 작업을 백그라운드에서 즉시 실행합니다. 가격 변동이 있을 때만 알림이 발송되며, 변동이
+        없으면 대시보드 데이터만 조용히 최신화됩니다. (세션 쿠키 인증 필요)
+      parameters:
+      - description: 'Task ID (예: KURLY)'
+        example: KURLY
+        in: path
+        name: task_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: 가격 수집 작업 시작 수락
+          schema:
+            $ref: '#/definitions/response.DataResponse'
+        "400":
+          description: 지원하지 않는 Task ID
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 필요
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: 수집 실행 불가
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      summary: 가격 수집 작업 즉시 실행
+      tags:
+      - Watch List
   /health:
     get:
       description: |-

@@ -76,6 +76,14 @@ type NewTaskParams struct {
 	// 이전 작업 결과 조회 및 새로운 결과 저장에 사용됩니다.
 	Storage contract.TaskResultStore
 
+	// PriceHistory 상품 가격 변동 이력을 시계열로 기록하기 위한 선택적 저장소 인터페이스입니다.
+	// nil인 경우 이력 기록을 생략합니다.
+	PriceHistory contract.PriceHistoryRecorder
+
+	// WatchList 감시 대상 상품 목록을 SQLite에서 조회·관리하기 위한 선택적 저장소 인터페이스입니다.
+	// nil인 경우 기존 CSV 파일 로더를 사용합니다.
+	WatchList contract.WatchListStore
+
 	// Fetcher HTTP 요청을 수행하는 인터페이스입니다.
 	Fetcher fetcher.Fetcher
 

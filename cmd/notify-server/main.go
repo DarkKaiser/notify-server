@@ -11,20 +11,23 @@ import (
 	"time"
 
 	"github.com/darkkaiser/notify-server/internal/config"
+	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
 	"github.com/darkkaiser/notify-server/internal/pkg/version"
 	"github.com/darkkaiser/notify-server/internal/service"
 	"github.com/darkkaiser/notify-server/internal/service/api"
+	"github.com/darkkaiser/notify-server/internal/service/contract"
 	"github.com/darkkaiser/notify-server/internal/service/notification"
 	"github.com/darkkaiser/notify-server/internal/service/notification/notifier"
 	"github.com/darkkaiser/notify-server/internal/service/notification/notifier/telegram"
 	"github.com/darkkaiser/notify-server/internal/service/scheduler"
 	"github.com/darkkaiser/notify-server/internal/service/task"
 	"github.com/darkkaiser/notify-server/internal/service/task/idgen"
-	_ "github.com/darkkaiser/notify-server/internal/service/task/provider/kurly"
+	"github.com/darkkaiser/notify-server/internal/service/task/provider/kurly"
 	_ "github.com/darkkaiser/notify-server/internal/service/task/provider/lotto"
 	_ "github.com/darkkaiser/notify-server/internal/service/task/provider/naver"
 	_ "github.com/darkkaiser/notify-server/internal/service/task/provider/navershopping"
 	"github.com/darkkaiser/notify-server/internal/service/task/storage"
+	sqlitestorage "github.com/darkkaiser/notify-server/internal/storage/sqlite"
 	applog "github.com/darkkaiser/notify-server/pkg/log"
 )
 
@@ -38,23 +41,19 @@ import (
 // @description - 알림 메시지 전송
 // @description - 다양한 알림 채널 지원 (Telegram 등)
 // @description - 애플리케이션별 인증 및 권한 관리
+// @description - 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard)
+// @description - 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행
 // @description
 // @description ## 인증 방법
-// @description API 사용을 위해서는 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.
-// @description 설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록한 후 사용하세요.
+// @description ### 1. 알림 발송 API (`/api/v1/notifications`)
+// @description 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.
+// @description 설정 파일(notify-server.json)의 `notify_api.applications`에 애플리케이션을 등록한 후
+// @description `X-Application-Id` + `X-App-Key` 헤더(또는 레거시 `app_key` 쿼리 파라미터)로 전달합니다.
 // @description
-// @description ## 인증 플로우
-// @description 1. **사전 준비**: notify-server.json의 notify_api.applications에 애플리케이션 등록
-// @description    - application_id, app_key, default_notifier_id 설정
-// @description 2. **API 호출**: Query Parameter로 app_key 전달
-// @description    - POST /api/v1/notifications?app_key=YOUR_KEY
-// @description 3. **인증 검증**: 서버에서 application_id와 app_key 확인
-// @description    - 미등록 앱: 401 Unauthorized
-// @description    - 잘못된 app_key: 401 Unauthorized
-// @description 4. **알림 전송**: 인증 성공 시 텔레그램으로 메시지 전송
-// @description    - 성공: 200 OK
-// @description
-// @description 자세한 인증 플로우 다이어그램은 GitHub README를 참조하세요.
+// @description ### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`)
+// @description 설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면
+// @description 서버가 HMAC-SHA256으로 서명된 `HttpOnly` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.
+// @description 비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.
 
 // @termsOfService http://swagger.io/terms/
 
@@ -166,6 +165,28 @@ func run() error {
 	// Task와 Notification은 서로를 필요로 하는 관계입니다. (Task -> Notification, Notification -> Task)
 	// 이를 해결하기 위해 생성자 주입(Constructor Injection)과 세터 주입(Setter Injection)을 혼용하여 연결을 완성합니다.
 
+	// Price History & Watch List Store 생성 (SQLite)
+	priceHistoryStore, err := sqlitestorage.NewStore("")
+	if err != nil {
+		return fmt.Errorf("가격 이력 저장소를 초기화하는 중 치명적인 오류가 발생했습니다: %w", err)
+	}
+	defer func() {
+		if closeErr := priceHistoryStore.Close(); closeErr != nil {
+			applog.WithComponentAndFields(component, applog.Fields{
+				"error": closeErr,
+			}).Warn("가격 이력 저장소 종료 중 오류 발생")
+		}
+	}()
+
+	// 최초 1회 기존 마켓컬리 CSV 감시 목록을 SQLite 저장소로 자동 이관합니다.
+	importCtx, importCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if _, importErr := kurly.ImportWatchListFromConfig(importCtx, appConfig, priceHistoryStore); importErr != nil {
+		applog.WithComponentAndFields(component, applog.Fields{
+			"error": importErr,
+		}).Warn("초기 마켓컬리 CSV 감시 목록 자동 이관 실패 (대시보드에서 직접 등록 가능)")
+	}
+	importCancel()
+
 	// Task Service 생성
 	idGenerator := idgen.New()
 	taskResultStore, err := storage.NewFileTaskResultStore("")
@@ -173,6 +194,8 @@ func run() error {
 		return fmt.Errorf("Task 저장소를 초기화하는 중 치명적인 오류가 발생했습니다: %w", err)
 	}
 	taskService := task.NewService(appConfig, idGenerator, taskResultStore)
+	taskService.SetPriceHistoryRecorder(priceHistoryStore)
+	taskService.SetWatchListStore(priceHistoryStore)
 
 	// Notifier Factory 생성 및 Processor 등록
 	notifierFactory := notifier.NewFactory()
@@ -183,6 +206,15 @@ func run() error {
 
 	// API Service 생성
 	apiService := api.NewService(appConfig, notificationService, buildInfo)
+	apiService.SetPriceHistoryReader(priceHistoryStore)
+	apiService.SetWatchListStore(priceHistoryStore)
+	apiService.SetTaskExecutor(taskService)
+	apiService.SetProductLookup(func(ctx context.Context, taskID contract.TaskID, rawInput string) (*contract.ProductPreview, error) {
+		if taskID != kurly.TaskID {
+			return nil, apperrors.New(apperrors.InvalidInput, fmt.Sprintf("지원하지 않는 상품 조회 대상입니다: %s", taskID))
+		}
+		return kurly.FetchProductPreview(ctx, taskService.Fetcher(), rawInput)
+	})
 
 	// Scheduler Service 생성
 	schedulerService := scheduler.NewService(appConfig.Tasks, taskService, notificationService)

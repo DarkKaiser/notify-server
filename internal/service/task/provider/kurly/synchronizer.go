@@ -84,6 +84,7 @@ func mergeWithPreviousState(currentProducts []*product, prevSnapshot *watchProdu
 						// 이번 사이클에는 유효한 데이터가 없으므로, 이전 정상 수집 데이터를 그대로 승계합니다.
 						// 이를 통해 일시적 오류가 가격 변동 알림을 잘못 트리거하는 것을 방지합니다.
 						currentProduct.Name = prevProduct.Name
+						currentProduct.ImageURL = prevProduct.ImageURL
 						currentProduct.Price = prevProduct.Price
 						currentProduct.DiscountedPrice = prevProduct.DiscountedPrice
 						currentProduct.DiscountRate = prevProduct.DiscountRate

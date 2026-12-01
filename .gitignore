@@ -17,6 +17,9 @@
 # 로그폴더
 logs/
 
+# 런타임 데이터 (스냅샷 JSON, 가격 이력 SQLite DB)
+data/
+
 # .idea 폴더
 .idea/
 

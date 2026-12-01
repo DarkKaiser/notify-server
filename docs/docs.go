@@ -24,6 +24,128 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/api/v1/auth/login": {
+            "post": {
+                "description": "설정 파일(` + "`" + `notify_api.dashboard` + "`" + `)에 등록된 아이디와 비밀번호를 검증하고, HMAC-SHA256으로 서명된 ` + "`" + `HttpOnly` + "`" + ` 세션 쿠키(` + "`" + `notify_dashboard_session` + "`" + `, 7일 유효)를 발급합니다.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Dashboard Auth"
+                ],
+                "summary": "대시보드 로그인",
+                "parameters": [
+                    {
+                        "description": "로그인 계정 정보",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.LoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "로그인 성공 및 세션 쿠키 발급",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/handler.AuthUserResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 요청 (아이디/비밀번호 누락 또는 JSON 오류)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "아이디 또는 비밀번호 불일치",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "대시보드 계정 미설정",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "description": "브라우저의 대시보드 세션 쿠키(` + "`" + `notify_dashboard_session` + "`" + `)를 즉시 만료시킵니다.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Dashboard Auth"
+                ],
+                "summary": "대시보드 로그아웃",
+                "responses": {
+                    "200": {
+                        "description": "로그아웃 성공",
+                        "schema": {
+                            "$ref": "#/definitions/response.SuccessResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/me": {
+            "get": {
+                "description": "요청에 포함된 ` + "`" + `HttpOnly` + "`" + ` 세션 쿠키를 검증하고 현재 로그인된 대시보드 사용자 아이디를 반환합니다.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Dashboard Auth"
+                ],
+                "summary": "현재 로그인 세션 확인",
+                "responses": {
+                    "200": {
+                        "description": "인증된 사용자 정보",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/handler.AuthUserResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "미인증 또는 만료된 세션",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notifications": {
             "post": {
                 "security": [
@@ -31,7 +153,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송합니다.\n\n이 API를 사용하려면 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록해야 합니다.\n\n## 인증 방식\n- **권장**: X-App-Key 헤더로 전달\n- **레거시**: app_key 쿼리 파라미터로 전달 (하위 호환성 유지)\n\n## 사용 예시 (로컬 환경)\n### 헤더 방식 (권장)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications\" -H \"Content-Type: application/json\" -H \"X-App-Key: your-app-key\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n### 쿼리 파라미터 방식 (레거시)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications?app_key=your-app-key\" -H \"Content-Type: application/json\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n## 응답 예시\n### 성공 (200 OK)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":0,\"message\":\"성공\"}\n` + "`" + `` + "`" + `` + "`" + `\n\n### 실패 (400 Bad Request)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":400,\"message\":\"애플리케이션 ID는 필수 항목입니다\"}\n` + "`" + `` + "`" + `` + "`" + `",
+                "description": "외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송합니다.\n\n이 API를 사용하려면 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록해야 합니다.\n\n## 인증 방식\n- **권장**: X-App-Key 및 X-Application-Id 헤더로 전달\n- **레거시**: app_key 쿼리 파라미터 및 본문의 application_id로 전달 (하위 호환성 유지)\n\n## 사용 예시 (로컬 환경)\n### 헤더 방식 (권장)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications\" -H \"Content-Type: application/json\" -H \"X-App-Key: your-app-key\" -H \"X-Application-Id: my-app\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n### 쿼리 파라미터 방식 (레거시)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications?app_key=your-app-key\" -H \"Content-Type: application/json\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n## 응답 예시\n### 성공 (200 OK)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":0,\"message\":\"성공\"}\n` + "`" + `` + "`" + `` + "`" + `\n\n### 실패 (400 Bad Request)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":400,\"message\":\"애플리케이션 ID는 필수 항목입니다\"}\n` + "`" + `` + "`" + `` + "`" + `",
                 "consumes": [
                     "application/json"
                 ],
@@ -48,6 +170,13 @@ const docTemplate = `{
                         "example": "your-app-key-here",
                         "description": "Application Key (인증용, 권장)",
                         "name": "X-App-Key",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "example": "my-app",
+                        "description": "Application ID (성능 최적화용, 권장)",
+                        "name": "X-Application-Id",
                         "in": "header"
                     },
                     {
@@ -101,6 +230,494 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/price-history/{task_id}/products": {
+            "get": {
+                "description": "지정한 Task의 대시보드 KPI 요약 통계와 필터·검색·정렬된 상품 목록을 반환합니다. (세션 쿠키 인증 필요)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Price History"
+                ],
+                "summary": "상품 목록 및 대시보드 요약 조회",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "상품명 또는 상품 코드 검색어",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "default": "watched",
+                        "description": "상태 필터 (watched, all, on_sale, lowest, unavailable, unwatched)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "default": "discount_rate",
+                        "description": "정렬 기준 (discount_rate, updated_at, price_asc, price_desc, name)",
+                        "name": "sort",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "요약 통계 및 상품 목록",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/contract.ProductListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 쿼리 파라미터",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/price-history/{task_id}/products/{product_id}": {
+            "get": {
+                "description": "특정 상품의 상세 정보, 기간 통계, 계단형 차트 기준점(baseline) 및 시계열 가격 변동 이력을 반환합니다. (세션 쿠키 인증 필요)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Price History"
+                ],
+                "summary": "상품별 기간 가격 변동 이력 조회",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "1001472412",
+                        "description": "상품 코드",
+                        "name": "product_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "default": "30d",
+                        "description": "조회 기간 (7d, 30d, 90d, 180d, 1y, all)",
+                        "name": "range",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "상품 상세 및 시계열 가격 이력",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/contract.ProductHistoryResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 파라미터",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "상품 이력 없음",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/watch-list/{task_id}/lookup": {
+            "post": {
+                "description": "마켓컬리 상품 URL 또는 숫자 상품 코드를 즉시 스크래핑하여 상품명, 대표 이미지, 정가·할인가, 판매 상태 및 중복 등록 여부를 반환합니다. (세션 쿠키 인증 필요)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "신규 상품 즉시 검증 및 미리보기 조회",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "상품 URL 또는 상품 코드",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.WatchListInputRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "상품 미리보기 정보",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/contract.ProductPreview"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 URL/코드 또는 상품 조회 실패",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "상품 조회 기능 비활성화",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/watch-list/{task_id}/products": {
+            "post": {
+                "description": "마켓컬리 상품 페이지를 즉시 검증한 뒤 SQLite 감시 목록에 등록하고 초기 가격 이력을 함께 기록합니다. (세션 쿠키 인증 필요)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "새 감시 대상 상품 등록",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "상품 URL 또는 상품 코드",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.WatchListInputRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "감시 상품 등록 완료",
+                        "schema": {
+                            "$ref": "#/definitions/response.DataResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "유효하지 않은 입력 또는 판매 중지/미존재 상품",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "이미 감시 목록에 등록된 상품",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/watch-list/{task_id}/products/{product_id}": {
+            "delete": {
+                "description": "감시 목록에서 상품을 제거합니다. ` + "`" + `delete_history=true` + "`" + `를 지정하면 과거 가격 변동 이력까지 영구 삭제되며, 기본값(` + "`" + `false` + "`" + `)은 과거 이력을 보존합니다. (세션 쿠키 인증 필요)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "감시 대상 상품 제거",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "1001472412",
+                        "description": "상품 코드",
+                        "name": "product_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "과거 가격 이력까지 완전 삭제 여부",
+                        "name": "delete_history",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "감시 상품 제거 완료",
+                        "schema": {
+                            "$ref": "#/definitions/response.DataResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 파라미터",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "해당 상품 없음",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "특정 감시 대상 상품의 감시 활성화 상태(true: 감시 중, false: 감시 중지)를 전환합니다. (세션 쿠키 인증 필요)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "상품 감시 중지/재개 토글",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "1001472412",
+                        "description": "상품 코드",
+                        "name": "product_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "감시 활성화 여부",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.WatchListToggleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "감시 상태 변경 성공",
+                        "schema": {
+                            "$ref": "#/definitions/response.DataResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 요청",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "감시 목록에 없는 상품",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/watch-list/{task_id}/run": {
+            "post": {
+                "description": "지정한 Task의 가격 수집 작업을 백그라운드에서 즉시 실행합니다. 가격 변동이 있을 때만 알림이 발송되며, 변동이 없으면 대시보드 데이터만 조용히 최신화됩니다. (세션 쿠키 인증 필요)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "가격 수집 작업 즉시 실행",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "가격 수집 작업 시작 수락",
+                        "schema": {
+                            "$ref": "#/definitions/response.DataResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "지원하지 않는 Task ID",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "수집 실행 불가",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "description": "서버와 외부 의존성의 상태를 확인합니다.\n인증 없이 호출 가능하며, 모니터링 시스템에서 사용됩니다.\n\n응답 필드:\n- status: 전체 서버 상태 (healthy, unhealthy)\n- uptime: 서버 가동 시간(초)\n- dependencies: 외부 의존성별 상태 (notification_service 등)",
@@ -143,6 +760,265 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "contract.PriceHistoryPoint": {
+            "type": "object",
+            "properties": {
+                "discount_rate": {
+                    "type": "integer"
+                },
+                "discounted_price": {
+                    "type": "integer"
+                },
+                "effective_price": {
+                    "type": "integer"
+                },
+                "is_unavailable": {
+                    "type": "boolean"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "$ref": "#/definitions/contract.PriceRecordReason"
+                },
+                "recorded_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "contract.PricePeriodStats": {
+            "type": "object",
+            "properties": {
+                "avg_price": {
+                    "type": "integer"
+                },
+                "change_count": {
+                    "type": "integer"
+                },
+                "max_price": {
+                    "type": "integer"
+                },
+                "min_price": {
+                    "type": "integer"
+                }
+            }
+        },
+        "contract.PriceRecordReason": {
+            "type": "string",
+            "enum": [
+                "initial",
+                "change",
+                "heartbeat"
+            ],
+            "x-enum-varnames": [
+                "PriceRecordReasonInitial",
+                "PriceRecordReasonChange",
+                "PriceRecordReasonHeartbeat"
+            ]
+        },
+        "contract.ProductDashboardSummary": {
+            "type": "object",
+            "properties": {
+                "last_checked_at": {
+                    "type": "string"
+                },
+                "lowest_price_count": {
+                    "type": "integer"
+                },
+                "on_sale_count": {
+                    "type": "integer"
+                },
+                "total_watched_count": {
+                    "type": "integer"
+                },
+                "unavailable_count": {
+                    "type": "integer"
+                },
+                "unwatched_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "contract.ProductHistoryResult": {
+            "type": "object",
+            "properties": {
+                "baseline": {
+                    "$ref": "#/definitions/contract.PriceHistoryPoint"
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contract.PriceHistoryPoint"
+                    }
+                },
+                "period_stats": {
+                    "$ref": "#/definitions/contract.PricePeriodStats"
+                },
+                "product": {
+                    "$ref": "#/definitions/contract.ProductSummary"
+                }
+            }
+        },
+        "contract.ProductListResult": {
+            "type": "object",
+            "properties": {
+                "products": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/contract.ProductSummary"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/contract.ProductDashboardSummary"
+                }
+            }
+        },
+        "contract.ProductPreview": {
+            "type": "object",
+            "properties": {
+                "already_in_watch": {
+                    "type": "boolean"
+                },
+                "discount_rate": {
+                    "type": "integer"
+                },
+                "discounted_price": {
+                    "type": "integer"
+                },
+                "effective_price": {
+                    "type": "integer"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "is_unavailable": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "watch_enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "contract.ProductSummary": {
+            "type": "object",
+            "properties": {
+                "discount_rate": {
+                    "type": "integer"
+                },
+                "discounted_price": {
+                    "type": "integer"
+                },
+                "effective_price": {
+                    "type": "integer"
+                },
+                "highest_price": {
+                    "type": "integer"
+                },
+                "highest_price_at": {
+                    "type": "string"
+                },
+                "image_url": {
+                    "type": "string"
+                },
+                "in_watch_list": {
+                    "type": "boolean"
+                },
+                "is_lowest_now": {
+                    "type": "boolean"
+                },
+                "is_unavailable": {
+                    "type": "boolean"
+                },
+                "is_watched": {
+                    "type": "boolean"
+                },
+                "last_checked_at": {
+                    "type": "string"
+                },
+                "last_recorded_at": {
+                    "type": "string"
+                },
+                "lowest_price": {
+                    "type": "integer"
+                },
+                "lowest_price_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "prev_effective_price": {
+                    "type": "integer"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "price_change": {
+                    "type": "integer"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "handler.AuthUserResponse": {
+            "type": "object",
+            "properties": {
+                "username": {
+                    "type": "string",
+                    "example": "admin"
+                }
+            }
+        },
+        "handler.LoginRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string",
+                    "example": "your-password"
+                },
+                "username": {
+                    "type": "string",
+                    "example": "admin"
+                }
+            }
+        },
+        "handler.WatchListInputRequest": {
+            "type": "object",
+            "properties": {
+                "input": {
+                    "type": "string",
+                    "example": "https://www.kurly.com/goods/1001472412"
+                }
+            }
+        },
+        "handler.WatchListToggleRequest": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
         "request.NotificationRequest": {
             "type": "object",
             "required": [
@@ -166,6 +1042,24 @@ const docTemplate = `{
                     "maxLength": 4096,
                     "minLength": 1,
                     "example": "서버에서 중요한 이벤트가 발생했습니다."
+                }
+            }
+        },
+        "response.DataResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "Data 응답 페이로드 데이터"
+                },
+                "message": {
+                    "description": "Message 성공 메시지",
+                    "type": "string",
+                    "example": "성공"
+                },
+                "result_code": {
+                    "description": "ResultCode 처리 결과 코드 (0: 성공)",
+                    "type": "integer",
+                    "example": 0
                 }
             }
         },
@@ -288,7 +1182,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Notify Server API",
-	Description:      "웹 스크래핑을 통해 수집한 정보를 알림으로 전송하는 서버의 REST API입니다.\n\n이 API를 사용하면 외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송할 수 있습니다.\n\n## 주요 기능\n- 알림 메시지 전송\n- 다양한 알림 채널 지원 (Telegram 등)\n- 애플리케이션별 인증 및 권한 관리\n\n## 인증 방법\nAPI 사용을 위해서는 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록한 후 사용하세요.\n\n## 인증 플로우\n1. **사전 준비**: notify-server.json의 notify_api.applications에 애플리케이션 등록\n- application_id, app_key, default_notifier_id 설정\n2. **API 호출**: Query Parameter로 app_key 전달\n- POST /api/v1/notifications?app_key=YOUR_KEY\n3. **인증 검증**: 서버에서 application_id와 app_key 확인\n- 미등록 앱: 401 Unauthorized\n- 잘못된 app_key: 401 Unauthorized\n4. **알림 전송**: 인증 성공 시 텔레그램으로 메시지 전송\n- 성공: 200 OK\n\n자세한 인증 플로우 다이어그램은 GitHub README를 참조하세요.",
+	Description:      "웹 스크래핑을 통해 수집한 정보를 알림으로 전송하는 서버의 REST API입니다.\n\n이 API를 사용하면 외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송할 수 있습니다.\n\n## 주요 기능\n- 알림 메시지 전송\n- 다양한 알림 채널 지원 (Telegram 등)\n- 애플리케이션별 인증 및 권한 관리\n- 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard)\n- 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행\n\n## 인증 방법\n### 1. 알림 발송 API (`/api/v1/notifications`)\n사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 `notify_api.applications`에 애플리케이션을 등록한 후\n`X-Application-Id` + `X-App-Key` 헤더(또는 레거시 `app_key` 쿼리 파라미터)로 전달합니다.\n\n### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`)\n설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면\n서버가 HMAC-SHA256으로 서명된 `HttpOnly` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.\n비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

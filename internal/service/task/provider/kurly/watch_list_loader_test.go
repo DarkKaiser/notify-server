@@ -1,11 +1,15 @@
 package kurly
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/darkkaiser/notify-server/internal/config"
+	"github.com/darkkaiser/notify-server/internal/storage/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -424,5 +428,92 @@ func TestSeparateDuplicateRecords(t *testing.T) {
 		assert.Len(t, distinct, 1)
 		assert.Len(t, duplicate, 0)
 		assert.Equal(t, "1001", distinct[0][columnID])
+	})
+}
+
+// =============================================================================
+// sqliteWatchListLoader 통합 테스트
+// =============================================================================
+
+func TestSQLiteWatchListLoader_AutoImportOnce(t *testing.T) {
+	tmpDir := t.TempDir()
+	csvPath := filepath.Join(tmpDir, "watch.csv")
+	err := os.WriteFile(csvPath, []byte("상품 코드,상품 이름,감시 대상 여부\n1001,유기농 우유,1\n1002,감시 중지 상품,0\n"), 0644)
+	require.NoError(t, err)
+
+	store, err := sqlite.NewStore(filepath.Join(tmpDir, "price.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+
+	loader := NewSQLiteWatchListLoader(context.Background(), store, TaskID, csvPath)
+
+	// 1회차: CSV에서 자동 Import 후 DB 레코드 반환
+	records, err := loader.Load()
+	require.NoError(t, err)
+	require.Len(t, records, 2)
+	assert.Equal(t, []string{"1001", "유기농 우유", "1"}, records[0])
+	assert.Equal(t, []string{"1002", "감시 중지 상품", "0"}, records[1])
+
+	// DB에서 1001을 제거한 뒤 CSV가 그대로 있더라도 다시 부활하지 않아야 함
+	require.NoError(t, store.RemoveWatchItem(context.Background(), TaskID, "1001", false, time.Now().UTC()))
+
+	records2, err := loader.Load()
+	require.NoError(t, err)
+	require.Len(t, records2, 1)
+	assert.Equal(t, "1002", records2[0][0])
+}
+
+func TestImportWatchListFromConfig(t *testing.T) {
+	t.Run("성공: AppConfig의 watch_list_file 경로에서 최초 1회 자동 이관 및 재호출 멱등성", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		csvPath := filepath.Join(tmpDir, "kurly_watch.csv")
+		require.NoError(t, os.WriteFile(csvPath, []byte("상품 코드,상품 이름,감시 대상 여부\n1001,우유,1\n1002,계란,0\n"), 0644))
+
+		store, err := sqlite.NewStore(filepath.Join(tmpDir, "price.db"))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = store.Close() })
+
+		appCfg := &config.AppConfig{
+			Tasks: []config.TaskConfig{
+				{
+					ID: string(TaskID),
+					Commands: []config.CommandConfig{
+						{
+							ID:   string(WatchProductPriceCommand),
+							Data: map[string]any{"watch_list_file": csvPath},
+						},
+					},
+				},
+			},
+		}
+
+		count, err := ImportWatchListFromConfig(context.Background(), appCfg, store)
+		require.NoError(t, err)
+		assert.Equal(t, 2, count)
+
+		// 2회차 호출은 이미 이관 완료 상태이므로 0건 반환
+		count2, err := ImportWatchListFromConfig(context.Background(), appCfg, store)
+		require.NoError(t, err)
+		assert.Equal(t, 0, count2)
+	})
+
+	t.Run("성공: KURLY 설정이 없어도 오류 없이 빈 목록으로 초기화 완료", func(t *testing.T) {
+		store, err := sqlite.NewStore(filepath.Join(t.TempDir(), "empty.db"))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = store.Close() })
+
+		count, err := ImportWatchListFromConfig(context.Background(), &config.AppConfig{}, store)
+		require.NoError(t, err)
+		assert.Equal(t, 0, count)
+
+		imported, err := store.HasImportedCSV(context.Background(), TaskID)
+		require.NoError(t, err)
+		assert.True(t, imported)
+	})
+
+	t.Run("안전 처리: appConfig 또는 store가 nil이면 즉시 0, nil 반환", func(t *testing.T) {
+		count, err := ImportWatchListFromConfig(context.Background(), nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, 0, count)
 	})
 }

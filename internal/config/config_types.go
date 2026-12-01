@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
@@ -180,6 +181,7 @@ type CommandNotifierConfig struct {
 type NotifyAPIConfig struct {
 	WS           WSConfig            `json:"ws"`
 	CORS         CORSConfig          `json:"cors"`
+	Dashboard    DashboardConfig     `json:"dashboard"`
 	Applications []ApplicationConfig `json:"applications" validate:"unique=ID"`
 }
 
@@ -189,6 +191,10 @@ func (c *NotifyAPIConfig) validate(v *validator.Validate, notifierIDs []string) 
 	}
 
 	if err := c.CORS.validate(v); err != nil {
+		return err
+	}
+
+	if err := c.Dashboard.validate(); err != nil {
 		return err
 	}
 
@@ -283,4 +289,26 @@ type ApplicationConfig struct {
 func (c ApplicationConfig) String() string {
 	return fmt.Sprintf("{ID:%s Title:%s Description:%s DefaultNotifierID:%s AppKey:%s}",
 		c.ID, c.Title, c.Description, c.DefaultNotifierID, strutil.Mask(c.AppKey))
+}
+
+// DashboardConfig 웹 대시보드 로그인을 위한 관리자 계정 설정 구조체입니다.
+// Password는 평문 또는 bcrypt 해시($2a$, $2b$, $2y$)를 모두 지원합니다.
+type DashboardConfig struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+func (c *DashboardConfig) validate() error {
+	hasUser := strings.TrimSpace(c.Username) != ""
+	hasPass := strings.TrimSpace(c.Password) != ""
+
+	if hasUser != hasPass {
+		return apperrors.New(apperrors.InvalidInput, "대시보드 설정(notify_api.dashboard)에서 username과 password는 함께 설정되어야 합니다")
+	}
+
+	return nil
+}
+
+func (c DashboardConfig) String() string {
+	return fmt.Sprintf("{Username:%s Password:%s}", c.Username, strutil.Mask(c.Password))
 }
