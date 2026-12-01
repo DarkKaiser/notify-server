@@ -17,6 +17,7 @@ import (
 	v1 "github.com/darkkaiser/notify-server/internal/service/api/v1"
 	v1handler "github.com/darkkaiser/notify-server/internal/service/api/v1/handler"
 	"github.com/darkkaiser/notify-server/internal/service/contract"
+	"github.com/darkkaiser/notify-server/internal/web"
 	applog "github.com/darkkaiser/notify-server/pkg/log"
 	"github.com/labstack/echo/v4"
 )
@@ -49,6 +50,11 @@ type Service struct {
 
 	notificationSender contract.NotificationSender
 
+	priceHistoryReader contract.PriceHistoryReader
+	watchListStore     contract.WatchListStore
+	productLookup      contract.ProductLookupFunc
+	taskExecutor       contract.TaskExecutor
+
 	buildInfo version.Info
 
 	running   bool
@@ -77,6 +83,26 @@ func NewService(appConfig *config.AppConfig, notificationSender contract.Notific
 		running:   false,
 		runningMu: sync.Mutex{},
 	}
+}
+
+// SetPriceHistoryReader 가격 이력 조회 API 및 내장 웹 대시보드에서 사용할 읽기 저장소를 주입합니다.
+func (s *Service) SetPriceHistoryReader(reader contract.PriceHistoryReader) {
+	s.priceHistoryReader = reader
+}
+
+// SetWatchListStore 대시보드 감시 대상 관리 API에서 사용할 SQLite 감시 목록 저장소를 주입합니다.
+func (s *Service) SetWatchListStore(store contract.WatchListStore) {
+	s.watchListStore = store
+}
+
+// SetProductLookup 새 상품 등록 시 쇼핑몰 상세 페이지를 즉시 조회·검증할 함수를 주입합니다.
+func (s *Service) SetProductLookup(lookup contract.ProductLookupFunc) {
+	s.productLookup = lookup
+}
+
+// SetTaskExecutor 대시보드에서 즉시 가격 수집 실행을 요청할 TaskExecutor를 주입합니다.
+func (s *Service) SetTaskExecutor(executor contract.TaskExecutor) {
+	s.taskExecutor = executor
 }
 
 // Start API 서비스를 시작합니다.
@@ -169,6 +195,26 @@ func (s *Service) setupServer() *echo.Echo {
 	// 4. 라우트 등록
 	RegisterRoutes(e, systemHandler)
 	v1.RegisterRoutes(e, v1Handler, authenticator)
+
+	if s.priceHistoryReader != nil {
+		dashboardAuthenticator := auth.NewDashboardAuthenticator(s.appConfig.NotifyAPI.Dashboard)
+		sessionManager := auth.NewSessionManager(s.appConfig.NotifyAPI.Dashboard, s.appConfig.NotifyAPI.WS.TLSServer)
+
+		var watchListHandler *v1handler.WatchListHandler
+		if s.watchListStore != nil {
+			watchListHandler = v1handler.NewWatchListHandler(s.appConfig, s.watchListStore, s.productLookup, s.taskExecutor)
+		}
+
+		v1.RegisterDashboardRoutes(e, v1.DashboardRoutesConfig{
+			DashboardAuthenticator: dashboardAuthenticator,
+			SessionManager:         sessionManager,
+			DashboardAuthHandler:   v1handler.NewDashboardAuthHandler(dashboardAuthenticator, sessionManager),
+			PriceHistoryHandler:    v1handler.NewPriceHistoryHandler(s.priceHistoryReader),
+			WatchListHandler:       watchListHandler,
+		})
+
+		web.RegisterRoutes(e)
+	}
 
 	return e
 }

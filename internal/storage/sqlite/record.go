@@ -1,0 +1,381 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
+	"github.com/darkkaiser/notify-server/internal/service/contract"
+)
+
+type existingProductState struct {
+	Name               string
+	URL                string
+	ImageURL           string
+	Price              int
+	DiscountedPrice    int
+	EffectivePrice     int
+	DiscountRate       int
+	PrevEffectivePrice sql.NullInt64
+	LowestPrice        int
+	LowestPriceAt      int64
+	HighestPrice       int
+	HighestPriceAt     int64
+	IsUnavailable      bool
+	IsWatched          bool
+	LastRecordedAt     int64
+}
+
+// RecordBatch 수집 사이클에서 확보한 상품 스냅샷 목록을 원자적 트랜잭션으로 기록합니다.
+//
+// [기록 정책]
+//   - 신규 상품: record_reason = 'initial'로 이력 기록
+//   - 가격·할인율·판매 상태 변동: record_reason = 'change'로 이력 기록
+//   - 변동 없으나 KST 기준 날짜가 바뀐 경우: record_reason = 'heartbeat'로 일별 기준점 기록
+//   - 같은 날 변동 없음: price_history INSERT 생략, products.last_checked_at만 갱신
+func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items []contract.ProductSnapshotInput, recordedAt time.Time) error {
+	if strings.TrimSpace(string(taskID)) == "" {
+		return apperrors.New(apperrors.InvalidInput, "가격 이력 기록 실패: taskID는 필수입니다")
+	}
+
+	if recordedAt.IsZero() {
+		recordedAt = time.Now().UTC()
+	} else {
+		recordedAt = recordedAt.UTC()
+	}
+	nowUnix := recordedAt.Unix()
+
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return apperrors.Wrap(err, apperrors.System, "가격 이력 기록 트랜잭션 시작 실패")
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	existingByID, err := loadExistingProductsTx(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+
+	upsertStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO products (
+			task_id, product_id, name, url, image_url,
+			price, discounted_price, effective_price, discount_rate,
+			prev_effective_price,
+			lowest_price, lowest_price_at,
+			highest_price, highest_price_at,
+			is_unavailable, is_watched,
+			last_recorded_at, last_checked_at, updated_at
+		) VALUES (
+			?, ?, ?, ?, ?,
+			?, ?, ?, ?,
+			?,
+			?, ?,
+			?, ?,
+			?, 1,
+			?, ?, ?
+		)
+		ON CONFLICT(task_id, product_id) DO UPDATE SET
+			name = excluded.name,
+			url = excluded.url,
+			image_url = excluded.image_url,
+			price = excluded.price,
+			discounted_price = excluded.discounted_price,
+			effective_price = excluded.effective_price,
+			discount_rate = excluded.discount_rate,
+			prev_effective_price = excluded.prev_effective_price,
+			lowest_price = excluded.lowest_price,
+			lowest_price_at = excluded.lowest_price_at,
+			highest_price = excluded.highest_price,
+			highest_price_at = excluded.highest_price_at,
+			is_unavailable = excluded.is_unavailable,
+			is_watched = 1,
+			last_recorded_at = excluded.last_recorded_at,
+			last_checked_at = excluded.last_checked_at,
+			updated_at = excluded.updated_at
+	`)
+	if err != nil {
+		return apperrors.Wrap(err, apperrors.System, "상품 UPSERT 쿼리 준비 실패")
+	}
+	defer upsertStmt.Close()
+
+	insertHistoryStmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO price_history (
+			task_id, product_id,
+			price, discounted_price, effective_price, discount_rate,
+			is_unavailable, record_reason, recorded_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		return apperrors.Wrap(err, apperrors.System, "가격 이력 INSERT 쿼리 준비 실패")
+	}
+	defer insertHistoryStmt.Close()
+
+	seenIDs := make(map[string]struct{}, len(items))
+
+	for _, item := range items {
+		productID := strings.TrimSpace(item.ProductID)
+		if productID == "" {
+			continue
+		}
+
+		// 동일 배치에 중복 상품 ID가 들어온 경우 첫 번째 유효 항목만 처리합니다.
+		if _, duplicated := seenIDs[productID]; duplicated {
+			continue
+		}
+		seenIDs[productID] = struct{}{}
+
+		effectivePrice := item.EffectivePrice
+		if !item.IsUnavailable && effectivePrice <= 0 && item.Price > 0 {
+			effectivePrice = item.Price
+		}
+		if item.IsUnavailable {
+			effectivePrice = 0
+		}
+
+		prev, exists := existingByID[productID]
+
+		// 상품명이 비어 있으면 기존 이름을 보존합니다.
+		name := strings.TrimSpace(item.Name)
+		if name == "" && exists {
+			name = prev.Name
+		}
+
+		productURL := strings.TrimSpace(item.URL)
+		if productURL == "" && exists {
+			productURL = prev.URL
+		}
+
+		imageURL := strings.TrimSpace(item.ImageURL)
+		if imageURL == "" && exists {
+			imageURL = prev.ImageURL
+		}
+
+		// 기록 사유 판별
+		// (초기 CSV Import로 products 행만 미리 생성되어 last_recorded_at == 0인 경우에도 최초 기록으로 처리합니다.)
+		var reason contract.PriceRecordReason
+		if !exists || prev.LastRecordedAt == 0 {
+			reason = contract.PriceRecordReasonInitial
+		} else {
+			hasChanged := prev.Price != item.Price ||
+				prev.DiscountedPrice != item.DiscountedPrice ||
+				prev.EffectivePrice != effectivePrice ||
+				prev.DiscountRate != item.DiscountRate ||
+				prev.IsUnavailable != item.IsUnavailable
+
+			switch {
+			case hasChanged:
+				reason = contract.PriceRecordReasonChange
+			case !sameKSTDate(prev.LastRecordedAt, nowUnix):
+				reason = contract.PriceRecordReasonHeartbeat
+			}
+		}
+
+		// 직전 변동 전 실구매가 계산
+		var prevEffectivePrice sql.NullInt64
+		if exists {
+			prevEffectivePrice = prev.PrevEffectivePrice
+			if !prev.IsUnavailable && prev.EffectivePrice > 0 && !item.IsUnavailable && effectivePrice > 0 && effectivePrice != prev.EffectivePrice {
+				prevEffectivePrice = sql.NullInt64{Int64: int64(prev.EffectivePrice), Valid: true}
+			}
+		}
+
+		// 역대 최저가 계산 (기존 DB 값, 기존 스냅샷 이월 값, 현재 가격 중 최솟값)
+		lowestPrice, lowestPriceAt := resolveLowestPrice(exists, prev, item, effectivePrice, nowUnix)
+
+		// 역대 최고가 계산
+		highestPrice, highestPriceAt := resolveHighestPrice(exists, prev, item.IsUnavailable, effectivePrice, nowUnix)
+
+		lastRecordedAt := nowUnix
+		if reason == "" && exists && prev.LastRecordedAt > 0 {
+			lastRecordedAt = prev.LastRecordedAt
+		}
+
+		isUnavailableInt := boolToInt(item.IsUnavailable)
+
+		if _, err := upsertStmt.ExecContext(
+			ctx,
+			string(taskID), productID, name, productURL, imageURL,
+			item.Price, item.DiscountedPrice, effectivePrice, item.DiscountRate,
+			prevEffectivePrice,
+			lowestPrice, lowestPriceAt,
+			highestPrice, highestPriceAt,
+			isUnavailableInt,
+			lastRecordedAt, nowUnix, nowUnix,
+		); err != nil {
+			return apperrors.Wrap(err, apperrors.System, fmt.Sprintf("상품 상태 저장 실패 (product_id=%s)", productID))
+		}
+
+		if reason != "" {
+			if _, err := insertHistoryStmt.ExecContext(
+				ctx,
+				string(taskID), productID,
+				item.Price, item.DiscountedPrice, effectivePrice, item.DiscountRate,
+				isUnavailableInt, string(reason), nowUnix,
+			); err != nil {
+				return apperrors.Wrap(err, apperrors.System, fmt.Sprintf("가격 이력 저장 실패 (product_id=%s)", productID))
+			}
+		}
+	}
+
+	// 이번 배치에 포함되지 않은 기존 활성 상품은 감시 종료(is_watched=0)로 표시하되, 과거 이력은 보존합니다.
+	if err := markUnwatchedProductsTx(ctx, tx, taskID, existingByID, seenIDs, nowUnix); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return apperrors.Wrap(err, apperrors.System, "가격 이력 트랜잭션 커밋 실패")
+	}
+
+	return nil
+}
+
+func loadExistingProductsTx(ctx context.Context, tx *sql.Tx, taskID contract.TaskID) (map[string]existingProductState, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT
+			product_id, name, url, image_url,
+			price, discounted_price, effective_price, discount_rate,
+			prev_effective_price,
+			lowest_price, lowest_price_at,
+			highest_price, highest_price_at,
+			is_unavailable, is_watched, last_recorded_at
+		FROM products
+		WHERE task_id = ?
+	`, string(taskID))
+	if err != nil {
+		return nil, apperrors.Wrap(err, apperrors.System, "기존 상품 상태 조회 실패")
+	}
+	defer rows.Close()
+
+	result := make(map[string]existingProductState)
+	for rows.Next() {
+		var (
+			productID        string
+			state            existingProductState
+			isUnavailableInt int
+			isWatchedInt     int
+		)
+
+		if err := rows.Scan(
+			&productID, &state.Name, &state.URL, &state.ImageURL,
+			&state.Price, &state.DiscountedPrice, &state.EffectivePrice, &state.DiscountRate,
+			&state.PrevEffectivePrice,
+			&state.LowestPrice, &state.LowestPriceAt,
+			&state.HighestPrice, &state.HighestPriceAt,
+			&isUnavailableInt, &isWatchedInt, &state.LastRecordedAt,
+		); err != nil {
+			return nil, apperrors.Wrap(err, apperrors.System, "기존 상품 상태 스캔 실패")
+		}
+
+		state.IsUnavailable = isUnavailableInt != 0
+		state.IsWatched = isWatchedInt != 0
+		result[productID] = state
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.Wrap(err, apperrors.System, "기존 상품 상태 행 순회 실패")
+	}
+
+	return result, nil
+}
+
+func markUnwatchedProductsTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	taskID contract.TaskID,
+	existingByID map[string]existingProductState,
+	seenIDs map[string]struct{},
+	nowUnix int64,
+) error {
+	var toUnwatch []string
+	for id, state := range existingByID {
+		if !state.IsWatched {
+			continue
+		}
+		if _, stillWatched := seenIDs[id]; !stillWatched {
+			toUnwatch = append(toUnwatch, id)
+		}
+	}
+
+	if len(toUnwatch) == 0 {
+		return nil
+	}
+
+	stmt, err := tx.PrepareContext(ctx, `
+		UPDATE products
+		SET is_watched = 0, updated_at = ?
+		WHERE task_id = ? AND product_id = ?
+	`)
+	if err != nil {
+		return apperrors.Wrap(err, apperrors.System, "감시 종료 상품 UPDATE 쿼리 준비 실패")
+	}
+	defer stmt.Close()
+
+	for _, id := range toUnwatch {
+		if _, err := stmt.ExecContext(ctx, nowUnix, string(taskID), id); err != nil {
+			return apperrors.Wrap(err, apperrors.System, fmt.Sprintf("감시 종료 상품 상태 갱신 실패 (product_id=%s)", id))
+		}
+	}
+
+	return nil
+}
+
+func resolveLowestPrice(exists bool, prev existingProductState, item contract.ProductSnapshotInput, effectivePrice int, nowUnix int64) (int, int64) {
+	lowestPrice := 0
+	var lowestPriceAt int64
+
+	if exists && prev.LowestPrice > 0 {
+		lowestPrice = prev.LowestPrice
+		lowestPriceAt = prev.LowestPriceAt
+	}
+
+	// 기존 스냅샷에서 이월된 역대 최저가 반영 (최초 도입 시 과거 최저가 보존)
+	if item.LowestPrice > 0 && (lowestPrice == 0 || item.LowestPrice < lowestPrice) {
+		lowestPrice = item.LowestPrice
+		if !item.LowestPriceAt.IsZero() {
+			lowestPriceAt = item.LowestPriceAt.UTC().Unix()
+		} else {
+			lowestPriceAt = nowUnix
+		}
+	}
+
+	// 현재 실구매가가 더 낮으면 갱신
+	if !item.IsUnavailable && effectivePrice > 0 && (lowestPrice == 0 || effectivePrice < lowestPrice) {
+		lowestPrice = effectivePrice
+		lowestPriceAt = nowUnix
+	}
+
+	return lowestPrice, lowestPriceAt
+}
+
+func resolveHighestPrice(exists bool, prev existingProductState, isUnavailable bool, effectivePrice int, nowUnix int64) (int, int64) {
+	highestPrice := 0
+	var highestPriceAt int64
+
+	if exists && prev.HighestPrice > 0 {
+		highestPrice = prev.HighestPrice
+		highestPriceAt = prev.HighestPriceAt
+	}
+
+	if !isUnavailable && effectivePrice > 0 && (highestPrice == 0 || effectivePrice > highestPrice) {
+		highestPrice = effectivePrice
+		highestPriceAt = nowUnix
+	}
+
+	return highestPrice, highestPriceAt
+}
+
+func boolToInt(v bool) int {
+	if v {
+		return 1
+	}
+
+	return 0
+}

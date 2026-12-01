@@ -5,7 +5,6 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 ## 목차
 
 - [Task 목록](#task-목록)
-
 - [KURLY - 마켓컬리](#kurly---마켓컬리)
 - [LOTTO - 로또 번호 예측](#lotto---로또-번호-예측)
 - [NAVER - 네이버 공연정보](#naver---네이버-공연정보)
@@ -17,8 +16,7 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 
 | Task ID | 설명 | 주요 기능 | 웹사이트 |
 | ------- | ---- | --------- | -------- |
-
-| KURLY | 마켓컬리 | 상품 가격 변동 추적 | https://www.kurly.com/ |
+| KURLY | 마켓컬리 | 상품 가격 변동 추적 및 웹 대시보드 | https://www.kurly.com/ |
 | LOTTO | 로또 번호 예측 | 외부 Java 프로그램 실행 | - |
 | NAVER | 네이버 공연정보 | 공연 정보 검색 및 알림 | https://search.naver.com/ |
 | NS | 네이버쇼핑 | 상품 최저가 모니터링 | https://shopping.naver.com/ |
@@ -67,10 +65,10 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 
 **설정 옵션**
 
-| 옵션                  | 설명                           | 필수 | 예시                                |
-| --------------------- | ------------------------------ | ---- | ----------------------------------- |
-| `scheduler.time_spec` | 가격 확인 주기                 | 예   | `0 0,15,30,45 9-23 * * *`           |
-| `watch_list_file`     | 감시할 상품 목록 CSV 파일 경로 | 예   | `/usr/local/app/kurly_products.csv` |
+| 옵션                  | 설명                                                       | 필수 | 예시                                |
+| --------------------- | ---------------------------------------------------------- | ---- | ----------------------------------- |
+| `scheduler.time_spec` | 가격 확인 주기                                             | 예   | `0 0,15,30,45 9-23 * * *`           |
+| `watch_list_file`     | 초기 감시 상품 목록 CSV 파일 경로 (최초 1회 SQLite 이관용) | 예   | `/usr/local/app/kurly_products.csv` |
 
 **감시 상품 파일 형식 (CSV)**
 
@@ -87,12 +85,28 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 - `상품명`: 상품 이름 (참고용)
 - `감시여부`: `1` (활성), `0` (비활성)
 
+**감시 목록 관리 (SQLite 이관 및 웹 대시보드)**
+
+- 서버 기동 또는 첫 수집 시 `watch_list_file`에 지정된 CSV 파일의 감시 목록을 `data/kurly_price_history.db`(`watch_list` 테이블)로 **최초 1회 자동 가져오기**합니다. (`watch_list_meta` 플래그로 멱등성을 보장하여, 이후 대시보드에서 삭제한 상품이 기존 CSV에서 다시 부활하지 않습니다.)
+- 초기 이관 이후에는 웹 대시보드(`/dashboard`)에서 다음 작업을 직접 수행할 수 있습니다:
+  - **새 상품 등록**: 마켓컬리 상품 URL 또는 숫자 코드 입력 → 서버가 즉시 상품명·대표 이미지·현재가를 검증 후 등록
+  - **감시 중지 / 재개**: 크롤링 및 알림 대상에서 일시 제외(`감시 중지`)하거나 복원(`감시 재개`)
+  - **감시 대상 제거**: 감시 대상에서 제외(기본: 과거 가격 이력 보관 / 체크박스 선택 시 과거 이력까지 완전 삭제)
+  - **즉시 수집 실행**: 다음 스케줄을 기다리지 않고 백그라운드 수집 즉시 실행 (가격 변동이 감지된 경우에만 알림을 발송하며, 변동이 없으면 대시보드 데이터만 최신화)
+
+**가격 변동 이력 저장 정책 (`data/kurly_price_history.db`)**
+
+- **최초 기록 (`initial`)**: 신규 상품 최초 수집 시 기록
+- **변동 기록 (`change`)**: 정가·할인가·실구매가·할인율·판매 상태 중 하나라도 변동될 때마다 기록
+- **일별 기준점 (`heartbeat`)**: 변동이 없더라도 KST 기준 날짜가 바뀌면 하루 1회 기준점 기록 (계단형 차트 연속성 유지)
+- **대표 이미지 수집**: `<meta property="og:image">` → `__NEXT_DATA__` → DOM `img` 3단계 폴백으로 상품 썸네일 URL 자동 저장
+
 **알림 내용**
 
 - 상품명
 - 현재 가격
 - 이전 가격 (변동 시)
-- 가격 변동률
+- 가격 변동률 및 역대 최저가 달성 여부
 
 ---
 
@@ -315,7 +329,7 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 | `0 0 10 * * 6`   | 매주 토요일 오전 10시    | 주간 리포트      |
 | `0 */30 * * * *` | 30분마다                 | 빈번한 체크      |
 
-참고: [crontab.guru](https://crontab.guru/)
+참고: [crontab.guru](https://crontab.guru/) *(5필드 기준이므로 맨 앞에 초(`0`) 필드를 붙여 6필드로 작성하세요)*
 
 ### Notifier 설정
 
@@ -323,7 +337,7 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 
 ```json
 {
-  "notifiers": {
+  "notifier": {
     "default_notifier_id": "my-telegram",
     "telegrams": [
       {
@@ -352,7 +366,7 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 ```json
 {
   "debug": false,
-  "notifiers": {
+  "notifier": {
     "default_notifier_id": "my-telegram",
     "telegrams": [
       {
@@ -429,6 +443,10 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
         "https://api.darkkaiser.com"
       ]
     },
+    "dashboard": {
+      "username": "admin",
+      "password": "$2a$10$YOUR_BCRYPT_HASH_OR_PASSWORD"
+    },
     "applications": [
       {
         "id": "my-app",
@@ -472,3 +490,9 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 1. 웹사이트 구조 변경: HTML 구조가 변경되었는지 확인
 2. User-Agent 설정: 일부 사이트는 User-Agent 검증
 3. Rate Limiting: 요청 간격 조정 필요
+
+### 웹 대시보드 로그인·데이터 문제
+
+1. **로그인 시 503 오류**: `notify-server.json`의 `notify_api.dashboard.username`/`password` 또는 환경변수(`NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD`)가 설정되었는지 확인
+2. **컨테이너 재시작 후 데이터 유실**: Docker 실행 시 `/usr/local/app` 볼륨이 호스트 경로에 정상 마운트되어 `data/kurly_price_history.db`가 보존되는지 확인
+3. **기존 CSV 변경이 반영되지 않음**: 최초 1회 SQLite 이관 완료 후에는 `data/kurly_price_history.db`가 기준 원본이므로 웹 대시보드(`/dashboard`)에서 감시 대상을 직접 추가·수정·제거하세요

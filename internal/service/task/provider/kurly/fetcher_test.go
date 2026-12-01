@@ -367,3 +367,83 @@ func TestExtractPriceDetails(t *testing.T) {
 		})
 	}
 }
+
+// =============================================================================
+// ParseProductID & FetchProductPreview 테스트
+// =============================================================================
+
+func TestParseProductID(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		input   string
+		want    int
+		wantErr bool
+	}{
+		{name: "순수 숫자 코드", input: "1001472412", want: 1001472412},
+		{name: "앞뒤 공백 포함 숫자", input: "  5056512  ", want: 5056512},
+		{name: "표준 마켓컬리 URL", input: "https://www.kurly.com/goods/1000425149", want: 1000425149},
+		{name: "쿼리 파라미터 포함 URL", input: "https://www.kurly.com/goods/1000425149?utm_source=share", want: 1000425149},
+		{name: "스킴 생략 URL", input: "www.kurly.com/goods/5081090", want: 5081090},
+		{name: "빈 입력", input: "", wantErr: true},
+		{name: "음수", input: "-100", wantErr: true},
+		{name: "타 사이트 URL", input: "https://shopping.naver.com/goods/12345", wantErr: true},
+		{name: "상품 경로 없는 컬리 URL", input: "https://www.kurly.com/main", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := ParseProductID(tt.input)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestFetchProductPreview(t *testing.T) {
+	t.Parallel()
+
+	mockFetcher := mocks.NewMockHTTPFetcher()
+	mockFetcher.SetResponse("https://www.kurly.com/goods/1001472412", []byte(`
+		<!DOCTYPE html>
+		<html>
+		<head>
+			<meta property="og:image" content="https://product-image.kurly.com/product/image/sample.jpg" />
+			<script id="__NEXT_DATA__" type="application/json">
+				{"props":{"pageProps":{"product":{"no":1001472412}}}}
+			</script>
+		</head>
+		<body>
+			<div id="product-atf">
+				<section>
+					<h1>[풀무원] 직화제육볶음 양념소스 150g</h1>
+					<div>
+						<span>28%</span>
+						<span>2,780원</span>
+						<span>1,980원</span>
+					</div>
+				</section>
+			</div>
+		</body>
+		</html>
+	`))
+
+	preview, err := FetchProductPreview(context.Background(), mockFetcher, "https://www.kurly.com/goods/1001472412")
+	require.NoError(t, err)
+	assert.Equal(t, "1001472412", preview.ProductID)
+	assert.Equal(t, "[풀무원] 직화제육볶음 양념소스 150g", preview.Name)
+	assert.Equal(t, "https://product-image.kurly.com/product/image/sample.jpg", preview.ImageURL)
+	assert.Equal(t, 2780, preview.Price)
+	assert.Equal(t, 1980, preview.DiscountedPrice)
+	assert.Equal(t, 1980, preview.EffectivePrice)
+	assert.Equal(t, 28, preview.DiscountRate)
+	assert.False(t, preview.IsUnavailable)
+}

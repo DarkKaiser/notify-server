@@ -35,12 +35,18 @@
 - Cron 표현식 기반 작업 스케줄링
 - 정기적인 자동 실행
 
-### 웹 스크래핑
+### 웹 스크래핑 & 외부 연동
 
-- **쇼핑몰 가격 모니터링**: 네이버 쇼핑, 마켓컬리
-- **공지사항 모니터링**: 학교, 관공서 등
-- **공연 정보 수집**: 네이버 공연 검색
-- **로또 번호 예측**: 외부 Java 프로그램 연동
+- **쇼핑몰 가격 모니터링**: 마켓컬리(`KURLY`), 네이버쇼핑(`NS`)
+- **공연 정보 수집**: 네이버 공연 검색(`NAVER`)
+- **로또 번호 예측**: 외부 Java 프로그램 연동(`LOTTO`)
+
+### 가격 추이 웹 대시보드
+
+- **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`)에 상품별 정가·할인가·실구매가·할인율·판매 상태 이력을 누적 저장하고, 기간별(`7일`~`전체`) 계단형 그래프로 조회
+- **감시 대상 관리**: 웹 대시보드(`/dashboard`)에서 마켓컬리 URL/상품코드 즉시 검증 후 신규 등록, 감시 중지/재개 토글, 제거(이력 보관/완전 삭제 선택), 즉시 가격 수집 실행 지원
+- **단일 바이너리 내장**: `go:embed` + Chart.js v4 로컬 번들로 별도 프론트엔드 서버나 외부 CDN 없이 동작
+- **세션 인증 보호**: 아이디·비밀번호(`bcrypt` 해시 지원) 기반 `HttpOnly; SameSite=Strict` 서명 쿠키 인증 및 아이디 저장 기능
 
 ### 모니터링
 
@@ -52,11 +58,15 @@
 ```mermaid
 graph TD
     User[User / External App] -->|HTTP Request| API[Notify API]
+    Browser[Web Browser] -->|"/dashboard & Session Cookie"| API
     Scheduler[Task Scheduler] -->|Trigger| TaskService
 
     subgraph Notify Server
         API -->|Send Notification| NotificationService
+        API -->|Read/Manage| SQLite["SQLite (data/kurly_price_history.db)"]
+        API -->|Run Now| TaskService
         TaskService -->|Execute| Tasks["Tasks (Scraping, etc.)"]
+        Tasks -->|Price History & WatchList| SQLite
         Tasks -->|Result| NotificationService
         NotificationService -->|Push| Telegram[Telegram Bot]
     end
@@ -66,15 +76,17 @@ graph TD
 
 ## 기술 스택
 
-| 카테고리      | 기술             | 버전        |
-| ------------- | ---------------- | ----------- |
-| 언어          | Go               | 1.24+       |
-| 웹 프레임워크 | Echo             | v4          |
-| 스케줄러      | Cron             | v3          |
-| 문서화        | Swagger (Swaggo) | Latest      |
-| 컨테이너      | Docker           | Alpine 3.20 |
-| CI/CD         | Jenkins          | Latest      |
-| 코드 품질     | golangci-lint    | v1.62+      |
+| 카테고리      | 기술                              | 버전        |
+| ------------- | --------------------------------- | ----------- |
+| 언어          | Go                                | 1.24+       |
+| 웹 프레임워크 | Echo                              | v4          |
+| 데이터베이스  | SQLite (modernc.org/sqlite, CGO 0) | v1.37+      |
+| 대시보드 UI   | go:embed + Chart.js (로컬 번들)   | v4.4.8      |
+| 스케줄러      | Cron                              | v3          |
+| 문서화        | Swagger (Swaggo)                  | Latest      |
+| 컨테이너      | Docker                            | Alpine 3.20 |
+| CI/CD         | Jenkins                           | Latest      |
+| 코드 품질     | golangci-lint                     | v1.62+      |
 
 ## 시작하기
 
@@ -96,16 +108,21 @@ docker build -t darkkaiser/notify-server .
 #### 2. 컨테이너 실행
 
 ```bash
-docker rm -f notify-server || true
+docker stop notify-server || true
+docker rm notify-server || true
 
 docker run -d --name notify-server \
   -e TZ=Asia/Seoul \
-  -v $(pwd)/secrets:/usr/local/app/secrets \
-  -v $(pwd)/logs:/usr/local/app/logs \
+  -v /usr/local/docker/notify-server:/usr/local/app \
+  -v /usr/local/docker/nginx-proxy-manager/letsencrypt:/etc/letsencrypt:ro \
   -p 2443:2443 \
   --restart="always" \
-  darkkaiser/notify-server
+  darkkaiser/notify-server:latest
 ```
+
+> **참고**:
+> - `/usr/local/app` 전체를 호스트 볼륨으로 마운트하므로, 바이너리·설정 파일(`notify-server.json`)·로그(`logs/`)·런타임 데이터(`data/kurly_price_history.db`, 스냅샷 JSON)가 컨테이너 재배포 시에도 영속 보존됩니다.
+> - HTTP만 사용하는 로컬/테스트 환경에서는 `/etc/letsencrypt:ro` 마운트 옵션을 생략할 수 있습니다.
 
 ### 로컬에서 실행
 
@@ -144,7 +161,7 @@ go run cmd/notify-server/main.go
     "max_retries": 3,
     "retry_delay": "2s"
   },
-  "notifiers": {
+  "notifier": {
     "default_notifier_id": "my-telegram",
     "telegrams": [
       {
@@ -185,6 +202,10 @@ go run cmd/notify-server/main.go
     "cors": {
       "allow_origins": ["*"]
     },
+    "dashboard": {
+      "username": "admin",
+      "password": "$2a$10$your-bcrypt-hash-or-plain-password"
+    },
     "applications": [
       {
         "id": "my-app",
@@ -205,32 +226,39 @@ go run cmd/notify-server/main.go
 | `debug`                         | 디버그 모드 활성화              | 아니오           |
 | `http_retry.max_retries`        | HTTP 요청 최대 재시도 횟수      | 아니오           |
 | `http_retry.retry_delay`        | 재시도 대기 시간                | 아니오           |
-| `notifiers.default_notifier_id` | 기본 알림 채널 ID               | 예               |
-| `notifiers.telegrams`           | Telegram 봇 설정                | 예               |
+| `notifier.default_notifier_id`  | 기본 알림 채널 ID                                        | 예               |
+| `notifier.telegrams`            | Telegram 봇 설정                                         | 예               |
 | `tasks`                         | 실행할 작업 목록                | 예               |
 | `notify_api.ws.listen_port`     | API 서버 포트                   | 예               |
 | `notify_api.ws.tls_server`      | HTTPS 사용 여부                 | 아니오           |
 | `notify_api.ws.tls_cert_file`   | TLS 인증서 파일 경로            | HTTPS 사용 시 예 |
 | `notify_api.ws.tls_key_file`    | TLS 키 파일 경로                | HTTPS 사용 시 예 |
-| `notify_api.cors.allow_origins` | CORS 허용 도메인 목록           | 아니오           |
-| `notify_api.applications`       | API 접근 허용 애플리케이션 목록 | 예               |
+| `notify_api.cors.allow_origins` | CORS 허용 도메인 목록                                    | 아니오           |
+| `notify_api.dashboard.username` | 웹 대시보드 로그인 아이디                                | 대시보드 사용 시 |
+| `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원) | 대시보드 사용 시 |
+| `notify_api.applications`       | API 접근 허용 애플리케이션 목록                          | 예               |
+
+> **대시보드 계정 보안 팁**: `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다. 또한 `NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD` 환경변수로도 주입할 수 있습니다.
 
 자세한 Task 설정은 [TASKS.md](docs/TASKS.md)를 참조하세요.
 
 ### API 인증 플로우
 
-NotifyServer API는 App Key 기반 인증을 사용합니다. 다음 다이어그램은 인증 과정을 보여줍니다.
+NotifyServer는 용도에 따라 두 가지 인증 방식을 분리해 사용합니다.
+
+- **외부 알림 전송 API (`/api/v1/notifications`)**: App Key 기반 인증 (`X-App-Key` 헤더 권장, 레거시 `app_key` 쿼리 파라미터 지원)
+- **웹 대시보드 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me`)**: 아이디·비밀번호 로그인(`POST /api/v1/auth/login`)으로 발급되는 HMAC-SHA256 서명 `HttpOnly; SameSite=Strict` 세션 쿠키 인증
 
 ![인증 플로우](docs/auth-flow.png)
 
-**인증 단계**:
+**외부 알림 API 인증 단계**:
 
 1. **사전 준비**: `notify-server.json`의 `notify_api.applications`에 애플리케이션 등록
-2. **API 호출**: Query Parameter로 `app_key` 전달
+2. **API 호출**: `X-App-Key` 헤더(권장) 또는 `app_key` 쿼리 파라미터(레거시)로 키 전달
 3. **인증 검증**:
-   - `application_id` 확인
-   - `app_key` 일치 여부 확인
-4. **알림 게시**: 인증 성공 시 텔레그램으로 메시지 전송
+   - `application_id` 확인 및 인증된 애플리케이션과의 일치 여부 검증
+   - `app_key` 해시 일치 여부 검증 (Constant-Time 비교)
+4. **알림 게시**: 인증 성공 시 등록된 알림 채널(Telegram)로 메시지 전송
 
 **설정 예시**:
 
@@ -276,20 +304,32 @@ curl -X POST "http://localhost:2443/api/v1/notifications?app_key=your-secret-key
 
 ## API 문서
 
-서버 실행 후 Swagger UI를 통해 API 문서를 확인할 수 있습니다.
+서버 실행 후 웹 대시보드와 Swagger UI를 확인할 수 있습니다.
 
+- **웹 대시보드**: `https://api.darkkaiser.com:2443/dashboard` (`/` 접근 시 자동 리다이렉트)
 - **Swagger UI**: `https://api.darkkaiser.com:2443/swagger/index.html`
 - **Health Check**: `https://api.darkkaiser.com:2443/health`
 - **Version Info**: `https://api.darkkaiser.com:2443/version`
 
 ### 주요 엔드포인트
 
-| 엔드포인트               | 메서드 | 설명                                          | 인증 필요    |
-| ------------------------ | ------ | --------------------------------------------- | ------------ |
-| `/health`                | GET    | 서버 상태 확인 (uptime, 의존성 상태)          | 아니오       |
-| `/version`               | GET    | 빌드 정보 확인 (Git 커밋, 빌드 날짜, Go 버전) | 아니오       |
-| `/api/v1/notifications`  | POST   | 알림 메시지 게시 (권장)                       | 예 (App Key) |
-| `/api/v1/notice/message` | POST   | 알림 메시지 전송 (레거시, 하위 호환성 유지)   | 예 (App Key) |
+| 엔드포인트                                        | 메서드 | 설명                                                         | 인증 필요        |
+| ------------------------------------------------- | ------ | ------------------------------------------------------------ | ---------------- |
+| `/dashboard`                                      | GET    | 내장 웹 대시보드 UI (`go:embed` 정적 자산)                   | 페이지 내 로그인 |
+| `/health`                                         | GET    | 서버 상태 확인 (uptime, 의존성 상태)                         | 아니오           |
+| `/version`                                        | GET    | 빌드 정보 확인 (Git 커밋, 빌드 날짜, Go 버전)                | 아니오           |
+| `/api/v1/notifications`                           | POST   | 알림 메시지 게시 (권장)                                      | 예 (App Key)     |
+| `/api/v1/notice/message`                          | POST   | 알림 메시지 전송 (레거시, 하위 호환성 유지)                  | 예 (App Key)     |
+| `/api/v1/auth/login`                              | POST   | 대시보드 로그인 (`HttpOnly` 서명 세션 쿠키 발급, 7일 유효)   | 아니오           |
+| `/api/v1/auth/logout`                             | POST   | 대시보드 로그아웃 (세션 쿠키 만료)                           | 아니오           |
+| `/api/v1/auth/me`                                 | GET    | 현재 로그인된 대시보드 세션 사용자 확인                      | 예 (세션 쿠키)   |
+| `/api/v1/price-history/:task_id/products`         | GET    | 대시보드 요약 KPI 및 필터·검색·정렬된 상품 목록 조회         | 예 (세션 쿠키)   |
+| `/api/v1/price-history/:task_id/products/:id`     | GET    | 특정 상품의 상세 정보·기간 통계·시계열 가격 변동 이력 조회   | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/lookup`              | POST   | 마켓컬리 상품 URL/코드 즉시 검증 및 미리보기(상품명·가격·이미지) | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products`            | POST   | 마켓컬리 상품 즉시 검증 후 감시 대상 등록 및 초기 이력 기록  | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products/:id`        | PATCH  | 특정 상품 감시 중지(`false`) / 감시 재개(`true`) 토글        | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products/:id`        | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제) | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/run`                 | POST   | 가격 수집 작업 즉시 백그라운드 실행                          | 예 (세션 쿠키)   |
 
 ## 개발 가이드
 
@@ -297,35 +337,48 @@ curl -X POST "http://localhost:2443/api/v1/notifications?app_key=your-secret-key
 
 ```
 notify-server/
-├── cmd/               # 애플리케이션 진입점
+├── cmd/                       # 애플리케이션 진입점
 │   └── notify-server/
 │       └── main.go
-├── docs/              # 문서 (TASKS.md, Swagger 등)
-├── internal/          # 내부 패키지 (외부 노출 X)
-│   ├── config/        # 환경설정 관리
-│   ├── pkg/           # 내부 공통 패키지
-│   │   ├── buildinfo/ # 빌드 정보
-│   │   ├── errors/    # 에러 처리
-│   │   ├── mark/      # 마크다운 유틸리티
-│   │   └── validation/# 검증 함수
-│   └── service/       # 비즈니스 로직
-│       ├── api/       # REST API 서버
-│       │   ├── auth/      # 인증 관리 (ApplicationManager)
-│       │   ├── handler/   # 공통 핸들러 (SystemHandler)
-│       │   ├── middleware/# 미들웨어 (HTTP 로깅, CORS 등)
-│       │   ├── model/     # 공통 모델 (response, domain)
-│       │   └── v1/        # API v1 엔드포인트
-│       ├── notification/ # 알림 발송
-│       └── task/      # 스케줄링 및 스크래핑 작업
-├── logs/              # 로그 파일 저장소 (Git 제외)
-├── pkg/               # 재사용 가능한 패키지
-│   ├── concurrency/   # 동시성 유틸리티
-│   ├── log/           # 로깅 유틸리티 (구조화, 로테이션 지원)
-│   ├── maputil/       # 맵 유틸리티
-│   └── strutil/       # 문자열 유틸리티 함수
-├── secrets/           # 민감 정보 및 설정 파일 (Git 제외)
-├── notify-server.json # 기본 설정 파일
-└── Dockerfile         # Docker 빌드 설정
+├── docs/                      # 문서 (TASKS.md, Swagger 등)
+├── internal/                  # 내부 패키지 (외부 노출 X)
+│   ├── config/                # 환경설정 로드·검증·마스킹
+│   ├── pkg/                   # 내부 공통 패키지
+│   │   ├── errors/            # 타입 기반 애플리케이션 에러 처리
+│   │   ├── idgen/             # Task 실행 인스턴스 ID 생성기
+│   │   ├── mark/              # 마크다운·HTML 텍스트 유틸리티
+│   │   ├── validator/         # 구조체 유효성 검증 및 한국어 메시지 번역
+│   │   └── version/           # 빌드 메타데이터(Git 커밋, 빌드 일시 등)
+│   ├── service/               # 핵심 서비스 계층
+│   │   ├── api/               # Echo 기반 REST API 및 대시보드 서빙
+│   │   │   ├── auth/          # 인증 (Authenticator, DashboardAuthenticator, SessionManager)
+│   │   │   ├── handler/       # 전역 시스템 핸들러 (/health, /version)
+│   │   │   ├── httputil/      # 커스텀 에러 핸들러 및 HTTP 에러 생성 헬퍼
+│   │   │   ├── middleware/    # 인증(App Key/대시보드 세션), 로깅, RateLimit, CORS 등
+│   │   │   ├── model/         # 공용 모델 (response: Success/Data/Error, domain, system)
+│   │   │   └── v1/            # API v1 라우트(RegisterRoutes, RegisterDashboardRoutes) 및 핸들러
+│   │   ├── contract/          # 서비스 간 공유 인터페이스 및 도메인 계약 모델
+│   │   ├── notification/      # 알림 발송 워커 및 Notifier(Telegram)
+│   │   ├── scheduler/         # Cron 기반 작업 스케줄러
+│   │   └── task/              # 작업 실행기 및 Provider (kurly, lotto, naver, navershopping)
+│   ├── storage/               # 영속성 저장소 계층
+│   │   └── sqlite/            # 시계열 가격 이력 및 감시 목록 저장소 (Pure Go SQLite)
+│   ├── testutil/              # 테스트 공통 유틸리티
+│   └── web/                   # go:embed 내장 웹 대시보드 정적 자산 (HTML/CSS/JS/Chart.js)
+├── pkg/                       # 재사용 가능한 범용 패키지
+│   ├── concurrency/           # 동시성 유틸리티
+│   ├── cronx/                 # 6필드 Cron 표현식 파서·검증기 (robfig/cron v3)
+│   ├── log/                   # 구조화 로깅 유틸리티 (컴포넌트별 로그, 로테이션)
+│   ├── maputil/               # 맵 유틸리티
+│   ├── notify/                # 알림 클라이언트 공용 유틸리티
+│   ├── strutil/               # 문자열 및 민감 정보 마스킹 유틸리티
+│   └── validation/            # CORS Origin 및 파일/디렉터리 경로 검증
+├── data/                      # 런타임 데이터 (스냅샷 JSON, kurly_price_history.db, Git 제외)
+├── logs/                      # 로그 파일 저장소 (Git 제외)
+├── secrets/                   # 민감 정보 및 설정 파일 서브모듈 (Git 제외)
+├── Makefile                   # 코드 생성·린트·테스트·빌드 자동화 타겟
+├── notify-server.json         # 기본 설정 파일
+└── Dockerfile                 # 멀티스테이지 Docker 빌드 설정 (CGO_ENABLED=0)
 ```
 
 ### 로깅 시스템
@@ -333,7 +386,7 @@ notify-server/
 `notify-server`는 구조화된 로깅과 민감 정보 마스킹을 지원합니다.
 
 - **구조화된 로그**: 모든 로그는 `component` 필드를 포함하여 출처를 명확히 식별할 수 있습니다.
-- **민감 정보 마스킹**: `bot_token`, `app_key` 등 민감한 정보는 로그 출력 시 자동으로 마스킹(`***`) 처리됩니다.
+- **민감 정보 마스킹**: `bot_token`, `app_key`, 대시보드 `password` 등 민감한 정보는 로그 및 설정 출력 시 자동으로 마스킹(`***`) 처리됩니다.
 - **로그 레벨**:
   - `DEBUG`: 개발 및 디버깅용 상세 정보
   - `INFO`: 주요 이벤트 및 정상 작동 확인
@@ -343,40 +396,43 @@ notify-server/
 
 ### 에러 처리
 
-`notify-server`는 `internal/pkg/errors` 패키지를 사용하여 일관된 에러 처리를 지원합니다.
+`notify-server`는 `internal/pkg/errors` 패키지를 사용하여 일관된 타입 기반 에러 처리를 지원합니다.
 
-- **커스텀 에러 타입**: `ErrInvalidInput`, `ErrNotFound`, `ErrInternal`, `ErrSystem` 등 명확한 에러 타입을 정의하여 사용합니다.
-- **에러 래핑**: `apperrors.Wrap`을 사용하여 원인 에러와 컨텍스트 정보를 함께 전달합니다.
-- **에러 확인**: `apperrors.Is`, `apperrors.As`를 사용하여 에러 타입과 원인을 안전하게 확인합니다.
-- **에러 핸들링**: `apperrors.CheckErr`를 사용하여 에러 발생 시 설정된 핸들러(기본값: Fatal)를 통해 처리합니다.
+- **에러 타입(`ErrorType`)**: `InvalidInput`, `NotFound`, `Unauthorized`, `Forbidden`, `Conflict`, `ExecutionFailed`, `ParsingFailed`, `Internal`, `System` 등 명확한 유형으로 에러를 분류합니다.
+- **에러 생성 및 래핑**: `apperrors.New`, `apperrors.Wrap`으로 원인 에러와 컨텍스트 메시지를 누적합니다.
+- **에러 판별**: `apperrors.Is`로 에러 타입을 안전하게 판별하고, `apperrors.RootCause`로 최상위 원인 에러를 추적합니다.
 
 ### 검증 시스템
 
-`internal/pkg/validation` 패키지는 설정 값 검증을 위한 재사용 가능한 함수들을 제공합니다.
+설정 파일 및 API 입력값은 역할별 전용 패키지로 분리해 검증합니다.
 
-- **Cron 표현식 검증**: `ValidateRobfigCronExpression` - robfig/cron 패키지 기반, 초 단위 포함 7필드 형식 지원
-- **포트 번호 검증**: `ValidatePort` - TCP/UDP 포트 범위(1-65535) 검증, 시스템 예약 포트 경고
-- **Duration 검증**: `ValidateDuration` - Go duration 문자열 형식 검증 (예: "2s", "100ms", "1m")
-- **파일 존재 검증**: `ValidateFileExists` - 파일 경로 존재 여부 확인
-- **URL 검증**: `ValidateURL` - HTTP/HTTPS URL 형식 검증
-- **파일/URL 검증**: `ValidateFileExistsOrURL` - 파일 또는 URL 유효성 검증
-- **중복 검증**: `ValidateNoDuplicate` - 목록 내 중복 값 검사
+- **`internal/pkg/validator`**: `go-playground/validator/v10` 기반 구조체 태그 검증 및 사용자 친화적 한국어 오류 메시지 변환
+- **`pkg/cronx`**: `robfig/cron` v3 기반 **6필드**(초 분 시 일 월 요일) Cron 표현식 파싱 및 유효성 검증 (`cronx.Validate`)
+- **`pkg/validation`**: CORS Origin 형식 검증(`cors.go`) 및 파일·디렉터리 경로 유효성 검증(`file.go`)
 
-### 코드 품질 관리
+### 코드 품질 관리 및 자동화 (`Makefile`)
+
+루트의 `Makefile`로 코드 생성, 린트, 테스트, 빌드를 일관되게 실행할 수 있습니다.
 
 ```bash
+# 코드 생성 (stringer + Swagger)
+make generate
+
 # 린트 검사 실행
-golangci-lint run ./...
+golangci-lint run ./...   # 또는 make lint
+
+# 전체 검증 (코드 생성 + 린트 + 테스트)
+make verify
 ```
 
 ### 테스트
 
 ```bash
 # 전체 테스트 실행
-go test ./... -v
+go test -count=1 ./...
 
 # 커버리지 포함 테스트
-go test ./... -v -coverprofile=coverage.out
+go test -count=1 ./... -coverprofile=coverage.out
 
 # 커버리지 리포트 확인
 go tool cover -html=coverage.out
@@ -387,11 +443,11 @@ go test ./... -bench=. -benchmem
 
 ### 테스트 구조
 
-| 테스트 유형     | 설명                           | 파일 패턴               |
-| --------------- | ------------------------------ | ----------------------- |
-| 단위 테스트     | 각 모듈의 핵심 로직 검증       | `*_test.go`             |
-| 통합 테스트     | 실제 웹 페이지 스크래핑 테스트 | `*_integration_test.go` |
-| 벤치마크 테스트 | 성능 측정 및 최적화            | `*_benchmark_test.go`   |
+| 테스트 유형     | 설명                           | 파일 패턴                                |
+| --------------- | ------------------------------ | ---------------------------------------- |
+| 단위 테스트     | 각 모듈의 핵심 로직 검증       | `*_test.go`                              |
+| 통합 테스트     | 컴포넌트 연동 및 E2E 시나리오  | `integration_test.go`, `*_integration_test.go` |
+| 벤치마크 테스트 | 성능 측정 및 최적화            | `benchmark_test.go`, `*_benchmark_test.go` |
 
 ### 빌드
 
@@ -444,14 +500,15 @@ Jenkins를 통한 자동화된 빌드 및 배포 파이프라인이 구축되어
 ### 롤백
 
 ```bash
-docker stop notify-server
-docker rm notify-server
+docker stop notify-server || true
+docker rm notify-server || true
 docker run -d --name notify-server \
   -e TZ=Asia/Seoul \
   -v /usr/local/docker/notify-server:/usr/local/app \
+  -v /usr/local/docker/nginx-proxy-manager/letsencrypt:/etc/letsencrypt:ro \
   -p 2443:2443 \
   --restart="always" \
-  darkkaiser/notify-server:100-abc1234
+  darkkaiser/notify-server:<이전-버전-태그>
 ```
 
 ### 로그 확인

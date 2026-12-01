@@ -26,6 +26,9 @@ type product struct {
 	// Name 상품의 표시 이름입니다.
 	Name string `json:"name"`
 
+	// ImageURL 상품의 대표 썸네일 이미지 URL입니다.
+	ImageURL string `json:"image_url,omitempty"`
+
 	// Price 할인 전 정가입니다.
 	Price int `json:"price"`
 

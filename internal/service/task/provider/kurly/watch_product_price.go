@@ -9,6 +9,7 @@ import (
 	"time"
 
 	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
+	"github.com/darkkaiser/notify-server/internal/service/contract"
 	applog "github.com/darkkaiser/notify-server/pkg/log"
 )
 
@@ -380,6 +381,10 @@ fetchLoop:
 	// 병합이 완료된 상품 목록으로 현재 스냅샷의 상품 목록을 교체합니다.
 	currentSnapshot.Products = mergedProducts
 
+	// 시계열 가격 이력 저장소에 이번 수집 결과를 기록합니다.
+	// 이력 기록 오류가 기존 텔레그램 알림 발송 흐름을 막지 않도록 내부에서 격리 처리합니다.
+	t.recordPriceHistory(ctx, currentSnapshot.Products, records)
+
 	// =========================================================================
 	// [5단계] 변경 사항 분석 및 결과 반환
 	// =========================================================================
@@ -481,4 +486,58 @@ fetchLoop:
 	// 이전 스냅샷과 완전히 동일하므로 스토리지 쓰기가 불필요합니다.
 	// 두 번째 반환값을 nil로 설정하여 호출부에 "스냅샷 갱신 불필요" 신호를 전달합니다.
 	return message, nil, nil
+}
+
+// recordPriceHistory 수집·병합이 완료된 마켓컬리 상품 스냅샷을 시계열 가격 이력 저장소에 기록합니다.
+//
+// 이력 저장 실패는 기존 핵심 기능(알림 발송 및 스냅샷 저장)에 영향을 주지 않도록 로그만 남기고 격리합니다.
+func (t *task) recordPriceHistory(ctx context.Context, products []*product, records [][]string) {
+	if t.priceHistory == nil {
+		return
+	}
+
+	csvNamesByID := make(map[string]string, len(records))
+	for _, record := range records {
+		if len(record) > int(columnName) {
+			csvNamesByID[record[columnID]] = record[columnName]
+		}
+	}
+
+	inputs := make([]contract.ProductSnapshotInput, 0, len(products))
+	for _, p := range products {
+		if p == nil {
+			continue
+		}
+
+		// 최초 수집부터 연속 실패 중이며 아직 단종 확정 전인 임시 실패 객체(가격 0원)는 노이즈 방지를 위해 제외합니다.
+		if p.FetchFailedCount > 0 && !p.IsUnavailable && p.Price == 0 {
+			continue
+		}
+
+		productID := strconv.Itoa(p.ID)
+		name := p.Name
+		if name == "" {
+			name = csvNamesByID[productID]
+		}
+
+		inputs = append(inputs, contract.ProductSnapshotInput{
+			ProductID:       productID,
+			Name:            name,
+			URL:             p.pageURL(),
+			ImageURL:        p.ImageURL,
+			Price:           p.Price,
+			DiscountedPrice: p.DiscountedPrice,
+			EffectivePrice:  p.effectivePrice(),
+			DiscountRate:    p.DiscountRate,
+			LowestPrice:     p.LowestPrice,
+			LowestPriceAt:   p.LowestPriceTimeUTC,
+			IsUnavailable:   p.IsUnavailable,
+		})
+	}
+
+	if err := t.priceHistory.RecordBatch(ctx, TaskID, inputs, time.Now().UTC()); err != nil {
+		t.Log(component, applog.ErrorLevel, "가격 이력 저장 실패: 시계열 DB 기록 중 오류 발생 (알림 흐름은 계속 진행)", err, applog.Fields{
+			"product_count": len(inputs),
+		})
+	}
 }

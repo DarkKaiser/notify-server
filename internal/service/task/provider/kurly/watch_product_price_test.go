@@ -301,3 +301,119 @@ func TestExecuteWatchProductPrice_TableDriven(t *testing.T) {
 		})
 	}
 }
+
+type mockPriceHistoryRecorder struct {
+	called    bool
+	taskID    contract.TaskID
+	items     []contract.ProductSnapshotInput
+	returnErr error
+}
+
+func (m *mockPriceHistoryRecorder) RecordBatch(_ context.Context, taskID contract.TaskID, items []contract.ProductSnapshotInput, _ time.Time) error {
+	m.called = true
+	m.taskID = taskID
+	m.items = append([]contract.ProductSnapshotInput(nil), items...)
+	return m.returnErr
+}
+
+func TestExecuteWatchProductPrice_PriceHistoryRecording(t *testing.T) {
+	t.Parallel()
+
+	htmlDiscounted := `
+		<!DOCTYPE html>
+		<html>
+		<head>
+			<script id="__NEXT_DATA__" type="application/json">
+				{"props":{"pageProps":{"product":{"no":100, "name":"싱싱한 사과"}}}}
+			</script>
+		</head>
+		<body>
+			<div id="product-atf">
+				<section>
+					<h1>싱싱한 사과</h1>
+					<div>
+						<span>20%</span>
+						<span>5,000원</span>
+						<span>4,000원</span>
+					</div>
+				</section>
+			</div>
+		</body>
+		</html>
+	`
+
+	t.Run("정상 수집 시 유효 상품만 이력 저장소에 기록한다", func(t *testing.T) {
+		t.Parallel()
+
+		mockLoader := new(mockWatchListLoader)
+		mockFetcher := mocks.NewMockHTTPFetcher()
+		recorder := &mockPriceHistoryRecorder{}
+
+		mockLoader.On("Load").Return([][]string{
+			{"100", "싱싱한 사과", "1"},
+			{"200", "임시 실패 신규 상품", "1"},
+		}, nil)
+		mockFetcher.SetResponse("https://www.kurly.com/goods/100", []byte(htmlDiscounted))
+		mockFetcher.SetError("https://www.kurly.com/goods/200", errors.New("temporary network timeout"))
+
+		testTask := &task{
+			Base: provider.NewBase(provider.NewTaskParams{
+				Request: &contract.TaskSubmitRequest{
+					TaskID:    TaskID,
+					CommandID: WatchProductPriceCommand,
+					RunBy:     contract.TaskRunByScheduler,
+				},
+				Fetcher: mockFetcher,
+			}, true),
+			priceHistory: recorder,
+		}
+
+		msg, snapshot, err := testTask.executeWatchProductPrice(context.Background(), mockLoader, nil, true)
+		require.NoError(t, err)
+		assert.NotEmpty(t, msg)
+		assert.NotNil(t, snapshot)
+
+		require.True(t, recorder.called)
+		assert.Equal(t, TaskID, recorder.taskID)
+		require.Len(t, recorder.items, 1)
+		assert.Equal(t, "100", recorder.items[0].ProductID)
+		assert.Equal(t, 5000, recorder.items[0].Price)
+		assert.Equal(t, 4000, recorder.items[0].DiscountedPrice)
+		assert.Equal(t, 4000, recorder.items[0].EffectivePrice)
+		assert.Equal(t, 20, recorder.items[0].DiscountRate)
+		assert.Equal(t, "https://www.kurly.com/goods/100", recorder.items[0].URL)
+	})
+
+	t.Run("이력 저장소 오류가 발생해도 기존 알림 및 스냅샷 흐름은 정상 완료된다", func(t *testing.T) {
+		t.Parallel()
+
+		mockLoader := new(mockWatchListLoader)
+		mockFetcher := mocks.NewMockHTTPFetcher()
+		recorder := &mockPriceHistoryRecorder{
+			returnErr: errors.New("disk full"),
+		}
+
+		mockLoader.On("Load").Return([][]string{
+			{"100", "싱싱한 사과", "1"},
+		}, nil)
+		mockFetcher.SetResponse("https://www.kurly.com/goods/100", []byte(htmlDiscounted))
+
+		testTask := &task{
+			Base: provider.NewBase(provider.NewTaskParams{
+				Request: &contract.TaskSubmitRequest{
+					TaskID:    TaskID,
+					CommandID: WatchProductPriceCommand,
+					RunBy:     contract.TaskRunByScheduler,
+				},
+				Fetcher: mockFetcher,
+			}, true),
+			priceHistory: recorder,
+		}
+
+		msg, snapshot, err := testTask.executeWatchProductPrice(context.Background(), mockLoader, nil, true)
+		require.NoError(t, err)
+		assert.NotEmpty(t, msg)
+		assert.NotNil(t, snapshot)
+		assert.True(t, recorder.called)
+	})
+}

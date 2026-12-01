@@ -1,14 +1,8 @@
 // Package v1 Notify API의 v1 버전 라우트를 정의하고 설정합니다.
 //
 // 이 패키지는 /api/v1 경로 하위의 모든 엔드포인트를 관리하며,
-// 알림 메시지 전송을 위한 RESTful API를 제공합니다.
-//
-// 주요 엔드포인트:
-//   - POST /api/v1/notifications       - 알림 메시지 전송 (권장)
-//   - POST /api/v1/notice/message      - 알림 메시지 전송 (레거시, deprecated)
-//
-// 모든 엔드포인트는 애플리케이션 인증(app_key)을 요구하며,
-// 인증 미들웨어를 통해 요청을 검증합니다.
+// 외부 애플리케이션용 알림 전송 API(app_key 인증)와
+// 내장 웹 대시보드용 인증·가격 이력 조회·감시 대상 관리 API(세션 쿠키 인증)를 제공합니다.
 package v1
 
 import (
@@ -69,4 +63,73 @@ func RegisterRoutes(e *echo.Echo, h *handler.Handler, authenticator *auth.Authen
 		middleware.DeprecatedEndpoint("/api/v1/notifications"),
 		middleware.ValidateContentType(echo.MIMEApplicationJSON),
 	)
+}
+
+// DashboardRoutesConfig 웹 대시보드용 v1 API 라우트 등록에 필요한 의존성입니다.
+type DashboardRoutesConfig struct {
+	DashboardAuthenticator *auth.DashboardAuthenticator
+	SessionManager         *auth.SessionManager
+	DashboardAuthHandler   *handler.DashboardAuthHandler
+	PriceHistoryHandler    *handler.PriceHistoryHandler
+	WatchListHandler       *handler.WatchListHandler // 선택: nil이면 감시 대상 관리 라우트를 등록하지 않습니다.
+}
+
+// RegisterDashboardRoutes Echo 인스턴스에 웹 대시보드용 v1 API 라우트를 등록합니다.
+//
+// 이 함수는 /api/v1 그룹과 대시보드 세션 인증 미들웨어(RequireDashboardAuthentication)를
+// 한 번만 생성하여 아래 하위 도메인 라우트에 공통 적용합니다:
+//   - 대시보드 인증: /api/v1/auth/* (로그인, 로그아웃, 세션 확인)
+//   - 가격 이력 조회: /api/v1/price-history/* (상품 목록, 상세 이력)
+//   - 감시 대상 관리: /api/v1/watch-list/* (WatchListHandler가 주입된 경우에만 등록)
+func RegisterDashboardRoutes(e *echo.Echo, cfg DashboardRoutesConfig) {
+	if e == nil {
+		panic("Echo 인스턴스는 필수입니다")
+	}
+	if cfg.DashboardAuthenticator == nil {
+		panic("DashboardAuthenticator는 필수입니다")
+	}
+	if cfg.SessionManager == nil {
+		panic("SessionManager는 필수입니다")
+	}
+	if cfg.DashboardAuthHandler == nil {
+		panic("DashboardAuthHandler는 필수입니다")
+	}
+	if cfg.PriceHistoryHandler == nil {
+		panic("PriceHistoryHandler는 필수입니다")
+	}
+
+	v1Group := e.Group("/api/v1")
+	dashboardAuthMiddleware := middleware.RequireDashboardAuthentication(
+		cfg.DashboardAuthenticator,
+		cfg.SessionManager,
+	)
+
+	registerDashboardAuthRoutes(v1Group, cfg.DashboardAuthHandler, dashboardAuthMiddleware)
+	registerPriceHistoryRoutes(v1Group, cfg.PriceHistoryHandler, dashboardAuthMiddleware)
+
+	if cfg.WatchListHandler != nil {
+		registerWatchListRoutes(v1Group, cfg.WatchListHandler, dashboardAuthMiddleware)
+	}
+}
+
+func registerDashboardAuthRoutes(v1Group *echo.Group, authHandler *handler.DashboardAuthHandler, authMiddleware echo.MiddlewareFunc) {
+	authGroup := v1Group.Group("/auth")
+	authGroup.POST("/login", authHandler.LoginHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
+	authGroup.POST("/logout", authHandler.LogoutHandler)
+	authGroup.GET("/me", authHandler.MeHandler, authMiddleware)
+}
+
+func registerPriceHistoryRoutes(v1Group *echo.Group, priceHistoryHandler *handler.PriceHistoryHandler, authMiddleware echo.MiddlewareFunc) {
+	priceGroup := v1Group.Group("/price-history", authMiddleware)
+	priceGroup.GET("/:task_id/products", priceHistoryHandler.ListProductsHandler)
+	priceGroup.GET("/:task_id/products/:product_id", priceHistoryHandler.GetProductHistoryHandler)
+}
+
+func registerWatchListRoutes(v1Group *echo.Group, watchListHandler *handler.WatchListHandler, authMiddleware echo.MiddlewareFunc) {
+	watchGroup := v1Group.Group("/watch-list", authMiddleware)
+	watchGroup.POST("/:task_id/lookup", watchListHandler.LookupProductHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
+	watchGroup.POST("/:task_id/products", watchListHandler.AddProductHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
+	watchGroup.PATCH("/:task_id/products/:product_id", watchListHandler.ToggleProductHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
+	watchGroup.DELETE("/:task_id/products/:product_id", watchListHandler.RemoveProductHandler)
+	watchGroup.POST("/:task_id/run", watchListHandler.RunCollectionHandler)
 }

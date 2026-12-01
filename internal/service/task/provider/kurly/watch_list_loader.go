@@ -2,10 +2,19 @@ package kurly
 
 import (
 	"bufio"
+	"context"
 	"encoding/csv"
+	"errors"
 	"io"
 	"os"
 	"strings"
+	"time"
+
+	"github.com/darkkaiser/notify-server/internal/config"
+	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
+	"github.com/darkkaiser/notify-server/internal/service/contract"
+	"github.com/darkkaiser/notify-server/internal/service/task/provider"
+	applog "github.com/darkkaiser/notify-server/pkg/log"
 )
 
 // columnIndex 파싱된 레코드 내 각 필드 위치를 나타내는 인덱스 타입입니다.
@@ -222,4 +231,128 @@ func separateDuplicateRecords(records [][]string) ([][]string, [][]string) {
 	}
 
 	return distinctRecords, duplicateRecords
+}
+
+// ImportWatchListFromConfig 애플리케이션 설정에서 마켓컬리 CSV 감시 목록 경로를 조회해
+// 아직 SQLite로 이관되지 않은 경우 최초 1회 자동 가져오기를 수행합니다.
+//
+// 마켓컬리 설정 또는 CSV 파일 경로가 비어 있더라도 빈 목록으로 초기화 플래그를 기록해
+// 이후 웹 대시보드에서 직접 상품을 등록·관리할 수 있도록 합니다.
+func ImportWatchListFromConfig(ctx context.Context, appConfig *config.AppConfig, store contract.WatchListStore) (int, error) {
+	if appConfig == nil || store == nil {
+		return 0, nil
+	}
+
+	var csvFilePath string
+	if settings, err := provider.FindCommandSettings[watchProductPriceSettings](appConfig, TaskID, WatchProductPriceCommand); err == nil {
+		csvFilePath = settings.WatchListFile
+	}
+
+	return ImportWatchListFromCSV(ctx, store, csvFilePath)
+}
+
+// ImportWatchListFromCSV 아직 SQLite 감시 목록으로 이관되지 않은 경우, 기존 CSV 파일을 읽어 최초 1회 자동 가져오기합니다.
+//
+// CSV 파일이 존재하지 않더라도 이관 완료 플래그를 기록하여, 이후 웹 대시보드에서 상품을 등록·관리할 수 있도록 합니다.
+func ImportWatchListFromCSV(ctx context.Context, store contract.WatchListStore, csvFilePath string) (int, error) {
+	if store == nil {
+		return 0, nil
+	}
+
+	imported, err := store.HasImportedCSV(ctx, TaskID)
+	if err != nil {
+		return 0, err
+	}
+	if imported {
+		return 0, nil
+	}
+
+	var items []contract.WatchListItem
+	csvFilePath = strings.TrimSpace(csvFilePath)
+	if csvFilePath != "" {
+		records, err := NewCSVWatchListLoader(csvFilePath).Load()
+		if err != nil {
+			// CSV 파일이 없거나 비어 있는 경우에는 빈 목록으로 이관 완료 처리합니다.
+			if !apperrors.Is(err, apperrors.InvalidInput) && !errors.Is(err, ErrCSVEmpty) && !errors.Is(err, ErrCSVAllRecordsFiltered) {
+				return 0, err
+			}
+			applog.WithComponentAndFields(component, applog.Fields{
+				"csv_file": csvFilePath,
+				"reason":   err.Error(),
+			}).Warn("초기 CSV 감시 목록 가져오기 생략: 유효한 CSV 데이터가 없어 빈 목록으로 초기화합니다")
+		} else {
+			distinctRecords, _ := separateDuplicateRecords(records)
+			items = make([]contract.WatchListItem, 0, len(distinctRecords))
+			for _, record := range distinctRecords {
+				if len(record) <= int(columnStatus) {
+					continue
+				}
+				items = append(items, contract.WatchListItem{
+					TaskID:    TaskID,
+					ProductID: record[columnID],
+					Name:      record[columnName],
+					Enabled:   record[columnStatus] == statusEnabled,
+				})
+			}
+		}
+	}
+
+	count, err := store.ImportInitialItems(ctx, TaskID, items, time.Now().UTC())
+	if err != nil {
+		return 0, err
+	}
+
+	applog.WithComponentAndFields(component, applog.Fields{
+		"csv_file":       csvFilePath,
+		"imported_count": count,
+	}).Info("기존 CSV 감시 목록을 SQLite 저장소로 최초 1회 이관 완료했습니다")
+
+	return count, nil
+}
+
+// sqliteWatchListLoader SQLite 저장소에서 마켓컬리 감시 대상 상품 목록을 읽어오는 WatchListLoader 구현체입니다.
+type sqliteWatchListLoader struct {
+	ctx             context.Context
+	store           contract.WatchListStore
+	taskID          contract.TaskID
+	csvFallbackPath string
+}
+
+var _ WatchListLoader = (*sqliteWatchListLoader)(nil)
+
+// NewSQLiteWatchListLoader SQLite 기반 감시 목록 로더를 생성합니다.
+// 최초 실행 시 아직 CSV 이관이 완료되지 않았다면 csvFallbackPath에서 1회 자동 가져오기를 수행합니다.
+func NewSQLiteWatchListLoader(ctx context.Context, store contract.WatchListStore, taskID contract.TaskID, csvFallbackPath string) WatchListLoader {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	return &sqliteWatchListLoader{
+		ctx:             ctx,
+		store:           store,
+		taskID:          taskID,
+		csvFallbackPath: csvFallbackPath,
+	}
+}
+
+func (l *sqliteWatchListLoader) Load() ([][]string, error) {
+	if _, err := ImportWatchListFromCSV(l.ctx, l.store, l.csvFallbackPath); err != nil {
+		return nil, err
+	}
+
+	items, err := l.store.ListWatchItems(l.ctx, l.taskID)
+	if err != nil {
+		return nil, err
+	}
+
+	records := make([][]string, 0, len(items))
+	for _, item := range items {
+		status := "0"
+		if item.Enabled {
+			status = statusEnabled
+		}
+		records = append(records, []string{item.ProductID, item.Name, status})
+	}
+
+	return records, nil
 }

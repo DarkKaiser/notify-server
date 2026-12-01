@@ -44,7 +44,8 @@ func newTask(params provider.NewTaskParams) (provider.Task, error) {
 	kurlyTask := &task{
 		Base: provider.NewBase(params, true),
 
-		appConfig: params.AppConfig,
+		appConfig:    params.AppConfig,
+		priceHistory: params.PriceHistory,
 	}
 
 	// Command에 따른 실행 함수를 미리 바인딩합니다
@@ -61,8 +62,14 @@ func newTask(params provider.NewTaskParams) (provider.Task, error) {
 				return "", nil, provider.NewErrTypeAssertionFailed(&watchProductPriceSnapshot{}, previousSnapshot)
 			}
 
-			// CSV 파일에서 감시 대상 상품 목록을 읽어오는 Loader를 생성합니다.
-			loader := NewCSVWatchListLoader(commandSettings.WatchListFile)
+			// WatchList SQLite 저장소가 주입된 경우 SQLite 기반 로더를 사용하고(최초 1회 CSV 자동 이관),
+			// 미주입 시 기존 CSV 파일 로더를 사용합니다.
+			var loader WatchListLoader
+			if params.WatchList != nil {
+				loader = NewSQLiteWatchListLoader(ctx, params.WatchList, TaskID, commandSettings.WatchListFile)
+			} else {
+				loader = NewCSVWatchListLoader(commandSettings.WatchListFile)
+			}
 
 			return kurlyTask.executeWatchProductPrice(ctx, loader, prevSnapshot, supportsHTML)
 		})
@@ -77,7 +84,8 @@ func newTask(params provider.NewTaskParams) (provider.Task, error) {
 type task struct {
 	*provider.Base
 
-	appConfig *config.AppConfig
+	appConfig    *config.AppConfig
+	priceHistory contract.PriceHistoryRecorder
 }
 
 // 컴파일 타임에 인터페이스 구현 여부를 검증합니다.

@@ -16,6 +16,7 @@ docs/
 
 # 로그 및 임시 파일
 logs/
+data/
 *.log
 coverage
 coverage.out
