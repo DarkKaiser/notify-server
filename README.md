@@ -44,7 +44,8 @@
 ### 가격 추이 웹 대시보드
 
 - **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`)에 상품별 정가·할인가·실구매가·할인율·판매 상태 이력을 누적 저장하고, 기간별(`7일`~`전체`) 계단형 그래프로 조회
-- **감시 대상 관리**: 웹 대시보드(`/dashboard/kurly`)에서 마켓컬리 URL/상품코드 즉시 검증 후 신규 등록, 감시 중지/재개 토글, 제거(이력 보관/완전 삭제 선택), 즉시 가격 수집 실행 지원
+- **실제 변동 시각 기반 정렬 및 표시**: 가격·할인율·판매 상태(`is_unavailable`) 변동 시에만 갱신되는 `last_changed_at`을 일별 기준점(`heartbeat`)과 분리 추적하여 `'최근 변동순'` 정렬과 상품 카드·상세 헤더에 최근 변동 일시를 정확하게 표시 (기존 DB 자동 마이그레이션·백필 지원)
+- **감시 대상 관리**: 웹 대시보드(`/dashboard/kurly`)에서 마켓컬리 URL/상품코드 즉시 검증 후 신규 등록, 감시 중지/재개 토글, 제거(이력 보관/완전 삭제 선택), 즉시 가격 수집 실행 및 다크/라이트 테마 전환 지원
 - **단일 바이너리 내장**: `go:embed` + Chart.js v4 로컬 번들로 별도 프론트엔드 서버나 외부 CDN 없이 동작
 - **세션 인증 보호**: 아이디·비밀번호(`bcrypt` 해시 지원) 기반 `HttpOnly; SameSite=Strict` 서명 쿠키 인증 및 아이디 저장 기능
 
@@ -76,17 +77,17 @@ graph TD
 
 ## 기술 스택
 
-| 카테고리      | 기술                              | 버전        |
-| ------------- | --------------------------------- | ----------- |
-| 언어          | Go                                | 1.24+       |
-| 웹 프레임워크 | Echo                              | v4          |
-| 데이터베이스  | SQLite (modernc.org/sqlite, CGO 0) | v1.37+      |
-| 대시보드 UI   | go:embed + Chart.js (로컬 번들)   | v4.4.8      |
-| 스케줄러      | Cron                              | v3          |
-| 문서화        | Swagger (Swaggo)                  | Latest      |
-| 컨테이너      | Docker                            | Alpine 3.20 |
-| CI/CD         | Jenkins                           | Latest      |
-| 코드 품질     | golangci-lint                     | v1.62+      |
+| 카테고리      | 기술                               | 버전        |
+| ------------- | ---------------------------------- | ----------- |
+| 언어          | Go                                 | 1.24+       |
+| 웹 프레임워크 | Echo                               | v4.15+      |
+| 데이터베이스  | SQLite (`modernc.org/sqlite`, CGO 0) | v1.37+      |
+| 대시보드 UI   | `go:embed` + Chart.js (로컬 번들)  | v4.4.8      |
+| 스케줄러      | Cron (`robfig/cron`)               | v3          |
+| 문서화        | Swagger (Swaggo)                   | v1.16+      |
+| 컨테이너      | Docker                             | Alpine 3.20 |
+| CI/CD         | Jenkins                            | Latest      |
+| 코드 품질     | golangci-lint                      | v1.62+      |
 
 ## 시작하기
 
@@ -132,19 +133,21 @@ docker run -d --name notify-server \
 go mod download
 ```
 
-#### 2. Swagger 문서 생성
+#### 2. 코드 및 Swagger 문서 생성
 
 ```bash
-swag init -g cmd/notify-server/main.go
+make generate   # go generate ./... && swag init -g cmd/notify-server/main.go
 ```
 
 #### 3. 서버 실행
 
 ```bash
-go run cmd/notify-server/main.go
+go run ./cmd/notify-server
 ```
 
-> 로컬 실행 시 `secrets/notify-server.개발.json`이 존재하면 최우선 로드하며, 없을 경우 프로젝트 루트의 `notify-server.json`을 로드합니다.
+> **로컬 실행 참고**:
+> - `secrets/notify-server.개발.json`이 존재하면 최우선 로드하며, 없을 경우 프로젝트 루트의 `notify-server.json`을 로드합니다.
+> - 기본 개발 설정(`listen_port: 2443`, `tls_server: false`) 기준 로컬 대시보드 주소는 `http://localhost:2443/dashboard/kurly` (`/`·`/dashboard` 자동 리다이렉트)입니다.
 
 ## 설정 가이드
 
@@ -246,17 +249,17 @@ go run cmd/notify-server/main.go
 
 NotifyServer는 용도에 따라 두 가지 인증 방식을 분리해 사용합니다.
 
-- **외부 알림 전송 API (`/api/v1/notifications`)**: App Key 기반 인증 (`X-App-Key` 헤더 권장, 레거시 `app_key` 쿼리 파라미터 지원)
-- **웹 대시보드 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me`)**: 아이디·비밀번호 로그인(`POST /api/v1/auth/login`)으로 발급되는 HMAC-SHA256 서명 `HttpOnly; SameSite=Strict` 세션 쿠키 인증
+- **외부 알림 전송 API (`/api/v1/notifications`)**: App Key 기반 인증 (`X-Application-Id` + `X-App-Key` 헤더 권장, 레거시 Body `application_id` 및 `app_key` 쿼리 파라미터 지원)
+- **웹 대시보드 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me`)**: 아이디·비밀번호 로그인(`POST /api/v1/auth/login`)으로 발급되는 HMAC-SHA256 서명 `HttpOnly; SameSite=Strict` 세션 쿠키(`notify_dashboard_session`, 7일 유효) 인증
 
 ![인증 플로우](docs/auth-flow.png)
 
 **외부 알림 API 인증 단계**:
 
 1. **사전 준비**: `notify-server.json`의 `notify_api.applications`에 애플리케이션 등록
-2. **API 호출**: `X-App-Key` 헤더(권장) 또는 `app_key` 쿼리 파라미터(레거시)로 키 전달
+2. **API 호출**: `X-Application-Id`와 `X-App-Key` 헤더(권장)로 전달 (레거시 Body `application_id` 및 `app_key` 쿼리 파라미터 폴백 지원)
 3. **인증 검증**:
-   - `application_id` 확인 및 인증된 애플리케이션과의 일치 여부 검증
+   - `application_id` 확인 및 인증된 애플리케이션과의 일치 여부 검증 (`X-Application-Id` 헤더 사용 시 요청 본문 이중 파싱 생략)
    - `app_key` 해시 일치 여부 검증 (Constant-Time 비교)
 4. **알림 게시**: 인증 성공 시 등록된 알림 채널(Telegram)로 메시지 전송
 
@@ -280,8 +283,9 @@ NotifyServer는 용도에 따라 두 가지 인증 방식을 분리해 사용합
 **API 호출 예시 (헤더 방식 권장)**:
 
 ```bash
-curl -X POST "http://localhost:2443/api/v1/notifications" \
+curl -X POST "https://api.darkkaiser.com/api/v1/notifications" \
   -H "Content-Type: application/json" \
+  -H "X-Application-Id: my-app" \
   -H "X-App-Key: your-secret-key-here" \
   -d '{
     "application_id": "my-app",
@@ -293,7 +297,7 @@ curl -X POST "http://localhost:2443/api/v1/notifications" \
 **API 호출 예시 (쿼리 파라미터 방식 - 레거시)**:
 
 ```bash
-curl -X POST "http://localhost:2443/api/v1/notifications?app_key=your-secret-key-here" \
+curl -X POST "https://api.darkkaiser.com/api/v1/notifications?app_key=your-secret-key-here" \
   -H "Content-Type: application/json" \
   -d '{
     "application_id": "my-app",
@@ -306,10 +310,10 @@ curl -X POST "http://localhost:2443/api/v1/notifications?app_key=your-secret-key
 
 서버 실행 후 웹 대시보드와 Swagger UI를 확인할 수 있습니다.
 
-- **웹 대시보드 (마켓컬리)**: `https://api.darkkaiser.com:2443/dashboard/kurly` (`/`·`/dashboard` 접근 시 자동 리다이렉트)
-- **Swagger UI**: `https://api.darkkaiser.com:2443/swagger/index.html`
-- **Health Check**: `https://api.darkkaiser.com:2443/health`
-- **Version Info**: `https://api.darkkaiser.com:2443/version`
+- **웹 대시보드 (마켓컬리)**: `https://api.darkkaiser.com/dashboard/kurly` (`/`·`/dashboard` 접근 시 자동 리다이렉트)
+- **Swagger UI**: `https://api.darkkaiser.com/swagger/index.html`
+- **Health Check**: `https://api.darkkaiser.com/health`
+- **Version Info**: `https://api.darkkaiser.com/version`
 
 ### 주요 엔드포인트
 
@@ -345,7 +349,6 @@ notify-server/
 │   ├── config/                # 환경설정 로드·검증·마스킹
 │   ├── pkg/                   # 내부 공통 패키지
 │   │   ├── errors/            # 타입 기반 애플리케이션 에러 처리
-│   │   ├── idgen/             # Task 실행 인스턴스 ID 생성기
 │   │   ├── mark/              # 마크다운·HTML 텍스트 유틸리티
 │   │   ├── validator/         # 구조체 유효성 검증 및 한국어 메시지 번역
 │   │   └── version/           # 빌드 메타데이터(Git 커밋, 빌드 일시 등)
@@ -360,7 +363,7 @@ notify-server/
 │   │   ├── contract/          # 서비스 간 공유 인터페이스 및 도메인 계약 모델
 │   │   ├── notification/      # 알림 발송 워커 및 Notifier(Telegram)
 │   │   ├── scheduler/         # Cron 기반 작업 스케줄러
-│   │   └── task/              # 작업 실행기 및 Provider (kurly, lotto, naver, navershopping)
+│   │   └── task/              # 작업 실행기 (fetcher, idgen, provider, scraper, storage)
 │   ├── storage/               # 영속성 저장소 계층
 │   │   └── sqlite/            # 시계열 가격 이력 및 감시 목록 저장소 (Pure Go SQLite)
 │   ├── testutil/              # 테스트 공통 유틸리티
@@ -371,13 +374,12 @@ notify-server/
 │   ├── log/                   # 구조화 로깅 유틸리티 (컴포넌트별 로그, 로테이션)
 │   ├── maputil/               # 맵 유틸리티
 │   ├── notify/                # 알림 클라이언트 공용 유틸리티
-│   ├── strutil/               # 문자열 및 민감 정보 마스킹 유틸리티
+│   ├── strutil/               # 문자열·키워드 매처 및 민감 정보 마스킹 유틸리티
 │   └── validation/            # CORS Origin 및 파일/디렉터리 경로 검증
 ├── data/                      # 런타임 데이터 (스냅샷 JSON, kurly_price_history.db, Git 제외)
 ├── logs/                      # 로그 파일 저장소 (Git 제외)
-├── secrets/                   # 민감 정보 및 설정 파일 서브모듈 (Git 제외)
+├── secrets/                   # 환경별 설정 파일 서브모듈 (개발/운영 JSON, Git 제외)
 ├── Makefile                   # 코드 생성·린트·테스트·빌드 자동화 타겟
-├── notify-server.json         # 기본 설정 파일
 └── Dockerfile                 # 멀티스테이지 Docker 빌드 설정 (CGO_ENABLED=0)
 ```
 

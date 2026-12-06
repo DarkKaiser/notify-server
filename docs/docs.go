@@ -265,7 +265,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "default": "discount_rate",
-                        "description": "정렬 기준 (discount_rate, updated_at, price_asc, price_desc, name)",
+                        "description": "정렬 기준 (discount_rate: 할인율 높은순, updated_at: 최근 가격·상태 변동순, price_asc: 가격 낮은순, price_desc: 가격 높은순, name: 이름순)",
                         "name": "sort",
                         "in": "query"
                     }
@@ -1181,7 +1181,7 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0.0",
-	Host:             "api.darkkaiser.com:2443",
+	Host:             "api.darkkaiser.com",
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Notify Server API",

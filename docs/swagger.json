@@ -15,7 +15,7 @@
         },
         "version": "1.0.0"
     },
-    "host": "api.darkkaiser.com:2443",
+    "host": "api.darkkaiser.com",
     "basePath": "/",
     "paths": {
         "/api/v1/auth/login": {
@@ -259,7 +259,7 @@
                     {
                         "type": "string",
                         "default": "discount_rate",
-                        "description": "정렬 기준 (discount_rate, updated_at, price_asc, price_desc, name)",
+                        "description": "정렬 기준 (discount_rate: 할인율 높은순, updated_at: 최근 가격·상태 변동순, price_asc: 가격 낮은순, price_desc: 가격 높은순, name: 이름순)",
                         "name": "sort",
                         "in": "query"
                     }
