@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS products (
 	highest_price_at     INTEGER NOT NULL DEFAULT 0,
 	is_unavailable       INTEGER NOT NULL DEFAULT 0,
 	is_watched           INTEGER NOT NULL DEFAULT 1,
+	last_changed_at      INTEGER NOT NULL DEFAULT 0,
 	last_recorded_at     INTEGER NOT NULL DEFAULT 0,
 	last_checked_at      INTEGER NOT NULL DEFAULT 0,
 	updated_at           INTEGER NOT NULL DEFAULT 0,
@@ -69,5 +70,82 @@ func initSchema(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("가격 이력 스키마 초기화 실패: %w", err)
 	}
 
+	if err := migrateLastChangedAt(ctx, db); err != nil {
+		return err
+	}
+
 	return nil
+}
+
+// migrateLastChangedAt 기존 DB에 products.last_changed_at 컬럼이 없으면 추가하고,
+// price_history 테이블의 실제 변동(record_reason = 'change') 이력에서 최신 변동 시각을 백필합니다.
+func migrateLastChangedAt(ctx context.Context, db *sql.DB) error {
+	exists, err := hasTableColumn(ctx, db, "products", "last_changed_at")
+	if err != nil {
+		return fmt.Errorf("products 테이블 컬럼 확인 실패: %w", err)
+	}
+	if exists {
+		return nil
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("last_changed_at 마이그레이션 트랜잭션 시작 실패: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	if _, err := tx.ExecContext(ctx, `
+		ALTER TABLE products
+		ADD COLUMN last_changed_at INTEGER NOT NULL DEFAULT 0
+	`); err != nil {
+		return fmt.Errorf("products.last_changed_at 컬럼 추가 실패: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE products
+		SET last_changed_at = COALESCE((
+			SELECT MAX(h.recorded_at)
+			FROM price_history h
+			WHERE h.task_id = products.task_id
+			  AND h.product_id = products.product_id
+			  AND h.record_reason = 'change'
+		), 0)
+	`); err != nil {
+		return fmt.Errorf("products.last_changed_at 과거 변동 이력 백필 실패: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("last_changed_at 마이그레이션 커밋 실패: %w", err)
+	}
+
+	return nil
+}
+
+func hasTableColumn(ctx context.Context, db *sql.DB, tableName, columnName string) (bool, error) {
+	rows, err := db.QueryContext(ctx, fmt.Sprintf("PRAGMA table_info(%s)", tableName))
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			cid       int
+			name      string
+			colType   string
+			notNull   int
+			dfltValue sql.NullString
+			pk        int
+		)
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
+			return false, err
+		}
+		if name == columnName {
+			return true, nil
+		}
+	}
+
+	return false, rows.Err()
 }

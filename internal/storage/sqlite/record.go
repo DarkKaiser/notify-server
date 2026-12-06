@@ -26,6 +26,7 @@ type existingProductState struct {
 	HighestPriceAt     int64
 	IsUnavailable      bool
 	IsWatched          bool
+	LastChangedAt      int64
 	LastRecordedAt     int64
 }
 
@@ -72,7 +73,7 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 			lowest_price, lowest_price_at,
 			highest_price, highest_price_at,
 			is_unavailable, is_watched,
-			last_recorded_at, last_checked_at, updated_at
+			last_changed_at, last_recorded_at, last_checked_at, updated_at
 		) VALUES (
 			?, ?, ?, ?, ?,
 			?, ?, ?, ?,
@@ -80,7 +81,7 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 			?, ?,
 			?, ?,
 			?, 1,
-			?, ?, ?
+			?, ?, ?, ?
 		)
 		ON CONFLICT(task_id, product_id) DO UPDATE SET
 			name = excluded.name,
@@ -97,6 +98,7 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 			highest_price_at = excluded.highest_price_at,
 			is_unavailable = excluded.is_unavailable,
 			is_watched = 1,
+			last_changed_at = excluded.last_changed_at,
 			last_recorded_at = excluded.last_recorded_at,
 			last_checked_at = excluded.last_checked_at,
 			updated_at = excluded.updated_at
@@ -193,6 +195,14 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 		// 역대 최고가 계산
 		highestPrice, highestPriceAt := resolveHighestPrice(exists, prev, item.IsUnavailable, effectivePrice, nowUnix)
 
+		lastChangedAt := int64(0)
+		if exists {
+			lastChangedAt = prev.LastChangedAt
+		}
+		if reason == contract.PriceRecordReasonChange {
+			lastChangedAt = nowUnix
+		}
+
 		lastRecordedAt := nowUnix
 		if reason == "" && exists && prev.LastRecordedAt > 0 {
 			lastRecordedAt = prev.LastRecordedAt
@@ -208,7 +218,7 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 			lowestPrice, lowestPriceAt,
 			highestPrice, highestPriceAt,
 			isUnavailableInt,
-			lastRecordedAt, nowUnix, nowUnix,
+			lastChangedAt, lastRecordedAt, nowUnix, nowUnix,
 		); err != nil {
 			return apperrors.Wrap(err, apperrors.System, fmt.Sprintf("상품 상태 저장 실패 (product_id=%s)", productID))
 		}
@@ -245,7 +255,7 @@ func loadExistingProductsTx(ctx context.Context, tx *sql.Tx, taskID contract.Tas
 			prev_effective_price,
 			lowest_price, lowest_price_at,
 			highest_price, highest_price_at,
-			is_unavailable, is_watched, last_recorded_at
+			is_unavailable, is_watched, last_changed_at, last_recorded_at
 		FROM products
 		WHERE task_id = ?
 	`, string(taskID))
@@ -269,7 +279,7 @@ func loadExistingProductsTx(ctx context.Context, tx *sql.Tx, taskID contract.Tas
 			&state.PrevEffectivePrice,
 			&state.LowestPrice, &state.LowestPriceAt,
 			&state.HighestPrice, &state.HighestPriceAt,
-			&isUnavailableInt, &isWatchedInt, &state.LastRecordedAt,
+			&isUnavailableInt, &isWatchedInt, &state.LastChangedAt, &state.LastRecordedAt,
 		); err != nil {
 			return nil, apperrors.Wrap(err, apperrors.System, "기존 상품 상태 스캔 실패")
 		}

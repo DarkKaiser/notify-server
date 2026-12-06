@@ -64,7 +64,7 @@ import (
 // @license.name MIT
 // @license.url https://github.com/DarkKaiser/notify-server/blob/master/LICENSE
 
-// @host api.darkkaiser.com:2443
+// @host api.darkkaiser.com
 // @BasePath /
 
 // @securityDefinitions.apikey ApiKeyAuth
