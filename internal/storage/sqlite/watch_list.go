@@ -91,8 +91,8 @@ func (s *Store) ImportInitialItems(ctx context.Context, taskID contract.TaskID, 
 			lowest_price, lowest_price_at,
 			highest_price, highest_price_at,
 			is_unavailable, is_watched,
-			last_recorded_at, last_checked_at, updated_at
-		) VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, 0, 0, ?)
+			last_changed_at, last_recorded_at, last_checked_at, updated_at
+		) VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, 0, 0, 0, ?)
 	`)
 	if err != nil {
 		return 0, apperrors.Wrap(err, apperrors.System, "초기 상품 요약 INSERT 쿼리 준비 실패")
@@ -330,6 +330,14 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 		reason = contract.PriceRecordReasonChange
 	}
 
+	lastChangedAt := int64(0)
+	if exists {
+		lastChangedAt = prev.LastChangedAt
+	}
+	if reason == contract.PriceRecordReasonChange {
+		lastChangedAt = nowUnix
+	}
+
 	lastRecordedAt := nowUnix
 	if reason == "" && exists && prev.LastRecordedAt > 0 {
 		lastRecordedAt = prev.LastRecordedAt
@@ -345,7 +353,7 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 			lowest_price, lowest_price_at,
 			highest_price, highest_price_at,
 			is_unavailable, is_watched,
-			last_recorded_at, last_checked_at, updated_at
+			last_changed_at, last_recorded_at, last_checked_at, updated_at
 		) VALUES (
 			?, ?, ?, ?, ?,
 			?, ?, ?, ?,
@@ -353,7 +361,7 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 			?, ?,
 			?, ?,
 			?, 1,
-			?, ?, ?
+			?, ?, ?, ?
 		)
 		ON CONFLICT(task_id, product_id) DO UPDATE SET
 			name = excluded.name,
@@ -370,6 +378,7 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 			highest_price_at = excluded.highest_price_at,
 			is_unavailable = excluded.is_unavailable,
 			is_watched = 1,
+			last_changed_at = excluded.last_changed_at,
 			last_recorded_at = excluded.last_recorded_at,
 			last_checked_at = excluded.last_checked_at,
 			updated_at = excluded.updated_at
@@ -380,7 +389,7 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 		lowestPrice, lowestPriceAt,
 		highestPrice, highestPriceAt,
 		isUnavailableInt,
-		lastRecordedAt, nowUnix, nowUnix,
+		lastChangedAt, lastRecordedAt, nowUnix, nowUnix,
 	); err != nil {
 		return nil, apperrors.Wrap(err, apperrors.System, "신규 상품 요약 저장 실패")
 	}

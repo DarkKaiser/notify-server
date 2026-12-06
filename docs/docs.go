@@ -944,6 +944,9 @@ const docTemplate = `{
                 "is_watched": {
                     "type": "boolean"
                 },
+                "last_changed_at": {
+                    "type": "string"
+                },
                 "last_checked_at": {
                     "type": "string"
                 },

@@ -104,9 +104,9 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 	var orderBy string
 	switch filter.SortBy {
 	case "", contract.ProductSortDiscountRate:
-		orderBy = "p.is_unavailable ASC, p.discount_rate DESC, p.last_recorded_at DESC, p.name ASC"
+		orderBy = "p.is_unavailable ASC, p.discount_rate DESC, p.last_changed_at DESC, p.last_recorded_at DESC, p.name ASC"
 	case contract.ProductSortUpdatedAt:
-		orderBy = "p.last_recorded_at DESC, p.name ASC"
+		orderBy = "p.last_changed_at DESC, p.is_unavailable ASC, p.last_recorded_at DESC, p.name ASC"
 	case contract.ProductSortPriceAsc:
 		orderBy = "p.is_unavailable ASC, CASE WHEN p.effective_price <= 0 THEN 1 ELSE 0 END ASC, p.effective_price ASC, p.name ASC"
 	case contract.ProductSortPriceDesc:
@@ -126,7 +126,7 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.last_recorded_at, p.last_checked_at
+			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
 			ON p.task_id = w.task_id AND p.product_id = w.product_id
@@ -173,7 +173,7 @@ func (s *Store) GetProductHistory(ctx context.Context, query contract.PriceHisto
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.last_recorded_at, p.last_checked_at
+			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
 			ON p.task_id = w.task_id AND p.product_id = w.product_id
@@ -284,6 +284,7 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 		isUnavailableInt int
 		isWatchedInt     int
 		inWatchListInt   int
+		lastChangedUnix  int64
 		lastRecordedUnix int64
 		lastCheckedUnix  int64
 	)
@@ -295,7 +296,7 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 		&p.LowestPrice, &lowestAtUnix,
 		&p.HighestPrice, &highestAtUnix,
 		&isUnavailableInt, &isWatchedInt, &inWatchListInt,
-		&lastRecordedUnix, &lastCheckedUnix,
+		&lastChangedUnix, &lastRecordedUnix, &lastCheckedUnix,
 	); err != nil {
 		return contract.ProductSummary{}, err
 	}
@@ -320,6 +321,10 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 	if highestAtUnix > 0 {
 		t := time.Unix(highestAtUnix, 0).UTC()
 		p.HighestPriceAt = &t
+	}
+	if lastChangedUnix > 0 {
+		t := time.Unix(lastChangedUnix, 0).UTC()
+		p.LastChangedAt = &t
 	}
 	if lastRecordedUnix > 0 {
 		p.LastRecordedAt = time.Unix(lastRecordedUnix, 0).UTC()

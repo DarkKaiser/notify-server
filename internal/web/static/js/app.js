@@ -58,6 +58,7 @@
     detailBadges: document.getElementById('detail-badges'),
     detailName: document.getElementById('detail-name'),
     detailCode: document.getElementById('detail-code'),
+    detailChanged: document.getElementById('detail-changed'),
     detailChecked: document.getElementById('detail-checked'),
     detailUrl: document.getElementById('detail-url'),
     toggleWatchBtn: document.getElementById('toggle-watch-btn'),
@@ -453,11 +454,18 @@
           ? `<img class="product-thumb-sm" src="${escapeHtml(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" /><span class="thumb-fallback thumb-fallback-sm hidden" aria-hidden="true">🛍️</span>`
           : `<span class="thumb-fallback thumb-fallback-sm" aria-hidden="true">🛍️</span>`;
 
+        let changedHtml = '';
+        if (isValidTimestamp(p.last_changed_at)) {
+          changedHtml = `<span class="product-item-changed" title="최근 가격·상태 변동 일시 (KST)">변동 ${formatKSTDateTime(p.last_changed_at, true)}</span>`;
+        } else if (state.sort === 'updated_at') {
+          changedHtml = '<span class="product-item-changed">변동 이력 없음</span>';
+        }
+
         const badgesHtml = badges.length > 0
           ? `<div class="product-item-badges">${badges.join('')}</div>`
           : '';
-        const deltaRowHtml = deltaHtml
-          ? `<div class="product-item-delta">${deltaHtml}</div>`
+        const deltaRowHtml = deltaHtml || changedHtml
+          ? `<div class="product-item-delta">${deltaHtml}${changedHtml}</div>`
           : '';
 
         return `
@@ -536,6 +544,7 @@
 
     els.detailName.textContent = p.name || `상품 #${p.product_id}`;
     els.detailCode.textContent = p.product_id;
+    els.detailChanged.textContent = isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at) : '변동 이력 없음';
     els.detailChecked.textContent = isValidTimestamp(p.last_checked_at) ? formatKSTDateTime(p.last_checked_at) : '수집 대기 중';
 
     applyThumbElement(els.detailThumbImg, els.detailThumbFallback, p.image_url, p.name);

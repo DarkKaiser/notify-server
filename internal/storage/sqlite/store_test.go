@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"sync"
@@ -134,6 +135,8 @@ func TestStore_RecordBatch_InitialChangeHeartbeatAndDedup(t *testing.T) {
 	assert.Equal(t, -600, res.Product.PriceChange)
 	assert.Equal(t, t5.UTC().Unix(), res.Product.LastCheckedAt.Unix())
 	assert.Equal(t, t4.UTC().Unix(), res.Product.LastRecordedAt.Unix())
+	require.NotNil(t, res.Product.LastChangedAt)
+	assert.Equal(t, t3.UTC().Unix(), res.Product.LastChangedAt.Unix())
 
 	// 기간 통계 검증
 	assert.Equal(t, 3900, res.PeriodStats.MinPrice)
@@ -317,4 +320,206 @@ func TestStore_ConcurrentReadWrite(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+func TestStore_ListProducts_SortByUpdatedAtUsesLastChangedAt(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	taskID := contract.TaskID("KURLY")
+
+	t1 := time.Date(2026, 3, 10, 9, 0, 0, 0, kstLocation)
+	t2 := time.Date(2026, 3, 10, 12, 0, 0, 0, kstLocation)
+	t3 := time.Date(2026, 3, 10, 15, 0, 0, 0, kstLocation)
+	t4 := time.Date(2026, 3, 11, 0, 10, 0, 0, kstLocation) // 다음 날 KST (전원 heartbeat)
+	t5 := time.Date(2026, 3, 11, 10, 0, 0, 0, kstLocation)
+
+	// 1) 최초 수집 (전원 initial -> last_changed_at = 0)
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{ProductID: "101", Name: "[A] 변동없는 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 10000},
+		{ProductID: "102", Name: "[B] 가격변동 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 10000},
+		{ProductID: "103", Name: "[C] 상태변동 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 10000},
+		{ProductID: "104", Name: "[D] 판매종료 무변동 상품", IsUnavailable: true},
+	}, t1))
+
+	// 2) t2: 상품 B 가격 하락 (change)
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{ProductID: "101", Name: "[A] 변동없는 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 10000},
+		{ProductID: "102", Name: "[B] 가격변동 상품", Price: 10000, DiscountedPrice: 8000, EffectivePrice: 8000, DiscountRate: 20},
+		{ProductID: "103", Name: "[C] 상태변동 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 10000},
+		{ProductID: "104", Name: "[D] 판매종료 무변동 상품", IsUnavailable: true},
+	}, t2))
+
+	// 3) t3: 상품 C 판매 종료 상태 전이 (change - 상태 변동도 최근 변동에 포함)
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{ProductID: "101", Name: "[A] 변동없는 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 10000},
+		{ProductID: "102", Name: "[B] 가격변동 상품", Price: 10000, DiscountedPrice: 8000, EffectivePrice: 8000, DiscountRate: 20},
+		{ProductID: "103", Name: "[C] 상태변동 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 0, IsUnavailable: true},
+		{ProductID: "104", Name: "[D] 판매종료 무변동 상품", IsUnavailable: true},
+	}, t3))
+
+	// 4) t4: 다음 날 첫 수집 (전원 변동 없음 -> heartbeat로 last_recorded_at이 t4로 통일됨)
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{ProductID: "101", Name: "[A] 변동없는 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 10000},
+		{ProductID: "102", Name: "[B] 가격변동 상품", Price: 10000, DiscountedPrice: 8000, EffectivePrice: 8000, DiscountRate: 20},
+		{ProductID: "103", Name: "[C] 상태변동 상품", Price: 10000, DiscountedPrice: 10000, EffectivePrice: 0, IsUnavailable: true},
+		{ProductID: "104", Name: "[D] 판매종료 무변동 상품", IsUnavailable: true},
+	}, t4))
+
+	// 5) t5: 신규 상품 E 등록 (initial만 존재 -> last_changed_at = 0)
+	_, err := store.AddWatchItem(ctx, taskID, contract.ProductPreview{
+		ProductID:       "105",
+		Name:            "[0] 방금 등록한 상품",
+		Price:           5000,
+		DiscountedPrice: 5000,
+		EffectivePrice:  5000,
+	}, t5)
+	require.NoError(t, err)
+
+	listRes, err := store.ListProducts(ctx, contract.ProductListFilter{
+		TaskID: taskID,
+		Status: contract.ProductStatusWatched,
+		SortBy: contract.ProductSortUpdatedAt,
+	})
+	require.NoError(t, err)
+	require.Len(t, listRes.Products, 5)
+
+	// 정렬 순서 검증:
+	// 1. 103 (t3 상태 변동)
+	// 2. 102 (t2 가격 변동)
+	// 3. 105 (변동 없음, 판매 중, last_recorded_at = t5)
+	// 4. 101 (변동 없음, 판매 중, last_recorded_at = t4)
+	// 5. 104 (변동 없음, 판매 종료, is_unavailable = 1)
+	assert.Equal(t, "103", listRes.Products[0].ProductID)
+	require.NotNil(t, listRes.Products[0].LastChangedAt)
+	assert.Equal(t, t3.UTC().Unix(), listRes.Products[0].LastChangedAt.Unix())
+
+	assert.Equal(t, "102", listRes.Products[1].ProductID)
+	require.NotNil(t, listRes.Products[1].LastChangedAt)
+	assert.Equal(t, t2.UTC().Unix(), listRes.Products[1].LastChangedAt.Unix())
+
+	assert.Equal(t, "105", listRes.Products[2].ProductID)
+	assert.Nil(t, listRes.Products[2].LastChangedAt)
+
+	assert.Equal(t, "101", listRes.Products[3].ProductID)
+	assert.Nil(t, listRes.Products[3].LastChangedAt)
+
+	assert.Equal(t, "104", listRes.Products[4].ProductID)
+	assert.Nil(t, listRes.Products[4].LastChangedAt)
+}
+
+func TestStore_MigrateLastChangedAt_BackfillsFromPriceHistory(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "legacy_kurly.db")
+	ctx := context.Background()
+
+	// last_changed_at 컬럼이 없는 구버전 스키마를 직접 생성
+	rawDB, err := sql.Open("sqlite", dbPath)
+	require.NoError(t, err)
+
+	_, err = rawDB.ExecContext(ctx, `
+		CREATE TABLE products (
+			task_id              TEXT    NOT NULL,
+			product_id           TEXT    NOT NULL,
+			name                 TEXT    NOT NULL DEFAULT '',
+			url                  TEXT    NOT NULL DEFAULT '',
+			image_url            TEXT    NOT NULL DEFAULT '',
+			price                INTEGER NOT NULL DEFAULT 0,
+			discounted_price     INTEGER NOT NULL DEFAULT 0,
+			effective_price      INTEGER NOT NULL DEFAULT 0,
+			discount_rate        INTEGER NOT NULL DEFAULT 0,
+			prev_effective_price INTEGER,
+			lowest_price         INTEGER NOT NULL DEFAULT 0,
+			lowest_price_at      INTEGER NOT NULL DEFAULT 0,
+			highest_price        INTEGER NOT NULL DEFAULT 0,
+			highest_price_at     INTEGER NOT NULL DEFAULT 0,
+			is_unavailable       INTEGER NOT NULL DEFAULT 0,
+			is_watched           INTEGER NOT NULL DEFAULT 1,
+			last_recorded_at     INTEGER NOT NULL DEFAULT 0,
+			last_checked_at      INTEGER NOT NULL DEFAULT 0,
+			updated_at           INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (task_id, product_id)
+		);
+		CREATE TABLE price_history (
+			id               INTEGER PRIMARY KEY AUTOINCREMENT,
+			task_id          TEXT    NOT NULL,
+			product_id       TEXT    NOT NULL,
+			price            INTEGER NOT NULL,
+			discounted_price INTEGER NOT NULL,
+			effective_price  INTEGER NOT NULL,
+			discount_rate    INTEGER NOT NULL,
+			is_unavailable   INTEGER NOT NULL DEFAULT 0,
+			record_reason    TEXT    NOT NULL DEFAULT 'change',
+			recorded_at      INTEGER NOT NULL
+		);
+	`)
+	require.NoError(t, err)
+
+	tInitial := time.Date(2026, 3, 1, 9, 0, 0, 0, kstLocation).Unix()
+	tChange1 := time.Date(2026, 3, 2, 10, 0, 0, 0, kstLocation).Unix()
+	tChange2 := time.Date(2026, 3, 3, 14, 30, 0, 0, kstLocation).Unix()
+	tHeartbeat := time.Date(2026, 3, 4, 0, 1, 0, 0, kstLocation).Unix()
+
+	// 상품 201: initial -> change1 -> change2 -> heartbeat (last_changed_at은 tChange2로 백필되어야 함)
+	// 상품 202: initial -> heartbeat (change 없음 -> last_changed_at은 0/nil이어야 함)
+	_, err = rawDB.ExecContext(ctx, `
+		INSERT INTO products (task_id, product_id, name, price, discounted_price, effective_price, is_watched, last_recorded_at, last_checked_at, updated_at)
+		VALUES
+			('KURLY', '201', '변동 이력 상품', 10000, 8000, 8000, 1, ?, ?, ?),
+			('KURLY', '202', '무변동 상품', 10000, 10000, 10000, 1, ?, ?, ?)
+	`,
+		tHeartbeat, tHeartbeat, tHeartbeat,
+		tHeartbeat, tHeartbeat, tHeartbeat,
+	)
+	require.NoError(t, err)
+
+	_, err = rawDB.ExecContext(ctx, `
+		INSERT INTO price_history (task_id, product_id, price, discounted_price, effective_price, discount_rate, is_unavailable, record_reason, recorded_at)
+		VALUES
+			('KURLY', '201', 10000, 10000, 10000, 0, 0, 'initial', ?),
+			('KURLY', '201', 10000, 9000, 9000, 10, 0, 'change', ?),
+			('KURLY', '201', 10000, 8000, 8000, 20, 0, 'change', ?),
+			('KURLY', '201', 10000, 8000, 8000, 20, 0, 'heartbeat', ?),
+			('KURLY', '202', 10000, 10000, 10000, 0, 0, 'initial', ?),
+			('KURLY', '202', 10000, 10000, 10000, 0, 0, 'heartbeat', ?)
+	`,
+		tInitial, tChange1, tChange2, tHeartbeat,
+		tInitial, tHeartbeat,
+	)
+	require.NoError(t, err)
+	require.NoError(t, rawDB.Close())
+
+	// NewStore 호출 시 자동 마이그레이션 및 백필 수행
+	store, err := NewStore(dbPath)
+	require.NoError(t, err)
+
+	listRes, err := store.ListProducts(ctx, contract.ProductListFilter{
+		TaskID: "KURLY",
+		Status: contract.ProductStatusWatched,
+		SortBy: contract.ProductSortUpdatedAt,
+	})
+	require.NoError(t, err)
+	require.Len(t, listRes.Products, 2)
+
+	assert.Equal(t, "201", listRes.Products[0].ProductID)
+	require.NotNil(t, listRes.Products[0].LastChangedAt)
+	assert.Equal(t, tChange2, listRes.Products[0].LastChangedAt.Unix())
+
+	assert.Equal(t, "202", listRes.Products[1].ProductID)
+	assert.Nil(t, listRes.Products[1].LastChangedAt)
+
+	require.NoError(t, store.Close())
+
+	// 재오픈 시 멱등성 검증
+	storeAgain, err := NewStore(dbPath)
+	require.NoError(t, err)
+	defer func() {
+		assert.NoError(t, storeAgain.Close())
+	}()
+
+	hist, err := storeAgain.GetProductHistory(ctx, contract.PriceHistoryQuery{
+		TaskID:    "KURLY",
+		ProductID: "201",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, hist.Product.LastChangedAt)
+	assert.Equal(t, tChange2, hist.Product.LastChangedAt.Unix())
 }

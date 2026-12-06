@@ -112,6 +112,7 @@ type ProductSummary struct {
 	IsWatched          bool       `json:"is_watched"`
 	InWatchList        bool       `json:"in_watch_list"`
 	IsLowestNow        bool       `json:"is_lowest_now"`
+	LastChangedAt      *time.Time `json:"last_changed_at,omitempty"`
 	LastRecordedAt     time.Time  `json:"last_recorded_at"`
 	LastCheckedAt      time.Time  `json:"last_checked_at"`
 }

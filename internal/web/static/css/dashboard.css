@@ -740,8 +740,17 @@ html, body {
 .product-item-delta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 11.5px;
   line-height: 1.2;
+}
+
+.product-item-changed {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .price-group {

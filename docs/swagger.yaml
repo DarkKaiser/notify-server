@@ -122,6 +122,8 @@ definitions:
         type: boolean
       is_watched:
         type: boolean
+      last_changed_at:
+        type: string
       last_checked_at:
         type: string
       last_recorded_at:
