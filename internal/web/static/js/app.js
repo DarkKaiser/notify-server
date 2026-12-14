@@ -139,6 +139,8 @@
     isReauthMode: false,
     lastSessionUsername: '',
     touchChartZoomEnabled: false,
+    scrollTopBtnUpdater: null,
+    reauthNeedsCompareReload: false,
   };
 
   const els = {
@@ -960,6 +962,22 @@
     startTimer();
   }
 
+  function isImeComposing(e) {
+    return Boolean(e && (e.isComposing || e.keyCode === 229));
+  }
+
+  function setTouchChartZoom(enabled) {
+    state.touchChartZoomEnabled = Boolean(enabled);
+    if (els.chartTouchZoomBtn) {
+      els.chartTouchZoomBtn.classList.toggle('active', state.touchChartZoomEnabled);
+      els.chartTouchZoomBtn.setAttribute('aria-pressed', state.touchChartZoomEnabled ? 'true' : 'false');
+      els.chartTouchZoomBtn.textContent = state.touchChartZoomEnabled ? '확대 모드 켜짐' : '구간 확대';
+    }
+    if (els.chartCanvas) {
+      els.chartCanvas.style.touchAction = state.touchChartZoomEnabled ? 'none' : 'pan-y';
+    }
+  }
+
   async function copyToClipboard(text, successMsg) {
     if (!text) return;
     try {
@@ -972,8 +990,11 @@
         ta.style.opacity = '0';
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        const copied = document.execCommand('copy');
         ta.remove();
+        if (!copied) {
+          throw new Error('copy command failed');
+        }
       }
       showToast(successMsg, 'success');
     } catch {
@@ -1241,6 +1262,9 @@
   }
 
   function getOpenModal() {
+    if (els.loginOverlay && !els.loginOverlay.classList.contains('hidden')) {
+      return els.loginOverlay;
+    }
     return (
       [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal, els.compareModal, els.bulkPrefsModal].find(
         (m) => m && !m.classList.contains('hidden')
@@ -1271,6 +1295,7 @@
     return (
       document.visibilityState === 'visible' &&
       !els.appShell.classList.contains('hidden') &&
+      (!els.loginOverlay || els.loginOverlay.classList.contains('hidden')) &&
       !state.isCollecting &&
       !state.isRefreshing &&
       !state.isBulkProcessing &&
@@ -1451,7 +1476,7 @@
     els.compareTray.classList.toggle('hidden', !isAppVisible || count === 0);
     if (els.detailCompareBtn && state.selectedHistory?.product) {
       const inTray = state.compareTrayIds.includes(state.selectedHistory.product.product_id);
-      els.detailCompareBtn.textContent = inTray ? '✓ 비교함' : '+ 비교함';
+      els.detailCompareBtn.textContent = inTray ? `✓ 비교함 (${count}/4)` : `+ 비교함${count > 0 ? ` (${count}/4)` : ''}`;
       els.detailCompareBtn.classList.toggle('active', inTray);
       els.detailCompareBtn.setAttribute('aria-pressed', inTray ? 'true' : 'false');
     }
@@ -1490,6 +1515,7 @@
   function openTableDrawer(productId, options = {}) {
     if ((state.view !== 'table' && state.view !== 'feed') || !productId) return;
     closeAllPopovers();
+    setTouchChartZoom(false);
     const wasOpen = state.tableDrawerOpen;
     if (!wasOpen) {
       state.lastDrawerFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -1506,6 +1532,7 @@
     syncCompareTrayBodyClass();
     updateOverlayScrollLock();
     if (els.detailPanel) els.detailPanel.scrollTop = 0;
+    if (state.scrollTopBtnUpdater) state.scrollTopBtnUpdater();
     selectProduct(productId, { historyMode: options.historyMode || 'push' });
     updateDrawerNav();
     if (!wasOpen && els.drawerCloseBtn) {
@@ -1517,6 +1544,8 @@
     if (!state.tableDrawerOpen) return;
     const restoreFocus = options.restoreFocus !== false;
     const syncUrl = options.syncUrl !== false;
+    const targetPid = state.selectedProductId;
+    setTouchChartZoom(false);
     state.tableDrawerOpen = false;
     state.lastDrawerIndex = -1;
     if (els.detailPanel) {
@@ -1529,11 +1558,23 @@
     if (els.compareTray) els.compareTray.classList.remove('is-hidden-by-drawer');
     syncCompareTrayBodyClass();
     updateOverlayScrollLock();
+    if (state.scrollTopBtnUpdater) state.scrollTopBtnUpdater();
     if (syncUrl && (state.view === 'table' || state.view === 'feed')) {
       syncUrlState('push');
     }
-    if (restoreFocus && state.lastDrawerFocusedEl && document.contains(state.lastDrawerFocusedEl)) {
-      state.lastDrawerFocusedEl.focus();
+    if (restoreFocus) {
+      let focusTarget = state.lastDrawerFocusedEl && document.contains(state.lastDrawerFocusedEl)
+        ? state.lastDrawerFocusedEl
+        : null;
+      if (!focusTarget && targetPid) {
+        const escaped = CSS.escape(targetPid);
+        focusTarget = state.view === 'feed'
+          ? els.productFeedWrap?.querySelector(`.feed-card[data-product-id="${escaped}"]`)
+          : els.productsTableTbody?.querySelector(`tr[data-product-id="${escaped}"]`);
+      }
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        focusTarget.focus();
+      }
     }
     state.lastDrawerFocusedEl = null;
   }
@@ -1659,12 +1700,14 @@
 
     if (reauth) {
       state.isReauthMode = true;
+      stopAutoRefresh();
       els.loginOverlay.classList.add('is-reauth');
       if (els.loginSubtitle) {
         els.loginSubtitle.textContent = '세션이 만료되었습니다. 현재 작업을 유지한 채 다시 로그인합니다.';
       }
     } else {
       state.isReauthMode = false;
+      setTouchChartZoom(false);
       els.loginOverlay.classList.remove('is-reauth');
       if (els.loginSubtitle) {
         els.loginSubtitle.textContent = 'Notify Server 대시보드 로그인';
@@ -1689,7 +1732,11 @@
       els.loginError.classList.add('hidden');
     }
 
-    const hasSaved = restoreSavedUsername();
+    let hasSaved = restoreSavedUsername();
+    if (reauth && !hasSaved && state.lastSessionUsername) {
+      els.loginUsername.value = state.lastSessionUsername;
+      hasSaved = true;
+    }
     if (hasSaved) {
       els.loginPassword.focus();
     } else {
@@ -1727,17 +1774,20 @@
   function hasActiveFilters() {
     return (
       state.status !== 'watched' ||
-      state.sort !== 'discount_rate' ||
       state.query !== '' ||
       state.pinnedOnly ||
       state.targetReachedOnly ||
       state.selectedTag !== '' ||
       state.changed24h ||
       state.priceDir !== '' ||
-      Boolean(state.clientSort.key && state.clientSort.dir) ||
       (state.status === 'unavailable' && state.unavailableSub !== 'all') ||
       (state.status === 'unwatched' && state.unwatchedSub !== 'all')
     );
+  }
+
+  function hasResettableFilterOrSort() {
+    const hasClientSort = state.view !== 'feed' && Boolean(state.clientSort.key && state.clientSort.dir);
+    return hasActiveFilters() || (state.view !== 'feed' && state.sort !== 'discount_rate') || hasClientSort;
   }
 
   function syncUrlState(historyMode = 'replace') {
@@ -1810,6 +1860,7 @@
     state.unavailableSub = state.status === 'unavailable' && VALID_UNAVAILABLE_SUBS.has(ua) ? ua : 'all';
     state.unwatchedSub = state.status === 'unwatched' && VALID_UNWATCHED_SUBS.has(uw) ? uw : 'all';
     state.selectedProductId = product ? product.trim() : null;
+    state.bulkOnly = false;
     if (state.pinnedOnly || state.targetReachedOnly || state.selectedTag || state.changed24h || state.priceDir) {
       state.quickFiltersOpen = true;
     }
@@ -1829,7 +1880,9 @@
     });
 
     document.querySelectorAll('.kpi-card[data-status-jump]').forEach((card) => {
-      card.classList.toggle('active', card.dataset.statusJump === state.status);
+      const active = card.dataset.statusJump === state.status;
+      card.classList.toggle('active', active);
+      card.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
     document.querySelectorAll('.range-btn').forEach((btn) => {
@@ -1894,7 +1947,9 @@
       const showUa = state.status === 'unavailable';
       els.unavailableSubfilters.classList.toggle('hidden', !showUa);
       els.unavailableSubfilters.querySelectorAll('[data-unavailable-sub]').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.unavailableSub === state.unavailableSub);
+        const active = btn.dataset.unavailableSub === state.unavailableSub;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     }
 
@@ -1902,7 +1957,9 @@
       const showUw = state.status === 'unwatched';
       els.unwatchedSubfilters.classList.toggle('hidden', !showUw);
       els.unwatchedSubfilters.querySelectorAll('[data-unwatched-sub]').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.unwatchedSub === state.unwatchedSub);
+        const active = btn.dataset.unwatchedSub === state.unwatchedSub;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     }
 
@@ -1930,8 +1987,13 @@
     if (els.productList) els.productList.classList.toggle('hidden', !isSplit);
     if (els.productTableWrap) els.productTableWrap.classList.toggle('hidden', !isTable);
     if (els.productFeedWrap) els.productFeedWrap.classList.toggle('hidden', !isFeed);
+    const hasClientSort = !isFeed && Boolean(state.clientSort.key && state.clientSort.dir);
     if (els.sortSelect) {
       els.sortSelect.classList.toggle('hidden', isFeed);
+      els.sortSelect.classList.toggle('is-client-sorted', hasClientSort);
+      els.sortSelect.title = hasClientSort
+        ? `표 헤더 정렬(${CLIENT_SORT_LABELS[state.clientSort.key] || state.clientSort.key})이 우선 적용 중입니다. 드롭다운을 변경하면 기본 정렬로 전환됩니다.`
+        : '정렬 기준';
     }
     if (els.densityToggleBtn) {
       els.densityToggleBtn.classList.toggle('hidden', !isSplit);
@@ -1940,7 +2002,6 @@
     }
 
     if (els.clientSortBadge) {
-      const hasClientSort = !isFeed && Boolean(state.clientSort.key && state.clientSort.dir);
       if (hasClientSort) {
         const label = CLIENT_SORT_LABELS[state.clientSort.key] || state.clientSort.key;
         const arrow = state.clientSort.dir === 'asc' ? '▲' : '▼';
@@ -1952,7 +2013,7 @@
     }
 
     if (els.resetFiltersBtn) {
-      els.resetFiltersBtn.classList.toggle('hidden', !hasActiveFilters());
+      els.resetFiltersBtn.classList.toggle('hidden', !hasResettableFilterOrSort());
     }
   }
 
@@ -2044,6 +2105,7 @@
     els.detailPinBtn.classList.toggle('active', pinned);
     els.detailPinBtn.textContent = pinned ? '★' : '☆';
     els.detailPinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    els.detailPinBtn.setAttribute('aria-label', pinned ? '즐겨찾기 해제' : '즐겨찾기 고정');
     els.detailPinBtn.title = pinned ? '즐겨찾기 해제' : '즐겨찾기 고정';
   }
 
@@ -2096,6 +2158,14 @@
       els.runCollectBtn.disabled = state.isBulkProcessing;
       els.runCollectBtn.textContent = '지금 수집 실행';
     }
+    if (els.refreshBtn) {
+      els.refreshBtn.disabled = state.isBulkProcessing || state.isRefreshing;
+      els.refreshBtn.title = '새로고침 (r)';
+    }
+    if (els.liveCheckCollectBtn) {
+      els.liveCheckCollectBtn.disabled = false;
+      els.liveCheckCollectBtn.title = '전체 감시 상품을 수집하고 변동 시 알림을 발송합니다';
+    }
   }
 
   function startCollectPolling(alreadyRunning = false, serverStartedAt = null) {
@@ -2118,6 +2188,14 @@
     if (els.runCollectBtn) {
       els.runCollectBtn.disabled = true;
     }
+    if (els.refreshBtn) {
+      els.refreshBtn.disabled = true;
+      els.refreshBtn.title = '수집이 진행 중입니다. 완료 후 자동으로 갱신됩니다.';
+    }
+    if (els.liveCheckCollectBtn) {
+      els.liveCheckCollectBtn.disabled = true;
+      els.liveCheckCollectBtn.title = '수집이 이미 진행 중입니다.';
+    }
 
     renderCollectStatusBadge({
       running: true,
@@ -2134,6 +2212,7 @@
     state.collectTickTimer = setInterval(updateElapsedLabel, 1000);
 
     let isPollingInFlight = false;
+    let pollErrorCount = 0;
     state.collectPollTimer = setInterval(async () => {
       if (isPollingInFlight || els.appShell.classList.contains('hidden')) return;
       isPollingInFlight = true;
@@ -2145,6 +2224,7 @@
           signal: controller.signal,
         });
         if (state.collectPollAbort !== controller || els.appShell.classList.contains('hidden')) return;
+        pollErrorCount = 0;
         const st = res.data || null;
         if (st) {
           state.collectStatus = st;
@@ -2162,13 +2242,21 @@
             await loadProducts(false, { historyMode: 'none', keepZoom: true, preserveLiveBanner: true, preserveEditingForms: true });
           }
 
+          const openCollectDetailAction = {
+            actionLabel: '실패 내역 보기',
+            onAction: () => {
+              if (els.collectStatusBadge && !els.collectStatusBadge.classList.contains('hidden')) {
+                els.collectStatusBadge.click();
+              }
+            },
+          };
           if (st.status === 'failed') {
-            showToast(`수집 실패: ${st.error_message || '알 수 없는 오류'}`, 'error', { durationMs: 6000 });
+            showToast(`수집 실패: ${st.error_message || '알 수 없는 오류'}`, 'error', { durationMs: 7000, ...openCollectDetailAction });
           } else if (st.status === 'partial_failure') {
             showToast(
               `수집 완료 (${st.success_count}/${st.total_count}건 성공, ${st.fail_count}건 실패)`,
               'error',
-              { durationMs: 6000 }
+              { durationMs: 7000, ...openCollectDetailAction }
             );
           } else if (st.status === 'canceled') {
             showToast('수집 작업이 취소되었습니다.', 'info');
@@ -2183,6 +2271,10 @@
         if (err.status === 401) {
           stopCollectPolling();
           return;
+        }
+        pollErrorCount++;
+        if (pollErrorCount === 3) {
+          showToast('수집 상태를 확인하는 중 네트워크 오류가 발생했습니다. 계속 재시도합니다.', 'error');
         }
       } finally {
         if (state.collectPollAbort === controller) {
@@ -2239,6 +2331,20 @@
       };
     }
     if (st.status === 'partial_failure') {
+      const failedItems = Array.isArray(st.failed_items) ? st.failed_items : [];
+      const batchKey = st.finished_at || st.started_at || 'latest';
+      const allResolved = failedItems.length > 0 && failedItems.every((label) => {
+        const matched = findProductByFailedLabel(label);
+        return Boolean(matched?.product_id && state.resolvedFailedKeys.has(`${batchKey}::${matched.product_id}`));
+      });
+      if (allResolved) {
+        return {
+          text: `재확인 완료 (${st.total_count}/${st.total_count})`,
+          shortLabel: '재확인 완료',
+          cls: 'badge badge-lowest',
+          title: '실패했던 모든 상품을 재확인했습니다 (클릭하여 상세 보기)',
+        };
+      }
       return {
         text: `일부 실패 ${st.fail_count}건 (${st.success_count}/${st.total_count})`,
         shortLabel: '일부 실패',
@@ -2412,11 +2518,11 @@
 
   function renderBriefingBar() {
     if (!els.briefingBar || !els.briefingChips) return;
-    const base = state.watchedBriefingProducts || [];
-    if (!state.summary) {
+    if (!state.summary || !state.watchedBriefingLoaded) {
       els.briefingBar.classList.add('hidden');
       return;
     }
+    const base = state.watchedBriefingProducts || [];
 
     const changed24h = base.filter(isChangedWithin24h);
     const downCount = changed24h.filter((p) => !p.is_unavailable && p.price_change < 0).length;
@@ -2452,11 +2558,12 @@
     if (lowestCount > 0) {
       parts.push(chipHtml('lowest', 'briefing-chip-down', '24시간 내 역대 최저가 달성 상품 보기', `★ 최저가 달성 <strong>${krwFmt.format(lowestCount)}</strong>건`));
     }
-    if (targetReachedCount > 0) {
-      parts.push(chipHtml('target_reached', 'briefing-chip-brand', '설정한 목표 구매가 이하로 내려온 상품 보기', `◎ 목표가 도달 <strong>${krwFmt.format(targetReachedCount)}</strong>건`));
-    }
     if (unavailCount > 0) {
       parts.push(chipHtml('unavailable', '', '24시간 내 판매 종료 상품 보기', `판매 종료 <strong>${krwFmt.format(unavailCount)}</strong>건`));
+    }
+    if (targetReachedCount > 0) {
+      parts.push('<span class="briefing-chip-sep" aria-hidden="true"></span>');
+      parts.push(chipHtml('target_reached', 'briefing-chip-brand', '전체 감시 중 목표 구매가 이하로 내려온 상품 보기', `◎ 현재 목표가 도달 <strong>${krwFmt.format(targetReachedCount)}</strong>건`));
     }
 
     els.briefingChips.innerHTML = parts.join('');
@@ -2519,8 +2626,8 @@
       showApp(body.data);
       restoreStateFromUrl();
       const urlProductId = state.selectedProductId;
-      await loadProducts(true, { historyMode: 'none', scrollSelected: true, preserveUrlProductId: urlProductId });
-      if (urlProductId && (state.view === 'table' || state.view === 'feed')) {
+      const loadedOk = await loadProducts(true, { historyMode: 'none', scrollSelected: true, preserveUrlProductId: urlProductId });
+      if (loadedOk && urlProductId && (state.view === 'table' || state.view === 'feed')) {
         openTableDrawer(urlProductId, { historyMode: 'replace' });
       } else {
         syncUrlState('replace');
@@ -2594,7 +2701,7 @@
       renderSummary(summary);
       renderBriefingBar();
       updateQuickFilterCounts();
-      renderProductsView();
+      renderProductsView({ resetScroll: Boolean(options.resetScroll) });
       if (state.compareTrayIds.length > 0) {
         renderCompareTray();
       }
@@ -2603,7 +2710,6 @@
       }
       updateDrawerNav();
       updateBulkBar();
-      syncUrlState(historyMode);
 
       if (!state.isCollecting) {
         fetchCollectionStatus();
@@ -2612,6 +2718,7 @@
       const canShowDetail = !options.skipAutoDetail && (state.view === 'split' || state.tableDrawerOpen);
       const preserveId = options.preserveUrlProductId || '';
       if (visible.length > 0) {
+        syncUrlState(historyMode);
         if (canShowDetail) {
           const stillExists = visible.some((p) => p.product_id === state.selectedProductId);
           if (options.autoSelectSingle && visible.length === 1 && visible[0].product_id !== state.selectedProductId) {
@@ -2621,12 +2728,15 @@
               keepZoom: options.keepZoom,
             });
           } else if (stillExists) {
-            await selectProduct(state.selectedProductId, {
-              historyMode: 'none',
-              preserveLiveBanner: options.preserveLiveBanner,
-              keepZoom: options.keepZoom,
-              preserveEditingForms: options.preserveEditingForms,
-            });
+            const shouldRefreshDetail = options.refreshDetail !== false || !state.selectedHistory || state.selectedHistory?.product?.product_id !== state.selectedProductId;
+            if (shouldRefreshDetail) {
+              await selectProduct(state.selectedProductId, {
+                historyMode: 'none',
+                preserveLiveBanner: options.preserveLiveBanner,
+                keepZoom: options.keepZoom,
+                preserveEditingForms: options.preserveEditingForms,
+              });
+            }
           } else if (preserveId) {
             await selectProduct(preserveId, {
               historyMode: 'none',
@@ -2651,6 +2761,7 @@
           }
         }
       } else if (canShowDetail && (preserveId || (state.selectedProductId && (options.preserveLiveBanner || options.refreshSelected)))) {
+        syncUrlState(historyMode);
         await selectProduct(preserveId || state.selectedProductId, {
           historyMode: 'none',
           preserveLiveBanner: options.preserveLiveBanner,
@@ -2660,15 +2771,26 @@
       } else if (!preserveId && (autoSelectFirst || !state.selectedProductId)) {
         state.selectedProductId = null;
         state.selectedHistory = null;
+        if (state.chart) {
+          state.chart.destroy();
+          state.chart = null;
+        }
+        if (state.tableDrawerOpen) {
+          closeTableDrawer({ restoreFocus: false, syncUrl: false });
+        }
         els.detailError.classList.add('hidden');
         els.detailContent.classList.add('hidden');
         els.detailEmpty.classList.remove('hidden');
+        syncUrlState(historyMode);
+      } else {
         syncUrlState(historyMode);
       }
       return true;
     } catch (err) {
       if (err.name === 'AbortError') return false;
       if (err.status !== 401) {
+        if (els.productCountLabel) els.productCountLabel.textContent = '조회 실패';
+        if (els.exportProductsBtn) els.exportProductsBtn.disabled = true;
         const errHtml = `
           <div class="list-empty-msg">
             <span>목록을 불러오지 못했습니다: ${escapeHtml(err.message)}</span>
@@ -2708,16 +2830,19 @@
     if (state.detailAbort) {
       state.detailAbort.abort();
     }
-    if (state.liveCheckAbort) {
-      state.liveCheckAbort.abort();
-      state.liveCheckAbort = null;
+    const isLiveCheckInFlightForSame = Boolean(state.liveCheckAbort && state.liveCheckProductId === productId);
+    if (!isLiveCheckInFlightForSame) {
+      if (state.liveCheckAbort) {
+        state.liveCheckAbort.abort();
+        state.liveCheckAbort = null;
+      }
+      if (els.liveCheckBtn) {
+        els.liveCheckBtn.disabled = false;
+        els.liveCheckBtn.textContent = '실시간 갱신';
+      }
     }
     if (els.liveCheckBanner && !options.preserveLiveBanner) {
       els.liveCheckBanner.classList.add('hidden');
-    }
-    if (els.liveCheckBtn) {
-      els.liveCheckBtn.disabled = false;
-      els.liveCheckBtn.textContent = '실시간 갱신';
     }
 
     const controller = new AbortController();
@@ -2728,6 +2853,7 @@
     if (prevProductId !== productId || !options.keepZoom) {
       state.chartZoom = null;
       state.chartDragSelection = null;
+      setTouchChartZoom(false);
     }
     if (prevProductId && prevProductId !== productId && state.historyFilter !== 'all') {
       state.historyFilter = 'all';
@@ -2740,7 +2866,11 @@
 
     els.detailLoadingBar.classList.remove('hidden');
     els.detailContent.classList.add('is-loading');
+    els.detailContent.inert = true;
     els.detailError.classList.add('hidden');
+    if (els.detailContent.classList.contains('hidden')) {
+      els.detailEmpty.classList.remove('hidden');
+    }
 
     try {
       const body = await apiFetch(
@@ -2760,6 +2890,7 @@
     } catch (err) {
       if (err.name === 'AbortError') return;
       if (err.status !== 401) {
+        state.selectedHistory = null;
         els.detailEmpty.classList.add('hidden');
         els.detailContent.classList.add('hidden');
         els.detailErrorMsg.textContent = err.message || '잠시 후 다시 시도해 주세요.';
@@ -2771,6 +2902,7 @@
         state.detailAbort = null;
         els.detailLoadingBar.classList.add('hidden');
         els.detailContent.classList.remove('is-loading');
+        els.detailContent.inert = false;
       }
     }
   }
@@ -2876,10 +3008,11 @@
     return '';
   }
 
-  function renderProductsView() {
-    const listScrollTop = els.productList ? els.productList.scrollTop : 0;
-    const tableScrollTop = els.productTableWrap ? els.productTableWrap.scrollTop : 0;
-    const feedScrollTop = els.productFeedWrap ? els.productFeedWrap.scrollTop : 0;
+  function renderProductsView(options = {}) {
+    const resetScroll = Boolean(options.resetScroll);
+    const listScrollTop = !resetScroll && els.productList ? els.productList.scrollTop : 0;
+    const tableScrollTop = !resetScroll && els.productTableWrap ? els.productTableWrap.scrollTop : 0;
+    const feedScrollTop = !resetScroll && els.productFeedWrap ? els.productFeedWrap.scrollTop : 0;
 
     const visible = getVisibleProducts();
     els.productCountLabel.textContent = `${visible.length}개 상품`;
@@ -2920,6 +3053,8 @@
     }
     if (hasActiveFilters()) {
       btns.push('<button type="button" class="btn btn-outline btn-xs empty-reset-btn">필터 초기화</button>');
+    } else if (state.status === 'watched' && !state.query) {
+      btns.push('<button type="button" class="btn btn-primary btn-xs empty-open-add-btn">+ 상품 등록</button>');
     }
     return btns.length > 0 ? `<div class="empty-cta-row">${btns.join('')}</div>` : '';
   }
@@ -3009,7 +3144,7 @@
         const compareBtnHtml = `<button type="button" class="btn-inline table-compare-btn ${inCompare ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" aria-pressed="${inCompare}" title="${inCompare ? '비교함에서 빼기' : '비교함에 담기'}">${inCompare ? '✓비교' : '+비교'}</button>`;
 
         return `
-          <div role="option" tabindex="0" class="product-item ${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}" aria-selected="${isActive}">
+          <div role="listitem" tabindex="0" class="product-item ${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}" aria-current="${isActive ? 'true' : 'false'}">
             ${checkboxHtml}
             ${thumbHtml}
             <div class="product-item-body">
@@ -3042,23 +3177,32 @@
     const sortCol = (key, label, isNum = false, extraThClass = '') => {
       let active = false;
       let arrow = '';
+      let ariaSort = 'none';
       if (state.clientSort.key) {
         active = state.clientSort.key === key;
         if (active) {
           arrow = state.clientSort.dir === 'asc' ? '▲' : '▼';
+          ariaSort = state.clientSort.dir === 'asc' ? 'ascending' : 'descending';
         }
       } else {
         active = state.sort === key;
         if (key === 'price') {
           active = state.sort === 'price_asc' || state.sort === 'price_desc';
-          if (state.sort === 'price_asc') arrow = '▲';
-          else if (state.sort === 'price_desc') arrow = '▼';
+          if (state.sort === 'price_asc') {
+            arrow = '▲';
+            ariaSort = 'ascending';
+          } else if (state.sort === 'price_desc') {
+            arrow = '▼';
+            ariaSort = 'descending';
+          }
         } else if (active) {
-          arrow = key === 'name' || key === 'lowest_gap' ? '▲' : '▼';
+          const isAsc = key === 'name' || key === 'lowest_gap';
+          arrow = isAsc ? '▲' : '▼';
+          ariaSort = isAsc ? 'ascending' : 'descending';
         }
       }
       const cls = [isNum ? 'num' : '', extraThClass].filter(Boolean).join(' ');
-      return `<th class="${cls}"><button type="button" class="table-sort-btn ${active ? 'active' : ''}" data-table-sort="${key}">${label}${arrow ? ` <span>${arrow}</span>` : ''}</button></th>`;
+      return `<th class="${cls}" aria-sort="${ariaSort}"><button type="button" class="table-sort-btn ${active ? 'active' : ''}" data-table-sort="${key}">${label}${arrow ? ` <span aria-hidden="true">${arrow}</span>` : ''}</button></th>`;
     };
 
     const checkHeader = state.bulkMode
@@ -3161,7 +3305,7 @@
             <td class="tabular-nums">${isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at, true) : '-'}</td>
             <td class="col-sticky-actions">
               <div class="table-actions-cell">
-                <button type="button" class="btn-pin-sm ${state.pinnedIds.has(p.product_id) ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${state.pinnedIds.has(p.product_id)}" title="${state.pinnedIds.has(p.product_id) ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${state.pinnedIds.has(p.product_id) ? '★' : '☆'}</button>
+                <button type="button" class="btn-pin-sm ${state.pinnedIds.has(p.product_id) ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${state.pinnedIds.has(p.product_id)}" aria-label="${escapeHtml(displayName)} 즐겨찾기 ${state.pinnedIds.has(p.product_id) ? '해제' : '고정'}" title="${state.pinnedIds.has(p.product_id) ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${state.pinnedIds.has(p.product_id) ? '★' : '☆'}</button>
                 <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
                 <button type="button" class="btn-inline table-compare-btn ${state.compareTrayIds.includes(p.product_id) ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" data-compare-compact="true" aria-pressed="${state.compareTrayIds.includes(p.product_id)}" title="비교함에 담기/빼기">비교</button>
                 <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">갱신</button>
@@ -3263,7 +3407,7 @@
                     <span class="feed-card-name" title="${escapeHtml(displayName)}">${highlightMatch(displayName, q)}</span>
                     <span class="feed-card-time">#${escapeHtml(p.product_id)} · ${timeLabel}</span>
                   </div>
-                  <button type="button" class="btn-pin-sm ${state.pinnedIds.has(p.product_id) ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${state.pinnedIds.has(p.product_id)}" title="${state.pinnedIds.has(p.product_id) ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${state.pinnedIds.has(p.product_id) ? '★' : '☆'}</button>
+                  <button type="button" class="btn-pin-sm ${state.pinnedIds.has(p.product_id) ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${state.pinnedIds.has(p.product_id)}" aria-label="${escapeHtml(displayName)} 즐겨찾기 ${state.pinnedIds.has(p.product_id) ? '해제' : '고정'}" title="${state.pinnedIds.has(p.product_id) ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${state.pinnedIds.has(p.product_id) ? '★' : '☆'}</button>
                 </div>
                 <div class="feed-card-diff">
                   <div class="feed-diff-prices">${diffPricesHtml}</div>
@@ -3300,7 +3444,9 @@
   function updateBulkBar() {
     if (!els.bulkActionBar) return;
     els.bulkModeBtn.classList.toggle('active', state.bulkMode);
+    els.bulkModeBtn.setAttribute('aria-pressed', state.bulkMode ? 'true' : 'false');
     els.bulkActionBar.classList.toggle('hidden', !state.bulkMode);
+    document.body.classList.toggle('has-bulk-bar', state.bulkMode);
     if (els.sidebarPanel) {
       els.sidebarPanel.classList.toggle('is-bulk-open', state.bulkMode);
     }
@@ -3308,10 +3454,11 @@
       els.compareTray.classList.toggle('is-hidden-by-bulk', state.bulkMode);
       syncCompareTrayBodyClass();
     }
+    if (state.scrollTopBtnUpdater) state.scrollTopBtnUpdater();
 
     if (!state.bulkMode) {
       setSidebarControlsLocked(false);
-      if (els.refreshBtn) els.refreshBtn.disabled = state.isRefreshing;
+      if (els.refreshBtn) els.refreshBtn.disabled = state.isRefreshing || state.isCollecting;
       if (els.runCollectBtn) els.runCollectBtn.disabled = state.isCollecting;
       return;
     }
@@ -3408,7 +3555,7 @@
     els.productList.querySelectorAll('.product-item').forEach((node) => {
       const matched = node.dataset.productId === state.selectedProductId;
       node.classList.toggle('active', matched);
-      node.setAttribute('aria-selected', matched ? 'true' : 'false');
+      node.setAttribute('aria-current', matched ? 'true' : 'false');
     });
     if (els.productsTableTbody) {
       els.productsTableTbody.querySelectorAll('tr[data-product-id]').forEach((row) => {
@@ -4271,8 +4418,8 @@
             evt.native.target.style.cursor = state.isChartDragging ? 'col-resize' : (clickable ? 'pointer' : 'crosshair');
           }
         },
-        onClick: (_evt, elements) => {
-          if (state.chartJustDragged) return;
+        onClick: (evt, elements) => {
+          if (state.chartJustDragged || (evt?.native?.detail || 0) > 1) return;
           const hit = elements && (elements.find((el) => el.datasetIndex === 0) || elements.find((el) => el.datasetIndex === 1));
           if (!hit) return;
           const raw = state.chart?.data?.datasets?.[hit.datasetIndex]?.data?.[hit.index];
@@ -4332,6 +4479,7 @@
             padding: 12,
             borderColor: gridColor,
             borderWidth: 1,
+            filter: (item) => item.datasetIndex === 0 || item.datasetIndex === 1,
             callbacks: {
               title: (items) => {
                 if (!items.length) return '';
@@ -4480,7 +4628,7 @@
 
     if (filtered.length === 0) {
       state.lastHistoryRows = [];
-      const hasHiddenHeartbeat = rawHistory.length > 0 && !state.showHeartbeat && state.historyFilter === 'all';
+      const hasHiddenHeartbeat = rawHistory.some((pt) => pt.reason === 'heartbeat') && !state.showHeartbeat && state.historyFilter === 'all';
       const isZoomFilteredEmpty = isZoomed && state.zoomHistoryOnly;
       let msg = '선택한 기간에 기록된 변동 이력이 없습니다.';
       if (isZoomFilteredEmpty) {
@@ -4553,11 +4701,19 @@
 
     const items = state.compareItems || [];
     const isPct = state.compareMode === 'pct';
-    if (els.compareModePrice) els.compareModePrice.classList.toggle('active', !isPct);
-    if (els.compareModePct) els.compareModePct.classList.toggle('active', isPct);
+    if (els.compareModePrice) {
+      els.compareModePrice.classList.toggle('active', !isPct);
+      els.compareModePrice.setAttribute('aria-pressed', !isPct ? 'true' : 'false');
+    }
+    if (els.compareModePct) {
+      els.compareModePct.classList.toggle('active', isPct);
+      els.compareModePct.setAttribute('aria-pressed', isPct ? 'true' : 'false');
+    }
     if (els.compareModeHint) els.compareModeHint.classList.toggle('hidden', !isPct);
     document.querySelectorAll('.compare-range-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.compareRange === state.compareRange);
+      const active = btn.dataset.compareRange === state.compareRange;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
 
     const styles = getComputedStyle(document.documentElement);
@@ -4764,7 +4920,7 @@
             <td class="num">${formatKRW(stats.avg_price)}</td>
             <td class="num">${krwFmt.format(stats.change_count || 0)}회</td>
             <td class="col-check">
-              <button type="button" class="compare-remove-btn" data-compare-remove-id="${escapeHtml(p.product_id)}" ${items.length <= 2 ? 'disabled title="최소 2개 상품이 필요합니다"' : 'title="비교 목록에서 제외"'}>&times;</button>
+              <button type="button" class="compare-remove-btn" data-compare-remove-id="${escapeHtml(p.product_id)}" aria-label="${escapeHtml(p.name || p.product_id)} 비교 목록에서 제외" ${items.length <= 2 ? 'disabled title="최소 2개 상품이 필요합니다"' : 'title="비교 목록에서 제외"'}>&times;</button>
             </td>
           </tr>`;
       })
@@ -4833,13 +4989,21 @@
           if (els.togglePasswordBtn) {
             els.togglePasswordBtn.textContent = '보기';
             els.togglePasswordBtn.setAttribute('aria-pressed', 'false');
+            els.togglePasswordBtn.setAttribute('aria-label', '비밀번호 표시');
           }
         }
 
         const loggedUser = body.data?.username || username;
         if (wasReauth && (!prevUsername || prevUsername === loggedUser)) {
           showApp(body.data);
+          startAutoRefresh(state.autoRefreshSec);
           showToast('세션이 갱신되었습니다. 작업을 계속할 수 있습니다.', 'success');
+          if (state.reauthNeedsCompareReload && els.compareModal && !els.compareModal.classList.contains('hidden') && state.compareProductIds.length >= 2) {
+            state.reauthNeedsCompareReload = false;
+            els.compareQuickAddBtn?.closest('.modal-body')?.querySelector('#retry-compare-btn')?.click();
+          } else if (state.selectedProductId && (state.view === 'split' || state.tableDrawerOpen) && !state.selectedHistory) {
+            selectProduct(state.selectedProductId, { historyMode: 'none' });
+          }
           return;
         }
         if (wasReauth) {
@@ -4850,8 +5014,8 @@
         showApp(body.data);
         restoreStateFromUrl();
         const urlProductId = state.selectedProductId;
-        await loadProducts(true, { historyMode: 'none', scrollSelected: true, preserveUrlProductId: urlProductId });
-        if (urlProductId && (state.view === 'table' || state.view === 'feed')) {
+        const loadedOk = await loadProducts(true, { historyMode: 'none', scrollSelected: true, preserveUrlProductId: urlProductId });
+        if (loadedOk && urlProductId && (state.view === 'table' || state.view === 'feed')) {
           openTableDrawer(urlProductId, { historyMode: 'replace' });
         } else {
           syncUrlState('replace');
@@ -4904,16 +5068,22 @@
           }
           els.collectStatusPopover.classList.remove('is-align-right');
           els.collectStatusPopover.style.top = '';
+          els.collectStatusPopover.style.maxHeight = '';
           els.collectStatusPopover.classList.remove('hidden');
           els.collectStatusBadge.setAttribute('aria-expanded', 'true');
           if (window.innerWidth <= 600) {
             const badgeRect = els.collectStatusBadge.getBoundingClientRect();
-            const topPx = Math.max(12, Math.min(window.innerHeight - 220, Math.round(badgeRect.bottom + 8)));
+            const topPx = Math.max(12, Math.min(window.innerHeight - 180, Math.round(badgeRect.bottom + 8)));
             els.collectStatusPopover.style.top = `${topPx}px`;
+            els.collectStatusPopover.style.maxHeight = `${Math.max(160, window.innerHeight - topPx - 12)}px`;
           } else {
             const popRect = els.collectStatusPopover.getBoundingClientRect();
             if (popRect.right > window.innerWidth - 12) {
               els.collectStatusPopover.classList.add('is-align-right');
+              const alignedRect = els.collectStatusPopover.getBoundingClientRect();
+              if (alignedRect.left < 12) {
+                els.collectStatusPopover.classList.remove('is-align-right');
+              }
             }
           }
         } else {
@@ -4921,13 +5091,19 @@
         }
       });
       if (els.collectPopoverCloseBtn) {
-        els.collectPopoverCloseBtn.addEventListener('click', closeCollectPopover);
+        els.collectPopoverCloseBtn.addEventListener('click', () => {
+          closeCollectPopover();
+          els.collectStatusBadge?.focus();
+        });
       }
-      document.addEventListener('click', (e) => {
+      const handleOutsideCollectPopover = (e) => {
         if (!e.target.closest('.collect-status-wrap')) {
           closeCollectPopover();
         }
-      });
+      };
+      document.addEventListener('click', handleOutsideCollectPopover);
+      document.addEventListener('pointerdown', handleOutsideCollectPopover);
+      window.addEventListener('resize', closeCollectPopover, { passive: true });
       if (els.collectPopoverFailedList) {
         els.collectPopoverFailedList.addEventListener('click', async (e) => {
           const jumpBtn = e.target.closest('.collect-fail-jump-btn');
@@ -4949,8 +5125,15 @@
             closeCollectPopover();
             state.status = 'all';
             state.query = q;
+            state.pinnedOnly = false;
+            state.targetReachedOnly = false;
+            state.selectedTag = '';
+            state.changed24h = false;
+            state.priceDir = '';
+            state.unavailableSub = 'all';
+            state.unwatchedSub = 'all';
             updateFilterUI();
-            await loadProducts(true, { historyMode: 'push' });
+            await loadProducts(true, { historyMode: 'push', resetScroll: true });
             return;
           }
           const retryBtn = e.target.closest('.collect-fail-retry-btn');
@@ -4987,6 +5170,9 @@
               state.isRetryingFailed = false;
               retryBtn.disabled = false;
               retryBtn.textContent = '재확인';
+              if (state.collectStatus) {
+                renderCollectStatusBadge(state.collectStatus);
+              }
               if (state.collectStatus && !els.collectStatusPopover.classList.contains('hidden')) {
                 renderCollectPopover(state.collectStatus);
               }
@@ -5068,6 +5254,10 @@
         : 12;
       if (rect.left < boundaryLeft) {
         menuEl.classList.add('is-align-left');
+        const shiftedRect = menuEl.getBoundingClientRect();
+        if (shiftedRect.right > window.innerWidth - 12) {
+          menuEl.classList.remove('is-align-left');
+        }
       }
     };
 
@@ -5076,11 +5266,13 @@
         e.stopPropagation();
         toggleActionMenu(els.settingsMenu, els.settingsMenuBtn, 'settings');
       });
-      document.addEventListener('click', (e) => {
+      const handleOutsideSettingsMenu = (e) => {
         if (!e.target.closest('.settings-menu-wrap')) {
           closeSettingsMenu();
         }
-      });
+      };
+      document.addEventListener('click', handleOutsideSettingsMenu);
+      document.addEventListener('pointerdown', handleOutsideSettingsMenu);
     }
 
     if (els.autoRefreshSelect) {
@@ -5137,6 +5329,12 @@
     // 브라우저 뒤로/앞으로 이동(popstate) 지원
     window.addEventListener('popstate', async () => {
       if (els.appShell.classList.contains('hidden')) return;
+      if (els.loginOverlay && !els.loginOverlay.classList.contains('hidden')) return;
+      if (state.isBulkProcessing || state.isBulkAdding || state.isRemoving || state.isImportingPrefs) {
+        syncUrlState('replace');
+        showToast('진행 중인 작업이 완료되거나 중단된 후 뒤로가기를 사용해 주세요.', 'info');
+        return;
+      }
       closeAllPopovers();
       const openModalEl = getOpenModal();
       if (openModalEl) closeModal(openModalEl);
@@ -5144,12 +5342,13 @@
       const nextKey = `${state.status}|${state.sort}|${state.query}`;
       const isFullView = state.view === 'table' || state.view === 'feed';
       if (nextKey !== state.lastFetchedKey) {
-        await loadProducts(false, {
+        const ok = await loadProducts(false, {
           historyMode: 'none',
           scrollSelected: true,
           preserveUrlProductId: state.selectedProductId,
           skipAutoDetail: isFullView,
         });
+        if (!ok) return;
       } else {
         renderBriefingBar();
         updateQuickFilterCounts();
@@ -5203,13 +5402,35 @@
           state.query = norm.productId;
           showToast(`상품 URL에서 코드 #${norm.productId}을 추출해 검색합니다.`, 'info');
           clearTimeout(state.searchTimer);
-          loadProducts(false, { historyMode: 'replace', autoSelectSingle: true });
+          loadProducts(false, { historyMode: 'replace', autoSelectSingle: true, refreshDetail: false, resetScroll: true });
           return;
         }
       }
       state.query = trimmed;
       clearTimeout(state.searchTimer);
-      state.searchTimer = setTimeout(() => loadProducts(false, { historyMode: 'replace', autoSelectSingle: true }), 200);
+      state.searchTimer = setTimeout(
+        () => loadProducts(false, { historyMode: 'replace', autoSelectSingle: true, refreshDetail: false, resetScroll: true }),
+        200
+      );
+    });
+    els.searchInput.addEventListener('keydown', (e) => {
+      if (isImeComposing(e)) return;
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+        const visible = getDisplayOrderedProducts();
+        if (visible.length === 0) return;
+        const firstId = visible[0].product_id;
+        const escaped = CSS.escape(firstId);
+        const firstNode = state.view === 'feed'
+          ? els.productFeedWrap?.querySelector(`.feed-card[data-product-id="${escaped}"]`)
+          : state.view === 'table'
+            ? els.productsTableTbody?.querySelector(`tr[data-product-id="${escaped}"]`)
+            : els.productList?.querySelector(`.product-item[data-product-id="${escaped}"]`);
+        if (firstNode) {
+          e.preventDefault();
+          firstNode.focus();
+          firstNode.scrollIntoView({ block: 'nearest' });
+        }
+      }
     });
 
     // 상태 필터 칩 & KPI 카드 클릭 및 필터 초기화
@@ -5221,7 +5442,7 @@
       state.clientSort = { key: '', dir: '' };
       if (state.bulkMode) state.bulkOnly = false;
       updateFilterUI();
-      loadProducts(true, { historyMode: 'push' });
+      loadProducts(true, { historyMode: 'push', resetScroll: true });
     };
 
     const resetFilters = () => {
@@ -5238,7 +5459,7 @@
       state.clientSort = { key: '', dir: '' };
       if (state.bulkMode) state.bulkOnly = false;
       updateFilterUI();
-      loadProducts(true, { historyMode: 'push' });
+      loadProducts(true, { historyMode: 'push', resetScroll: true });
     };
 
     const searchAllForQuery = () => {
@@ -5267,8 +5488,10 @@
       syncUrlState('push');
     };
 
+    const inFlightPinIds = new Set();
     const togglePin = async (productId) => {
-      if (!productId) return;
+      if (!productId || inFlightPinIds.has(productId)) return;
+      inFlightPinIds.add(productId);
       const nextPinned = !state.pinnedIds.has(productId);
       if (nextPinned) {
         state.pinnedIds.add(productId);
@@ -5310,6 +5533,8 @@
         renderDetailPinState();
         renderProductsView();
         showToast(`즐겨찾기 저장 실패: ${err.message}`, 'error');
+      } finally {
+        inFlightPinIds.delete(productId);
       }
     };
 
@@ -5529,15 +5754,17 @@
 
     const setViewMode = (view) => {
       if (!VALID_VIEWS.has(view) || state.view === view) return;
+      setTouchChartZoom(false);
       state.view = view;
       updateFilterUI();
       renderProductsView();
       updateDrawerNav();
       updateBulkBar();
+      if (state.scrollTopBtnUpdater) state.scrollTopBtnUpdater();
       syncUrlState('push');
       if (view === 'split') {
         if (state.selectedProductId) {
-          selectProduct(state.selectedProductId, { historyMode: 'none' });
+          selectProduct(state.selectedProductId, { historyMode: 'none', scrollOnMobile: true });
         } else {
           const visible = getVisibleProducts();
           if (visible.length > 0) {
@@ -5555,12 +5782,21 @@
         if (state.status !== 'watched' && state.status !== 'all') {
           state.status = 'watched';
         }
+        state.query = '';
+        state.pinnedOnly = false;
+        state.targetReachedOnly = false;
+        state.selectedTag = '';
+        state.changed24h = false;
+        state.priceDir = '';
+        state.unavailableSub = 'all';
+        state.unwatchedSub = 'all';
+        state.clientSort = { key: '', dir: '' };
         state.view = 'feed';
         updateFilterUI();
         if (state.lastFetchedKey !== `${state.status}|${state.sort}|${state.query}`) {
-          loadProducts(false, { historyMode: 'push' });
+          loadProducts(false, { historyMode: 'push', resetScroll: true });
         } else {
-          renderProductsView();
+          renderProductsView({ resetScroll: true });
           updateDrawerNav();
           updateBulkBar();
           syncUrlState('push');
@@ -5610,7 +5846,7 @@
       state.sort = e.target.value;
       state.clientSort = { key: '', dir: '' };
       updateFilterUI();
-      loadProducts(false, { historyMode: 'push' });
+      loadProducts(false, { historyMode: 'push', refreshDetail: false, resetScroll: true });
     });
 
     // 일괄 선택 모드 (범위 선택 + 카드 클릭 토글 지원)
@@ -5759,6 +5995,10 @@
         searchAllForQuery();
         return;
       }
+      if (e.target.closest('.empty-open-add-btn')) {
+        if (els.openAddModalBtn) els.openAddModalBtn.click();
+        return;
+      }
       if (e.target.closest('.empty-reset-btn')) {
         resetFilters();
         return;
@@ -5810,12 +6050,13 @@
     });
 
     els.productList.addEventListener('keydown', (e) => {
-      if (state.isBulkProcessing) return;
+      if (state.isBulkProcessing || isImeComposing(e)) return;
       if (e.target.closest('button, a, input')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         const item = e.target.closest('.product-item');
         if (item) {
           e.preventDefault();
+          e.stopPropagation();
           const productId = item.dataset.productId;
           if (state.bulkMode) {
             toggleBulkSelection(productId, !state.bulkSelectedIds.has(productId), e.shiftKey);
@@ -6015,6 +6256,10 @@
         searchAllForQuery();
         return;
       }
+      if (e.target.closest('.empty-open-add-btn')) {
+        if (els.openAddModalBtn) els.openAddModalBtn.click();
+        return;
+      }
       if (e.target.closest('.empty-reset-btn')) {
         resetFilters();
         return;
@@ -6099,12 +6344,13 @@
     };
 
     const handleCollectionItemKeydown = (e, itemSelector) => {
-      if (state.isBulkProcessing) return;
+      if (state.isBulkProcessing || isImeComposing(e)) return;
       if (e.target.closest('button, a, input')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         const row = e.target.closest(itemSelector);
         if (!row) return;
         e.preventDefault();
+        e.stopPropagation();
         const id = row.dataset.productId;
         if (!id) return;
         if (state.bulkMode) {
@@ -6366,9 +6612,9 @@
         } finally {
           if (state.liveCheckAbort === controller) {
             state.liveCheckAbort = null;
+            els.liveCheckBtn.disabled = false;
+            els.liveCheckBtn.textContent = '실시간 갱신';
           }
-          els.liveCheckBtn.disabled = false;
-          els.liveCheckBtn.textContent = '실시간 갱신';
         }
       });
     }
@@ -6506,6 +6752,7 @@
         els.cancelTargetPriceBtn.addEventListener('click', () => {
           els.targetPriceForm.classList.add('hidden');
           els.editTargetPriceBtn.classList.remove('hidden');
+          els.editTargetPriceBtn.focus();
         });
       }
       if (els.clearTargetPriceBtn) {
@@ -6515,6 +6762,7 @@
           try {
             await saveProductPreferences(p.product_id, { target_price: 0 });
             showToast('목표 구매가를 해제했습니다.', 'info');
+            els.editTargetPriceBtn?.focus();
           } catch (err) {
             if (err.status !== 401) showToast(`목표가 해제 실패: ${err.message}`, 'error');
           }
@@ -6526,13 +6774,15 @@
         if (!p || state.isSavingPrefs) return;
         const raw = els.targetPriceInput.value.trim();
         const val = raw === '' ? 0 : Number(raw);
-        if (!Number.isInteger(val) || val < 0) {
-          showToast('목표 구매가는 0원 이상의 정수로 입력해 주세요.', 'error');
+        if (!Number.isInteger(val) || val < 0 || val > 100000000) {
+          showToast('목표 구매가는 0원 이상 1억원 이하의 정수로 입력해 주세요.', 'error');
+          els.targetPriceInput.focus();
           return;
         }
         try {
           await saveProductPreferences(p.product_id, { target_price: val });
           showToast(val > 0 ? `목표 구매가를 ${formatKRW(val)}으로 설정했습니다.` : '목표 구매가를 해제했습니다.', 'success');
+          els.editTargetPriceBtn?.focus();
         } catch (err) {
           if (err.status !== 401) showToast(`목표가 저장 실패: ${err.message}`, 'error');
         }
@@ -6550,6 +6800,7 @@
         els.cancelTagBtn.addEventListener('click', () => {
           els.addTagForm.classList.add('hidden');
           els.addTagBtn.classList.remove('hidden');
+          els.addTagBtn.focus();
         });
       }
       els.addTagForm.addEventListener('submit', async (e) => {
@@ -6560,7 +6811,11 @@
           .split(',')
           .map((s) => s.trim().replace(/^#+/, '').trim())
           .filter(Boolean);
-        if (rawList.length === 0) return;
+        if (rawList.length === 0) {
+          showToast('추가할 태그 이름을 입력해 주세요.', 'info');
+          els.addTagInput.focus();
+          return;
+        }
         const tooLong = rawList.find((t) => t.length > MAX_TAG_LENGTH);
         if (tooLong) {
           showToast(`각 태그는 최대 ${MAX_TAG_LENGTH}자까지 입력할 수 있습니다. (${tooLong})`, 'error');
@@ -6572,6 +6827,7 @@
           showToast('이미 등록된 태그입니다.', 'info');
           els.addTagForm.classList.add('hidden');
           els.addTagBtn.classList.remove('hidden');
+          els.addTagBtn.focus();
           return;
         }
         if (nextTags.length > 10) {
@@ -6581,6 +6837,7 @@
         try {
           await saveProductPreferences(p.product_id, { tags: nextTags });
           showToast('상품 태그를 저장했습니다.', 'success');
+          els.addTagBtn?.focus();
         } catch (err) {
           if (err.status !== 401) showToast(`태그 저장 실패: ${err.message}`, 'error');
         }
@@ -6630,6 +6887,7 @@
         els.exportPrefsBtn.disabled = true;
         const origText = els.exportPrefsBtn.textContent;
         els.exportPrefsBtn.textContent = '백업 중...';
+        showToast('설정 백업 데이터를 준비하는 중입니다...', 'info', { durationMs: 2000 });
         try {
           let pool = new Map(state.allProductsCache);
           (state.products || []).forEach((p) => pool.set(p.product_id, p));
@@ -6797,7 +7055,7 @@
                     const [pid, reqBody] = syncEntries[i];
                     const controller = new AbortController();
                     state.importPrefsController = controller;
-                    const pct = Math.round((i / syncEntries.length) * 100);
+                    const pct = Math.round(((i + 1) / syncEntries.length) * 100);
                     if (els.confirmActionProgressFill) els.confirmActionProgressFill.style.width = `${pct}%`;
                     if (els.confirmActionProgressText) {
                       els.confirmActionProgressText.textContent = `${i + 1} / ${syncEntries.length}건 동기화 중... (#${pid})`;
@@ -6888,11 +7146,7 @@
     // --- 차트 구간 드래그 줌 & 초기화 ---
     if (els.chartTouchZoomBtn && els.chartCanvas) {
       els.chartTouchZoomBtn.addEventListener('click', () => {
-        state.touchChartZoomEnabled = !state.touchChartZoomEnabled;
-        els.chartTouchZoomBtn.classList.toggle('active', state.touchChartZoomEnabled);
-        els.chartTouchZoomBtn.setAttribute('aria-pressed', state.touchChartZoomEnabled ? 'true' : 'false');
-        els.chartTouchZoomBtn.textContent = state.touchChartZoomEnabled ? '확대 모드 켜짐' : '구간 확대';
-        els.chartCanvas.style.touchAction = state.touchChartZoomEnabled ? 'none' : 'pan-y';
+        setTouchChartZoom(!state.touchChartZoomEnabled);
       });
     }
     if (els.resetChartZoomBtn) {
@@ -6960,6 +7214,9 @@
           const v2 = xScale.getValueForPixel(Math.max(sel.startPx, sel.endPx));
           if (Number.isFinite(v1) && Number.isFinite(v2) && v2 - v1 >= 60 * 1000) {
             state.chartZoom = { min: v1, max: v2 };
+            if (state.touchChartZoomEnabled) {
+              setTouchChartZoom(false);
+            }
             if (state.selectedHistory) {
               renderChart(state.selectedHistory);
               renderHistoryTable(state.selectedHistory);
@@ -7007,11 +7264,13 @@
         e.stopPropagation();
         toggleActionMenu(els.detailMoreMenu, els.detailMoreBtn, 'more');
       });
-      document.addEventListener('click', (e) => {
+      const handleOutsideMoreMenu = (e) => {
         if (!e.target.closest('.action-menu-wrap')) {
           closeMoreMenu();
         }
-      });
+      };
+      document.addEventListener('click', handleOutsideMoreMenu);
+      document.addEventListener('pointerdown', handleOutsideMoreMenu);
     }
 
     // CSV 내보내기 (상품 목록 / 가격 변동 이력)
@@ -7101,7 +7360,7 @@
       updateOverlayScrollLock();
       const targetFocus =
         initialFocusEl ||
-        modalEl.querySelector('input:not([disabled]), textarea:not([disabled]), button:not([disabled])');
+        modalEl.querySelector('input:not([disabled]):not(.hidden), textarea:not([disabled]):not(.hidden), select:not([disabled]):not(.hidden), button:not([disabled]):not(.modal-close):not(.hidden), .modal-close:not([disabled])');
       if (targetFocus) {
         requestAnimationFrame(() => targetFocus.focus());
       }
@@ -7205,14 +7464,22 @@
 
     [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal, els.compareModal, els.bulkPrefsModal].forEach((modalEl) => {
       if (!modalEl) return;
+      let backdropPointerDown = false;
+      modalEl.addEventListener('pointerdown', (e) => {
+        backdropPointerDown = e.target === modalEl;
+      });
       modalEl.addEventListener('click', (e) => {
-        if (e.target === modalEl) closeModal(modalEl);
+        if (backdropPointerDown && e.target === modalEl) {
+          closeModal(modalEl);
+        }
+        backdropPointerDown = false;
       });
     });
 
     // 전역 키보드 단축키 (/, ?, v, b, r, n, 1~6, Esc, ↑/↓, 모달 Tab 트랩)
     document.addEventListener('keydown', (e) => {
-      if (els.appShell.classList.contains('hidden')) return;
+      const isLoginOpen = Boolean(els.loginOverlay && !els.loginOverlay.classList.contains('hidden'));
+      if (els.appShell.classList.contains('hidden') && !isLoginOpen) return;
 
       const activeModal = getOpenModal();
       const focusTrapContainer = activeModal || (state.tableDrawerOpen ? els.detailPanel : null);
@@ -7239,7 +7506,10 @@
         return;
       }
 
+      if (isImeComposing(e)) return;
+
       if (e.key === 'Escape') {
+        if (isLoginOpen) return;
         if (state.isChartDragging) {
           state.isChartDragging = false;
           state.chartDragSelection = null;
@@ -7290,7 +7560,8 @@
             clearTimeout(state.searchTimer);
             state.query = '';
             els.searchInput.value = '';
-            loadProducts(false, { historyMode: 'replace' });
+            updateSearchClearBtn();
+            loadProducts(false, { historyMode: 'replace', refreshDetail: false, resetScroll: true });
           } else {
             els.searchInput.blur();
           }
@@ -7302,7 +7573,7 @@
         return;
       }
 
-      if (activeModal) return;
+      if (activeModal || isLoginOpen) return;
 
       const tag = document.activeElement?.tagName;
       const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -7319,39 +7590,39 @@
       }
 
       if (e.key === '?') {
-        if (state.tableDrawerOpen) return;
         e.preventDefault();
         openModal(els.shortcutModal);
         return;
       }
 
       const lowerKey = e.key.toLowerCase();
-      if (lowerKey === 'v' || e.code === 'KeyV') {
+      if (!e.repeat && !e.shiftKey && (lowerKey === 'v' || e.code === 'KeyV')) {
         if (state.tableDrawerOpen) return;
         e.preventDefault();
         const nextView = state.view === 'split' ? 'table' : state.view === 'table' ? 'feed' : 'split';
         setViewMode(nextView);
         return;
       }
-      if (lowerKey === 'b' || e.code === 'KeyB') {
+      if (!e.repeat && !e.shiftKey && (lowerKey === 'b' || e.code === 'KeyB')) {
         if (state.tableDrawerOpen) return;
         e.preventDefault();
         els.bulkModeBtn.click();
         return;
       }
-      if (lowerKey === 'r' || e.code === 'KeyR') {
+      if (!e.repeat && !e.shiftKey && (lowerKey === 'r' || e.code === 'KeyR')) {
         if (state.tableDrawerOpen) return;
         e.preventDefault();
         els.refreshBtn.click();
         return;
       }
-      if (lowerKey === 'n' || e.code === 'KeyN') {
+      if (!e.repeat && !e.shiftKey && (lowerKey === 'n' || e.code === 'KeyN')) {
         if (state.tableDrawerOpen) return;
         e.preventDefault();
         els.openAddModalBtn.click();
         return;
       }
       if (RANGE_SHORTCUT_MAP[e.key]) {
+        if ((state.view === 'table' || state.view === 'feed') && !state.tableDrawerOpen) return;
         e.preventDefault();
         state.range = RANGE_SHORTCUT_MAP[e.key];
         updateFilterUI();
@@ -7385,13 +7656,16 @@
 
         if (state.view === 'split') {
           if (nextProduct.product_id !== state.selectedProductId) {
-            selectProduct(nextProduct.product_id);
-            const itemNode = els.productList.querySelector(`[data-product-id="${CSS.escape(nextProduct.product_id)}"]`);
-            if (itemNode) itemNode.scrollIntoView({ block: 'nearest' });
+            selectProduct(nextProduct.product_id, { historyMode: 'replace' });
+          }
+          const itemNode = els.productList.querySelector(`.product-item[data-product-id="${CSS.escape(nextProduct.product_id)}"]`);
+          if (itemNode) {
+            itemNode.scrollIntoView({ block: 'nearest' });
+            itemNode.focus({ preventScroll: true });
           }
         } else {
           if (state.tableDrawerOpen && nextProduct.product_id !== state.selectedProductId) {
-            selectProduct(nextProduct.product_id);
+            selectProduct(nextProduct.product_id, { historyMode: 'replace' });
           } else {
             state.selectedProductId = nextProduct.product_id;
             highlightSelectedItem();
@@ -7409,13 +7683,13 @@
         return;
       }
 
-      if ((e.key === 'Enter' || e.key === ' ') && !state.tableDrawerOpen && (state.view === 'table' || state.view === 'feed') && state.selectedProductId && !document.activeElement?.closest('button, a, input')) {
+      if ((e.key === 'Enter' || e.key === ' ') && !state.tableDrawerOpen && state.selectedProductId && !document.activeElement?.closest('button, a, input')) {
         const exists = visible.some((p) => p.product_id === state.selectedProductId);
         if (exists) {
-          if (state.bulkMode) {
+          if (state.bulkMode && e.key === ' ') {
             e.preventDefault();
             toggleBulkSelection(state.selectedProductId, !state.bulkSelectedIds.has(state.selectedProductId), e.shiftKey);
-          } else if (e.key === 'Enter') {
+          } else if (e.key === 'Enter' && (state.view === 'table' || state.view === 'feed')) {
             e.preventDefault();
             openTableDrawer(state.selectedProductId);
           }
@@ -7684,6 +7958,7 @@
         els.stopBulkAddBtn.disabled = false;
         els.stopBulkAddBtn.textContent = '중단';
         els.stopBulkAddBtn.classList.remove('hidden');
+        requestAnimationFrame(() => els.stopBulkAddBtn.focus());
       }
       if (els.bulkRetryFailedBtn) els.bulkRetryFailedBtn.classList.add('hidden');
       els.bulkAddResults.innerHTML = '';
@@ -7765,6 +8040,7 @@
             addCloseBtns.forEach((b) => { b.disabled = false; });
             if (els.bulkFileBtn) els.bulkFileBtn.disabled = false;
             if (els.stopBulkAddBtn) els.stopBulkAddBtn.classList.add('hidden');
+            els.confirmBulkAddBtn.textContent = '일괄 등록 시작';
             closeModal(els.addModal);
             return;
           }
@@ -7924,10 +8200,36 @@
     });
 
     // 상품 즉시 조회(검증)
+    if (els.addTargetPriceInput) {
+      els.addTargetPriceInput.addEventListener('input', () => els.addModalError.classList.add('hidden'));
+      els.addTargetPriceInput.addEventListener('keydown', (e) => {
+        if (isImeComposing(e)) return;
+        if (e.key === 'Enter' && !els.confirmAddBtn.disabled) {
+          e.preventDefault();
+          els.confirmAddBtn.click();
+        }
+      });
+    }
+    if (els.addTagsInput) {
+      els.addTagsInput.addEventListener('input', () => els.addModalError.classList.add('hidden'));
+      els.addTagsInput.addEventListener('keydown', (e) => {
+        if (isImeComposing(e)) return;
+        if (e.key === 'Enter' && !els.confirmAddBtn.disabled) {
+          e.preventDefault();
+          els.confirmAddBtn.click();
+        }
+      });
+    }
+
     els.lookupForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const rawInput = els.addProductInput.value.trim();
-      if (!rawInput) return;
+      if (!rawInput) {
+        els.addModalError.textContent = '마켓컬리 상품 URL 또는 숫자 상품 코드를 입력해 주세요.';
+        els.addModalError.classList.remove('hidden');
+        els.addProductInput.focus();
+        return;
+      }
 
       if (state.lookupAbort) {
         state.lookupAbort.abort();
@@ -7999,6 +8301,8 @@
         els.lookupPreview.classList.remove('hidden');
         if (!els.confirmResumeBtn.classList.contains('hidden')) {
           requestAnimationFrame(() => els.confirmResumeBtn.focus());
+        } else if (!els.goToExistingBtn.classList.contains('hidden')) {
+          requestAnimationFrame(() => els.goToExistingBtn.focus());
         } else if (!els.confirmAddBtn.classList.contains('hidden') && !els.confirmAddBtn.disabled) {
           requestAnimationFrame(() => els.confirmAddBtn.focus());
         }
@@ -8057,6 +8361,7 @@
         if (!Number.isInteger(parsedTarget) || parsedTarget < 0 || parsedTarget > 100000000) {
           els.addModalError.textContent = '목표 구매가는 0원 이상 1억원 이하의 정수로 입력해 주세요.';
           els.addModalError.classList.remove('hidden');
+          els.addTargetPriceInput?.focus();
           return;
         }
         targetPrice = parsedTarget;
@@ -8070,17 +8375,21 @@
       if (tooLongAddTag) {
         els.addModalError.textContent = `각 태그는 최대 ${MAX_TAG_LENGTH}자까지 입력할 수 있습니다. (${tooLongAddTag})`;
         els.addModalError.classList.remove('hidden');
+        els.addTagsInput?.focus();
         return;
       }
       if (uniqueAddTags.length > 10) {
         els.addModalError.textContent = '태그는 상품당 최대 10개까지 등록할 수 있습니다.';
         els.addModalError.classList.remove('hidden');
+        els.addTagsInput?.focus();
         return;
       }
 
       const origAddText = els.confirmAddBtn.textContent;
       els.confirmAddBtn.disabled = true;
       els.confirmAddBtn.textContent = '등록 중...';
+      if (els.lookupBtn) els.lookupBtn.disabled = true;
+      if (els.tabBulkAdd) els.tabBulkAdd.disabled = true;
       els.addModalError.classList.add('hidden');
 
       try {
@@ -8136,6 +8445,8 @@
       } finally {
         els.confirmAddBtn.disabled = !state.lookupPreview;
         els.confirmAddBtn.textContent = origAddText;
+        if (els.lookupBtn) els.lookupBtn.disabled = false;
+        if (els.tabBulkAdd) els.tabBulkAdd.disabled = false;
       }
     });
 
@@ -8216,7 +8527,9 @@
                 showToast('감시 중지를 되돌렸습니다.', 'success');
                 state.watchedBriefingLoaded = false;
                 await loadProducts(false, { skipAutoDetail: true });
-                await selectProduct(targetId);
+                if (state.selectedProductId === targetId && (state.view === 'split' || state.tableDrawerOpen)) {
+                  await selectProduct(targetId, { historyMode: 'none' });
+                }
               } catch (undoErr) {
                 if (undoErr.status !== 401) {
                   showToast(`실행 취소 실패: ${undoErr.message}`, 'error');
@@ -8255,8 +8568,8 @@
         syncProductWatchStateInCache(p.product_id, true, true);
         showToast('감시 목록에 다시 등록했습니다.', 'success');
         state.watchedBriefingLoaded = false;
-        await loadProducts(false);
-        await selectProduct(p.product_id);
+        await loadProducts(false, { skipAutoDetail: true });
+        await selectProduct(p.product_id, { historyMode: 'none' });
       } catch (err) {
         if (err.status !== 401) {
           showToast(err.message, 'error');
@@ -8364,6 +8677,7 @@
     });
     els.removeConfirmInput.addEventListener('input', updateRemoveGuard);
     els.removeConfirmInput.addEventListener('keydown', (e) => {
+      if (isImeComposing(e)) return;
       if (e.key === 'Enter' && !els.confirmRemoveBtn.disabled) {
         e.preventDefault();
         els.confirmRemoveBtn.click();
@@ -8432,7 +8746,9 @@
       els.removeModalError.classList.add('hidden');
       state.removeAborted = false;
       setRemoveModalLocked(true);
-      if (targets.length > 1) {
+      if (targets.length === 1) {
+        els.confirmRemoveBtn.textContent = '제거 중...';
+      } else {
         setRemoveProgress(true, 0, targets.length, `0 / ${targets.length}건 처리 중...`);
       }
 
@@ -8477,6 +8793,9 @@
               deletedSelectedIds.add(target.product_id);
             } else {
               updatedSelectedIds.add(target.product_id);
+            }
+            if (targets.length > 1) {
+              setRemoveProgress(true, i + 1, targets.length, `${i + 1} / ${targets.length}건 처리 완료`);
             }
           } catch (err) {
             if (err.name === 'AbortError' || state.removeAborted) {
@@ -8680,6 +8999,7 @@
               syncProductWatchStateInCache(p.product_id, enabled, true);
               state.bulkSelectedIds.delete(p.product_id);
               touchedIds.add(p.product_id);
+              setBulkProgress(true, i + 1, candidates.length, `${i + 1} / ${candidates.length}건 ${actionLabel} 완료`);
             } catch (err) {
               if (err.name === 'AbortError' || state.bulkAborted) {
                 abortedAt = i;
@@ -8770,7 +9090,7 @@
       let targetValid = true;
       if (targetMode === 'custom') {
         const val = Number((els.bulkPrefsTargetCustom?.value || '').trim());
-        targetValid = Number.isInteger(val) && val > 0;
+        targetValid = Number.isInteger(val) && val > 0 && val <= 100000000;
       }
       els.confirmBulkPrefsBtn.disabled = (!hasTags && !hasTarget) || !targetValid;
     };
@@ -8841,6 +9161,7 @@
       if (els.bulkPrefsTagInput) {
         els.bulkPrefsTagInput.addEventListener('input', updateBulkPrefsSubmitState);
         els.bulkPrefsTagInput.addEventListener('keydown', (e) => {
+          if (isImeComposing(e)) return;
           if (e.key === 'Enter' && !els.confirmBulkPrefsBtn.disabled) {
             e.preventDefault();
             els.confirmBulkPrefsBtn.click();
@@ -8850,6 +9171,7 @@
       if (els.bulkPrefsTargetCustom) {
         els.bulkPrefsTargetCustom.addEventListener('input', updateBulkPrefsSubmitState);
         els.bulkPrefsTargetCustom.addEventListener('keydown', (e) => {
+          if (isImeComposing(e)) return;
           if (e.key === 'Enter' && !els.confirmBulkPrefsBtn.disabled) {
             e.preventDefault();
             els.confirmBulkPrefsBtn.click();
@@ -8858,8 +9180,12 @@
       }
       if (els.bulkPrefsTargetMode) {
         els.bulkPrefsTargetMode.addEventListener('change', () => {
+          const isCustom = els.bulkPrefsTargetMode.value === 'custom';
           if (els.bulkPrefsTargetCustom) {
-            els.bulkPrefsTargetCustom.classList.toggle('hidden', els.bulkPrefsTargetMode.value !== 'custom');
+            els.bulkPrefsTargetCustom.classList.toggle('hidden', !isCustom);
+            if (isCustom) {
+              els.bulkPrefsTargetCustom.focus();
+            }
           }
           updateBulkPrefsSubmitState();
         });
@@ -9056,6 +9382,7 @@
                 } else {
                   unchangedCount++;
                 }
+                setBulkProgress(true, i + 1, targets.length, `${i + 1} / ${targets.length}건 확인 완료`);
               } catch (err) {
                 if (err.name === 'AbortError' || state.bulkAborted) {
                   abortedAt = i;
@@ -9151,14 +9478,20 @@
       const resolveCompareQuickAddId = () => {
         const raw = (els.compareQuickAddInput.value || '').trim();
         if (!raw) return '';
-        const matchedOpt = Array.from(els.compareQuickAddList.options).find((opt) => opt.value === raw);
+        const options = Array.from(els.compareQuickAddList.options);
+        const matchedOpt = options.find((opt) => opt.value === raw);
         if (matchedOpt?.dataset?.productId) return matchedOpt.dataset.productId;
         const codeMatch = raw.match(/#?(\d{4,})/);
         if (codeMatch) {
           const candidateId = codeMatch[1];
-          if (Array.from(els.compareQuickAddList.options).some((opt) => opt.dataset?.productId === candidateId)) {
+          if (options.some((opt) => opt.dataset?.productId === candidateId)) {
             return candidateId;
           }
+        }
+        const lowerRaw = raw.toLowerCase();
+        const partialMatches = options.filter((opt) => (opt.value || '').toLowerCase().includes(lowerRaw));
+        if (partialMatches.length === 1 && partialMatches[0].dataset?.productId) {
+          return partialMatches[0].dataset.productId;
         }
         return '';
       };
@@ -9169,20 +9502,44 @@
       els.compareQuickAddInput.addEventListener('input', syncQuickAddBtn);
       els.compareQuickAddInput.addEventListener('change', syncQuickAddBtn);
       els.compareQuickAddInput.addEventListener('keydown', (e) => {
+        if (isImeComposing(e)) return;
         if (e.key === 'Enter' && !els.compareQuickAddBtn.disabled) {
           e.preventDefault();
           els.compareQuickAddBtn.click();
         }
       });
-      els.compareQuickAddBtn.addEventListener('click', () => {
+      els.compareQuickAddBtn.addEventListener('click', async () => {
         const addId = resolveCompareQuickAddId();
         if (!addId || state.compareProductIds.includes(addId) || state.compareProductIds.length >= 4) return;
-        state.compareProductIds.push(addId);
-        if (state.compareSource === 'tray' && !state.compareTrayIds.includes(addId) && state.compareTrayIds.length < 4) {
-          state.compareTrayIds.push(addId);
-          renderCompareTray();
+        const origText = els.compareQuickAddBtn.textContent;
+        els.compareQuickAddBtn.disabled = true;
+        els.compareQuickAddBtn.textContent = '추가 중...';
+        try {
+          const res = await apiFetch(
+            `/api/v1/price-history/${TASK_ID}/products/${encodeURIComponent(addId)}?range=${encodeURIComponent(state.compareRange)}`
+          );
+          if (!res?.data) {
+            throw new Error('상품 데이터를 찾을 수 없습니다.');
+          }
+          if (!state.compareProductIds.includes(addId)) {
+            state.compareProductIds.push(addId);
+            state.compareItems.push(res.data);
+          }
+          if (state.compareSource === 'tray' && !state.compareTrayIds.includes(addId) && state.compareTrayIds.length < 4) {
+            state.compareTrayIds.push(addId);
+            renderCompareTray();
+          }
+          renderCompareModal();
+        } catch (err) {
+          if (err.status === 401) {
+            state.reauthNeedsCompareReload = true;
+          } else {
+            showToast(`비교 상품 추가 실패: ${err.message}`, 'error');
+          }
+        } finally {
+          els.compareQuickAddBtn.textContent = origText;
+          syncQuickAddBtn();
         }
-        loadCompareData(state.compareProductIds);
       });
     }
 
@@ -9223,6 +9580,7 @@
 
       els.compareError.classList.add('hidden');
       els.compareContent.classList.add('hidden');
+      if (els.compareQuickAddRow) els.compareQuickAddRow.classList.add('hidden');
       els.compareLoading.classList.remove('hidden');
 
       try {
@@ -9242,7 +9600,9 @@
       } catch (err) {
         if (err.name === 'AbortError') return;
         els.compareLoading.classList.add('hidden');
-        if (err.status !== 401) {
+        if (err.status === 401) {
+          state.reauthNeedsCompareReload = true;
+        } else {
           const msg = `비교 데이터를 불러오지 못했습니다: ${err.message}`;
           if (els.compareErrorMsg) {
             els.compareErrorMsg.textContent = msg;
@@ -9320,6 +9680,7 @@
           e.stopPropagation();
           const removeId = removeBtn.dataset.compareRemoveId;
           if (!removeId || state.compareItems.length <= 2) return;
+          const prevIdx = state.compareProductIds.indexOf(removeId);
           state.compareItems = state.compareItems.filter((item) => item?.product?.product_id !== removeId);
           state.compareProductIds = state.compareProductIds.filter((id) => id !== removeId);
           if (state.compareSource === 'tray') {
@@ -9327,6 +9688,11 @@
             renderCompareTray();
           }
           renderCompareModal();
+          requestAnimationFrame(() => {
+            const btns = Array.from(els.compareTbody.querySelectorAll('.compare-remove-btn:not([disabled])'));
+            const focusTarget = btns[Math.min(prevIdx, btns.length - 1)] || els.compareModal?.querySelector('[data-close-modal="compare-modal"]');
+            focusTarget?.focus();
+          });
           return;
         }
         const row = e.target.closest('tr[data-product-id]');
@@ -9378,10 +9744,25 @@
       });
     });
 
+    // WAI-ARIA tablist 좌/우 화살표 키보드 내비게이션
+    document.querySelectorAll('[role="tablist"]').forEach((tablist) => {
+      tablist.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const tabs = Array.from(tablist.querySelectorAll('[role="tab"]:not([disabled])')).filter((t) => t.offsetParent !== null);
+        if (tabs.length < 2) return;
+        const curIdx = tabs.indexOf(document.activeElement);
+        if (curIdx === -1) return;
+        e.preventDefault();
+        const nextIdx = e.key === 'ArrowRight' ? (curIdx + 1) % tabs.length : (curIdx - 1 + tabs.length) % tabs.length;
+        tabs[nextIdx].focus();
+        tabs[nextIdx].click();
+      });
+    });
+
     if (els.scrollTopBtn) {
       const getActiveScrollContainer = () => {
-        if (state.tableDrawerOpen && els.detailPanel && els.detailPanel.scrollTop > 280) {
-          return els.detailPanel;
+        if (state.tableDrawerOpen) {
+          return els.detailPanel && els.detailPanel.scrollTop > 280 ? els.detailPanel : null;
         }
         if (state.view === 'table' && els.productTableWrap && els.productTableWrap.scrollTop > 280) {
           return els.productTableWrap;
@@ -9395,9 +9776,12 @@
         return null;
       };
       const updateScrollTopVisibility = () => {
-        const show = window.scrollY > 360 || Boolean(getActiveScrollContainer());
+        const show = state.tableDrawerOpen
+          ? Boolean(getActiveScrollContainer())
+          : window.scrollY > 360 || Boolean(getActiveScrollContainer());
         els.scrollTopBtn.classList.toggle('hidden', !show);
       };
+      state.scrollTopBtnUpdater = updateScrollTopVisibility;
       window.addEventListener('scroll', updateScrollTopVisibility, { passive: true });
       [els.productList, els.productTableWrap, els.productFeedWrap, els.detailPanel].forEach((el) => {
         if (el) el.addEventListener('scroll', updateScrollTopVisibility, { passive: true });
@@ -9407,7 +9791,7 @@
         if (container) {
           container.scrollTo({ top: 0, behavior: 'smooth' });
         }
-        if (window.scrollY > 0) {
+        if (!state.tableDrawerOpen && window.scrollY > 0) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
       });
