@@ -34,6 +34,39 @@ type ProductPreferencesRequest struct {
 	Tags        *[]string `json:"tags,omitempty" example:"유제품,자주구매"`
 }
 
+// AddProductResponse 감시 대상 상품 등록 응답 데이터입니다.
+type AddProductResponse struct {
+	Item    *contract.WatchListItem  `json:"item"`
+	Preview *contract.ProductPreview `json:"preview"`
+}
+
+// ToggleProductResponse 상품 감시 상태 변경 응답 데이터입니다.
+type ToggleProductResponse struct {
+	ProductID string `json:"product_id" example:"1001472412"`
+	Enabled   bool   `json:"enabled" example:"false"`
+}
+
+// RemoveProductResponse 감시 대상 상품 제거 응답 데이터입니다.
+type RemoveProductResponse struct {
+	ProductID     string `json:"product_id" example:"1001472412"`
+	DeleteHistory bool   `json:"delete_history" example:"false"`
+}
+
+// RunCollectionResponse 가격 수집 즉시 실행 요청 응답 데이터입니다.
+type RunCollectionResponse struct {
+	TaskID         contract.TaskID        `json:"task_id" example:"KURLY"`
+	CommandID      contract.TaskCommandID `json:"command_id" example:"WatchProductPrice"`
+	AlreadyRunning bool                   `json:"already_running,omitempty" example:"false"`
+}
+
+// RefreshProductResponse 단건 상품 실시간 가격 확인 응답 데이터입니다.
+type RefreshProductResponse struct {
+	ProductID string                     `json:"product_id" example:"1001472412"`
+	Updated   bool                       `json:"updated" example:"true"`
+	Reason    contract.PriceRecordReason `json:"reason,omitempty" example:"change"`
+	Preview   *contract.ProductPreview   `json:"preview"`
+}
+
 // WatchListHandler 웹 대시보드에서 감시 대상 상품을 조회·등록·중지·재개·제거하고 즉시 수집을 트리거하는 핸들러입니다.
 type WatchListHandler struct {
 	appConfig        *config.AppConfig
@@ -102,6 +135,7 @@ func (h *WatchListHandler) SetTaskStatusProvider(provider contract.TaskStatusPro
 // @Success 200 {object} response.DataResponse{data=contract.ProductPreview} "상품 미리보기 정보"
 // @Failure 400 {object} response.ErrorResponse "잘못된 URL/코드 또는 상품 조회 실패"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
+// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
 // @Failure 503 {object} response.ErrorResponse "상품 조회 기능 비활성화"
 // @Router /api/v1/watch-list/{task_id}/lookup [post]
 func (h *WatchListHandler) LookupProductHandler(c echo.Context) error {
@@ -159,11 +193,13 @@ func (h *WatchListHandler) LookupProductHandler(c echo.Context) error {
 // @Produce json
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param request body WatchListInputRequest true "상품 URL 또는 상품 코드"
-// @Success 201 {object} response.DataResponse "감시 상품 등록 완료"
+// @Success 201 {object} response.DataResponse{data=AddProductResponse} "감시 상품 등록 완료"
 // @Failure 400 {object} response.ErrorResponse "유효하지 않은 입력 또는 판매 종료/미존재 상품"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 409 {object} response.ErrorResponse "이미 감시 목록에 등록된 상품"
+// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
 // @Failure 500 {object} response.ErrorResponse "서버 내부 오류"
+// @Failure 503 {object} response.ErrorResponse "상품 조회 기능 비활성화"
 // @Router /api/v1/watch-list/{task_id}/products [post]
 func (h *WatchListHandler) AddProductHandler(c echo.Context) error {
 	taskID := contract.TaskID(strings.ToUpper(strings.TrimSpace(c.Param("task_id"))))
@@ -244,10 +280,11 @@ func (h *WatchListHandler) AddProductHandler(c echo.Context) error {
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param product_id path string true "상품 코드" example(1001472412)
 // @Param request body WatchListToggleRequest true "감시 활성화 여부"
-// @Success 200 {object} response.DataResponse "감시 상태 변경 성공"
+// @Success 200 {object} response.DataResponse{data=ToggleProductResponse} "감시 상태 변경 성공"
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 404 {object} response.ErrorResponse "감시 목록에 없는 상품"
+// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
 // @Failure 500 {object} response.ErrorResponse "서버 내부 오류"
 // @Router /api/v1/watch-list/{task_id}/products/{product_id} [patch]
 func (h *WatchListHandler) ToggleProductHandler(c echo.Context) error {
@@ -301,7 +338,7 @@ func (h *WatchListHandler) ToggleProductHandler(c echo.Context) error {
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param product_id path string true "상품 코드" example(1001472412)
 // @Param delete_history query bool false "과거 가격 이력까지 완전 삭제 여부" default(false)
-// @Success 200 {object} response.DataResponse "감시 상품 제거 완료"
+// @Success 200 {object} response.DataResponse{data=RemoveProductResponse} "감시 상품 제거 완료"
 // @Failure 400 {object} response.ErrorResponse "잘못된 파라미터"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 404 {object} response.ErrorResponse "해당 상품 없음"
@@ -360,7 +397,7 @@ func (h *WatchListHandler) RemoveProductHandler(c echo.Context) error {
 // @Tags Watch List
 // @Produce json
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
-// @Success 202 {object} response.DataResponse "가격 수집 작업 시작 수락"
+// @Success 202 {object} response.DataResponse{data=RunCollectionResponse} "가격 수집 작업 시작 수락"
 // @Failure 400 {object} response.ErrorResponse "지원하지 않는 Task ID"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 503 {object} response.ErrorResponse "수집 실행 불가"
@@ -433,10 +470,12 @@ func (h *WatchListHandler) RunCollectionHandler(c echo.Context) error {
 // @Produce json
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param product_id path string true "상품 코드" example(1001472412)
-// @Success 200 {object} response.DataResponse "실시간 확인 및 DB 반영 결과"
+// @Success 200 {object} response.DataResponse{data=RefreshProductResponse} "실시간 확인 및 DB 반영 결과"
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 상품 조회 실패"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 404 {object} response.ErrorResponse "존재하지 않는 상품"
+// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
+// @Failure 500 {object} response.ErrorResponse "서버 내부 오류"
 // @Failure 503 {object} response.ErrorResponse "기능 비활성화"
 // @Router /api/v1/watch-list/{task_id}/products/{product_id}/refresh [post]
 func (h *WatchListHandler) RefreshProductHandler(c echo.Context) error {
@@ -567,6 +606,8 @@ func (h *WatchListHandler) GetCollectionStatusHandler(c echo.Context) error {
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 유효성 검증 실패"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 404 {object} response.ErrorResponse "존재하지 않는 상품"
+// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
+// @Failure 500 {object} response.ErrorResponse "서버 내부 오류"
 // @Failure 503 {object} response.ErrorResponse "설정 저장 기능 비활성화"
 // @Router /api/v1/watch-list/{task_id}/products/{product_id}/preferences [patch]
 func (h *WatchListHandler) UpdateProductPreferencesHandler(c echo.Context) error {

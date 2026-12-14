@@ -156,7 +156,7 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 | ---------- | ------------------------------------------------------------------------ | ---- |
 | `app_path` | 로또 예측 Java 애플리케이션(`lottoprediction-1.0.0.jar`) 디렉터리 경로   | 예   |
 
-> **전제 조건**: 실행 환경에 `java` 명령이 설치되어 있어야 하며, `app_path` 내부에 `lottoprediction-1.0.0.jar` 파일이 존재해야 합니다.
+> **전제 조건**: 실행 환경에 `java` 명령이 설치되어 있어야 하며, `app_path` 내부에 `lottoprediction-1.0.0.jar` 파일이 존재해야 합니다. 기본 Docker 프로덕션 이미지(`alpine:3.20`)에는 `java`가 포함되어 있지 않으므로, `LOTTO` Task를 사용하려면 JRE가 설치된 로컬/호스트 환경에서 실행하거나 `Dockerfile`에 OpenJDK JRE(예: `openjdk17-jre-headless`)를 추가해야 합니다.
 
 **알림 내용**
 
@@ -230,10 +230,8 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 
 **알림 내용**
 
-- 공연명
+- 공연명 (네이버 통합검색 링크 포함)
 - 공연 장소
-- 공연 기간
-- 예매 링크
 
 ---
 
@@ -375,6 +373,10 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 ```json
 {
   "debug": false,
+  "http_retry": {
+    "max_retries": 3,
+    "retry_delay": "2s"
+  },
   "notifier": {
     "default_notifier_id": "my-telegram",
     "telegrams": [
@@ -448,8 +450,8 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
     },
     "cors": {
       "allow_origins": [
-        "https://www.darkkaiser.com",
-        "https://api.darkkaiser.com"
+        "https://www.yourdomain.com",
+        "https://api.yourdomain.com"
       ]
     },
     "dashboard": {
@@ -485,7 +487,7 @@ NotifyServer가 지원하는 Task들에 대한 상세 설정 가이드입니다.
 ### Task가 실행되지 않는 경우
 
 1. Cron 표현식 확인: [crontab.guru](https://crontab.guru/)에서 검증
-2. 로그 확인: `docker logs notify-server | grep "Task ID"` (민감 정보는 마스킹되어 출력됩니다)
+2. 로그 확인: `grep "Task ID" /usr/local/docker/notify-server/logs/notify-server.log` (또는 로컬 실행 시 `logs/notify-server.log`, 민감 정보는 마스킹되어 출력됩니다)
 3. 설정 파일 검증: JSON 형식이 올바른지 확인
 
 ### 알림이 전송되지 않는 경우

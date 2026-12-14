@@ -68,9 +68,14 @@ import (
 // @BasePath /
 
 // @securityDefinitions.apikey ApiKeyAuth
-// @in query
-// @name app_key
-// @description Application Key for authentication
+// @in header
+// @name X-App-Key
+// @description Application Key for authentication (권장: X-App-Key 헤더)
+
+// @securityDefinitions.apikey AppIdAuth
+// @in header
+// @name X-Application-Id
+// @description Application ID for authentication (권장: X-Application-Id 헤더)
 
 // @externalDocs.description API 인증 가이드 (인증 플로우 다이어그램 포함)
 // @externalDocs.url https://github.com/DarkKaiser/notify-server#api-인증-플로우

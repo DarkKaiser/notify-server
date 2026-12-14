@@ -79,6 +79,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류 (세션 발급 실패)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "503": {
                         "description": "대시보드 계정 미설정",
                         "schema": {
@@ -146,14 +158,15 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/notifications": {
+        "/api/v1/notice/message": {
             "post": {
                 "security": [
                     {
-                        "ApiKeyAuth": []
+                        "ApiKeyAuth": [],
+                        "AppIdAuth": []
                     }
                 ],
-                "description": "외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송합니다.\n\n이 API를 사용하려면 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록해야 합니다.\n\n## 인증 방식\n- **권장**: X-App-Key 및 X-Application-Id 헤더로 전달\n- **레거시**: app_key 쿼리 파라미터 및 본문의 application_id로 전달 (하위 호환성 유지)\n\n## 사용 예시 (로컬 환경)\n### 헤더 방식 (권장)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications\" -H \"Content-Type: application/json\" -H \"X-App-Key: your-app-key\" -H \"X-Application-Id: my-app\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n### 쿼리 파라미터 방식 (레거시)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications?app_key=your-app-key\" -H \"Content-Type: application/json\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n## 응답 예시\n### 성공 (200 OK)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":0,\"message\":\"성공\"}\n` + "`" + `` + "`" + `` + "`" + `\n\n### 실패 (400 Bad Request)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":400,\"message\":\"애플리케이션 ID는 필수 항목입니다\"}\n` + "`" + `` + "`" + `` + "`" + `",
+                "description": "외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송합니다.\n\n이 API를 사용하려면 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록해야 합니다.\n\n## 인증 방식\n- **권장**: X-App-Key 및 X-Application-Id 헤더로 전달\n- **레거시**: app_key 쿼리 파라미터 및 본문의 application_id로 전달 (하위 호환성 유지)\n\n## 레거시 엔드포인트\n- ` + "`" + `POST /api/v1/notice/message` + "`" + ` (deprecated): 동일 요청/응답 스펙을 지원하며, 응답 헤더에 ` + "`" + `Warning` + "`" + `, ` + "`" + `X-API-Deprecated` + "`" + `, ` + "`" + `X-API-Deprecated-Replacement` + "`" + `가 추가됩니다.\n\n## 사용 예시 (로컬 환경)\n### 헤더 방식 (권장)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications\" -H \"Content-Type: application/json\" -H \"X-App-Key: your-app-key\" -H \"X-Application-Id: my-app\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n### 쿼리 파라미터 방식 (레거시)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications?app_key=your-app-key\" -H \"Content-Type: application/json\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n## 응답 예시\n### 성공 (200 OK)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":0,\"message\":\"성공\"}\n` + "`" + `` + "`" + `` + "`" + `\n\n### 실패 (400 Bad Request)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":400,\"message\":\"애플리케이션 ID는 필수 항목입니다\"}\n` + "`" + `` + "`" + `` + "`" + `",
                 "consumes": [
                     "application/json"
                 ],
@@ -175,7 +188,7 @@ const docTemplate = `{
                     {
                         "type": "string",
                         "example": "my-app",
-                        "description": "Application ID (성능 최적화용, 권장)",
+                        "description": "Application ID (권장)",
                         "name": "X-Application-Id",
                         "in": "header"
                     },
@@ -204,13 +217,37 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "잘못된 요청 - 필수 필드 누락, JSON 형식 오류, 메시지 길이 초과(최대 4096자)",
+                        "description": "잘못된 요청 - App Key/Application ID 누락, 본문/JSON 형식 오류, 유효성 검증 실패(메시지 최대 4096자), Application ID 불일치",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
                     "401": {
-                        "description": "인증 실패 - App Key 누락, 잘못된 App Key, 미등록 애플리케이션",
+                        "description": "인증 실패 - 잘못된 App Key 또는 미등록 애플리케이션",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "알림 채널 없음 - 설정된 Notifier를 찾을 수 없음",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "요청 본문 크기 초과 (최대 128KB)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "요청 속도 제한 초과 (IP당 20 req/s, 버스트 40)",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -222,7 +259,116 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "서비스 일시 불가 - 알림 큐 포화 또는 시스템 종료 중",
+                        "description": "서비스 일시 불가 - 알림 큐 포화, Notifier 중단 또는 시스템 종료 중",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notifications": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": [],
+                        "AppIdAuth": []
+                    }
+                ],
+                "description": "외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송합니다.\n\n이 API를 사용하려면 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.\n설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록해야 합니다.\n\n## 인증 방식\n- **권장**: X-App-Key 및 X-Application-Id 헤더로 전달\n- **레거시**: app_key 쿼리 파라미터 및 본문의 application_id로 전달 (하위 호환성 유지)\n\n## 레거시 엔드포인트\n- ` + "`" + `POST /api/v1/notice/message` + "`" + ` (deprecated): 동일 요청/응답 스펙을 지원하며, 응답 헤더에 ` + "`" + `Warning` + "`" + `, ` + "`" + `X-API-Deprecated` + "`" + `, ` + "`" + `X-API-Deprecated-Replacement` + "`" + `가 추가됩니다.\n\n## 사용 예시 (로컬 환경)\n### 헤더 방식 (권장)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications\" -H \"Content-Type: application/json\" -H \"X-App-Key: your-app-key\" -H \"X-Application-Id: my-app\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n### 쿼리 파라미터 방식 (레거시)\n` + "`" + `` + "`" + `` + "`" + `bash\ncurl -X POST \"http://localhost:2443/api/v1/notifications?app_key=your-app-key\" -H \"Content-Type: application/json\" -d '{\"application_id\":\"my-app\",\"message\":\"테스트 메시지\",\"error_occurred\":false}'\n` + "`" + `` + "`" + `` + "`" + `\n\n## 응답 예시\n### 성공 (200 OK)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":0,\"message\":\"성공\"}\n` + "`" + `` + "`" + `` + "`" + `\n\n### 실패 (400 Bad Request)\n` + "`" + `` + "`" + `` + "`" + `json\n{\"result_code\":400,\"message\":\"애플리케이션 ID는 필수 항목입니다\"}\n` + "`" + `` + "`" + `` + "`" + `",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "알림 메시지 발송",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "your-app-key-here",
+                        "description": "Application Key (인증용, 권장)",
+                        "name": "X-App-Key",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "example": "my-app",
+                        "description": "Application ID (권장)",
+                        "name": "X-Application-Id",
+                        "in": "header"
+                    },
+                    {
+                        "type": "string",
+                        "example": "your-app-key-here",
+                        "description": "Application Key (인증용, 레거시)",
+                        "name": "app_key",
+                        "in": "query"
+                    },
+                    {
+                        "description": "알림 메시지 정보",
+                        "name": "message",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.NotificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "성공",
+                        "schema": {
+                            "$ref": "#/definitions/response.SuccessResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 요청 - App Key/Application ID 누락, 본문/JSON 형식 오류, 유효성 검증 실패(메시지 최대 4096자), Application ID 불일치",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 실패 - 잘못된 App Key 또는 미등록 애플리케이션",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "알림 채널 없음 - 설정된 Notifier를 찾을 수 없음",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "요청 본문 크기 초과 (최대 128KB)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "요청 속도 제한 초과 (IP당 20 req/s, 버스트 40)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "서비스 일시 불가 - 알림 큐 포화, Notifier 중단 또는 시스템 종료 중",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -454,6 +600,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "503": {
                         "description": "상품 조회 기능 비활성화",
                         "schema": {
@@ -499,7 +651,19 @@ const docTemplate = `{
                     "201": {
                         "description": "감시 상품 등록 완료",
                         "schema": {
-                            "$ref": "#/definitions/response.DataResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/handler.AddProductResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -520,8 +684,20 @@ const docTemplate = `{
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "상품 조회 기능 비활성화",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -568,7 +744,19 @@ const docTemplate = `{
                     "200": {
                         "description": "감시 상품 제거 완료",
                         "schema": {
-                            "$ref": "#/definitions/response.DataResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/handler.RemoveProductResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -640,7 +828,19 @@ const docTemplate = `{
                     "200": {
                         "description": "감시 상태 변경 성공",
                         "schema": {
-                            "$ref": "#/definitions/response.DataResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/handler.ToggleProductResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -657,6 +857,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "감시 목록에 없는 상품",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -747,6 +953,18 @@ const docTemplate = `{
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "503": {
                         "description": "설정 저장 기능 비활성화",
                         "schema": {
@@ -788,7 +1006,19 @@ const docTemplate = `{
                     "200": {
                         "description": "실시간 확인 및 DB 반영 결과",
                         "schema": {
-                            "$ref": "#/definitions/response.DataResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/handler.RefreshProductResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -805,6 +1035,18 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "존재하지 않는 상품",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "지원하지 않는 Content-Type (application/json 필요)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "서버 내부 오류",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -842,7 +1084,19 @@ const docTemplate = `{
                     "202": {
                         "description": "가격 수집 작업 시작 수락",
                         "schema": {
-                            "$ref": "#/definitions/response.DataResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/handler.RunCollectionResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "400": {
@@ -942,7 +1196,7 @@ const docTemplate = `{
         },
         "/version": {
             "get": {
-                "description": "서버의 Git 커밋 해시, 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.\n디버깅 및 배포 버전 확인에 사용됩니다.",
+                "description": "서버의 버전(Git 태그 또는 커밋 기반), 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.\n디버깅 및 배포 버전 확인에 사용됩니다.",
                 "produces": [
                     "application/json"
                 ],
@@ -1270,6 +1524,40 @@ const docTemplate = `{
                 "TaskRunStatusCanceled"
             ]
         },
+        "contract.WatchListItem": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "product_id": {
+                    "type": "string"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "handler.AddProductResponse": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/contract.WatchListItem"
+                },
+                "preview": {
+                    "$ref": "#/definitions/contract.ProductPreview"
+                }
+            }
+        },
         "handler.AuthUserResponse": {
             "type": "object",
             "properties": {
@@ -1308,6 +1596,73 @@ const docTemplate = `{
                 "target_price": {
                     "type": "integer",
                     "example": 12900
+                }
+            }
+        },
+        "handler.RefreshProductResponse": {
+            "type": "object",
+            "properties": {
+                "preview": {
+                    "$ref": "#/definitions/contract.ProductPreview"
+                },
+                "product_id": {
+                    "type": "string",
+                    "example": "1001472412"
+                },
+                "reason": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/contract.PriceRecordReason"
+                        }
+                    ],
+                    "example": "change"
+                },
+                "updated": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "handler.RemoveProductResponse": {
+            "type": "object",
+            "properties": {
+                "delete_history": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "product_id": {
+                    "type": "string",
+                    "example": "1001472412"
+                }
+            }
+        },
+        "handler.RunCollectionResponse": {
+            "type": "object",
+            "properties": {
+                "already_running": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "command_id": {
+                    "type": "string",
+                    "example": "WatchProductPrice"
+                },
+                "task_id": {
+                    "type": "string",
+                    "example": "KURLY"
+                }
+            }
+        },
+        "handler.ToggleProductResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "product_id": {
+                    "type": "string",
+                    "example": "1001472412"
                 }
             }
         },
@@ -1406,11 +1761,6 @@ const docTemplate = `{
         "system.DependencyStatus": {
             "type": "object",
             "properties": {
-                "latency_ms": {
-                    "description": "응답 지연시간(ms)",
-                    "type": "integer",
-                    "example": 5
-                },
                 "message": {
                     "description": "상태 상세 정보 또는 에러 메시지",
                     "type": "string",
@@ -1464,7 +1814,7 @@ const docTemplate = `{
                     "example": "go1.24.0"
                 },
                 "version": {
-                    "description": "Git 커밋 해시 (short)",
+                    "description": "애플리케이션 버전 (Git 태그 또는 커밋 기반)",
                     "type": "string",
                     "example": "abc1234"
                 }
@@ -1473,10 +1823,16 @@ const docTemplate = `{
     },
     "securityDefinitions": {
         "ApiKeyAuth": {
-            "description": "Application Key for authentication",
+            "description": "Application Key for authentication (권장: X-App-Key 헤더)",
             "type": "apiKey",
-            "name": "app_key",
-            "in": "query"
+            "name": "X-App-Key",
+            "in": "header"
+        },
+        "AppIdAuth": {
+            "description": "Application ID for authentication (권장: X-Application-Id 헤더)",
+            "type": "apiKey",
+            "name": "X-Application-Id",
+            "in": "header"
         }
     },
     "externalDocs": {

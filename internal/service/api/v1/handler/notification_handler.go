@@ -28,6 +28,9 @@ const component = "api.handler.notification"
 // @Description - **권장**: X-App-Key 및 X-Application-Id 헤더로 전달
 // @Description - **레거시**: app_key 쿼리 파라미터 및 본문의 application_id로 전달 (하위 호환성 유지)
 // @Description
+// @Description ## 레거시 엔드포인트
+// @Description - `POST /api/v1/notice/message` (deprecated): 동일 요청/응답 스펙을 지원하며, 응답 헤더에 `Warning`, `X-API-Deprecated`, `X-API-Deprecated-Replacement`가 추가됩니다.
+// @Description
 // @Description ## 사용 예시 (로컬 환경)
 // @Description ### 헤더 방식 (권장)
 // @Description ```bash
@@ -59,16 +62,21 @@ const component = "api.handler.notification"
 // @Accept json
 // @Produce json
 // @Param X-App-Key header string false "Application Key (인증용, 권장)" example(your-app-key-here)
-// @Param X-Application-Id header string false "Application ID (성능 최적화용, 권장)" example(my-app)
+// @Param X-Application-Id header string false "Application ID (권장)" example(my-app)
 // @Param app_key query string false "Application Key (인증용, 레거시)" example(your-app-key-here)
 // @Param message body request.NotificationRequest true "알림 메시지 정보"
 // @Success 200 {object} response.SuccessResponse "성공"
-// @Failure 400 {object} response.ErrorResponse "잘못된 요청 - 필수 필드 누락, JSON 형식 오류, 메시지 길이 초과(최대 4096자)"
-// @Failure 401 {object} response.ErrorResponse "인증 실패 - App Key 누락, 잘못된 App Key, 미등록 애플리케이션"
+// @Failure 400 {object} response.ErrorResponse "잘못된 요청 - App Key/Application ID 누락, 본문/JSON 형식 오류, 유효성 검증 실패(메시지 최대 4096자), Application ID 불일치"
+// @Failure 401 {object} response.ErrorResponse "인증 실패 - 잘못된 App Key 또는 미등록 애플리케이션"
+// @Failure 404 {object} response.ErrorResponse "알림 채널 없음 - 설정된 Notifier를 찾을 수 없음"
+// @Failure 413 {object} response.ErrorResponse "요청 본문 크기 초과 (최대 128KB)"
+// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
+// @Failure 429 {object} response.ErrorResponse "요청 속도 제한 초과 (IP당 20 req/s, 버스트 40)"
 // @Failure 500 {object} response.ErrorResponse "서버 내부 오류"
-// @Failure 503 {object} response.ErrorResponse "서비스 일시 불가 - 알림 큐 포화 또는 시스템 종료 중"
-// @Security ApiKeyAuth
+// @Failure 503 {object} response.ErrorResponse "서비스 일시 불가 - 알림 큐 포화, Notifier 중단 또는 시스템 종료 중"
+// @Security ApiKeyAuth && AppIdAuth
 // @Router /api/v1/notifications [post]
+// @Router /api/v1/notice/message [post]
 func (h *Handler) PublishNotificationHandler(c echo.Context) error {
 	// 1. HTTP 요청 바인딩
 	req := new(request.NotificationRequest)

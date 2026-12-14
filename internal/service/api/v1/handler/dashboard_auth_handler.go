@@ -55,6 +55,8 @@ func NewDashboardAuthHandler(dashboardAuth *auth.DashboardAuthenticator, session
 // @Success 200 {object} response.DataResponse{data=AuthUserResponse} "로그인 성공 및 세션 쿠키 발급"
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청 (아이디/비밀번호 누락 또는 JSON 오류)"
 // @Failure 401 {object} response.ErrorResponse "아이디 또는 비밀번호 불일치"
+// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
+// @Failure 500 {object} response.ErrorResponse "서버 내부 오류 (세션 발급 실패)"
 // @Failure 503 {object} response.ErrorResponse "대시보드 계정 미설정"
 // @Router /api/v1/auth/login [post]
 func (h *DashboardAuthHandler) LoginHandler(c echo.Context) error {

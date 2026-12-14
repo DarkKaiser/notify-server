@@ -17,6 +17,7 @@ docs/
 # 로그 및 임시 파일
 logs/
 data/
+scratch/
 *.log
 coverage
 coverage.out
@@ -32,11 +33,15 @@ build/
 
 # 설정 파일 (운영 설정 파일만 프로덕션 이미지용으로 허용)
 notify-server.json
+notify-server-task-*.json
 *.csv
 *.local.json
 *.dev.json
 secrets/*
 !secrets/notify-server.운영.json
+
+# AI 에이전트 설정
+.agent/
 
 # 스크립트
 *.sh

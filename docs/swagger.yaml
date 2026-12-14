@@ -207,6 +207,28 @@ definitions:
     - TaskRunStatusPartialFailure
     - TaskRunStatusFailed
     - TaskRunStatusCanceled
+  contract.WatchListItem:
+    properties:
+      created_at:
+        type: string
+      enabled:
+        type: boolean
+      name:
+        type: string
+      product_id:
+        type: string
+      task_id:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  handler.AddProductResponse:
+    properties:
+      item:
+        $ref: '#/definitions/contract.WatchListItem'
+      preview:
+        $ref: '#/definitions/contract.ProductPreview'
+    type: object
   handler.AuthUserResponse:
     properties:
       username:
@@ -234,6 +256,51 @@ definitions:
       target_price:
         example: 12900
         type: integer
+    type: object
+  handler.RefreshProductResponse:
+    properties:
+      preview:
+        $ref: '#/definitions/contract.ProductPreview'
+      product_id:
+        example: "1001472412"
+        type: string
+      reason:
+        allOf:
+        - $ref: '#/definitions/contract.PriceRecordReason'
+        example: change
+      updated:
+        example: true
+        type: boolean
+    type: object
+  handler.RemoveProductResponse:
+    properties:
+      delete_history:
+        example: false
+        type: boolean
+      product_id:
+        example: "1001472412"
+        type: string
+    type: object
+  handler.RunCollectionResponse:
+    properties:
+      already_running:
+        example: false
+        type: boolean
+      command_id:
+        example: WatchProductPrice
+        type: string
+      task_id:
+        example: KURLY
+        type: string
+    type: object
+  handler.ToggleProductResponse:
+    properties:
+      enabled:
+        example: false
+        type: boolean
+      product_id:
+        example: "1001472412"
+        type: string
     type: object
   handler.WatchListInputRequest:
     properties:
@@ -304,10 +371,6 @@ definitions:
     type: object
   system.DependencyStatus:
     properties:
-      latency_ms:
-        description: 응답 지연시간(ms)
-        example: 5
-        type: integer
       message:
         description: 상태 상세 정보 또는 에러 메시지
         example: 정상 작동 중
@@ -348,7 +411,7 @@ definitions:
         example: go1.24.0
         type: string
       version:
-        description: Git 커밋 해시 (short)
+        description: 애플리케이션 버전 (Git 태그 또는 커밋 기반)
         example: abc1234
         type: string
     type: object
@@ -423,6 +486,14 @@ paths:
           description: 아이디 또는 비밀번호 불일치
           schema:
             $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류 (세션 발급 실패)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "503":
           description: 대시보드 계정 미설정
           schema:
@@ -465,7 +536,7 @@ paths:
       summary: 현재 로그인 세션 확인
       tags:
       - Dashboard Auth
-  /api/v1/notifications:
+  /api/v1/notice/message:
     post:
       consumes:
       - application/json
@@ -478,6 +549,9 @@ paths:
         ## 인증 방식
         - **권장**: X-App-Key 및 X-Application-Id 헤더로 전달
         - **레거시**: app_key 쿼리 파라미터 및 본문의 application_id로 전달 (하위 호환성 유지)
+
+        ## 레거시 엔드포인트
+        - `POST /api/v1/notice/message` (deprecated): 동일 요청/응답 스펙을 지원하며, 응답 헤더에 `Warning`, `X-API-Deprecated`, `X-API-Deprecated-Replacement`가 추가됩니다.
 
         ## 사용 예시 (로컬 환경)
         ### 헤더 방식 (권장)
@@ -506,7 +580,7 @@ paths:
         in: header
         name: X-App-Key
         type: string
-      - description: Application ID (성능 최적화용, 권장)
+      - description: Application ID (권장)
         example: my-app
         in: header
         name: X-Application-Id
@@ -530,11 +604,28 @@ paths:
           schema:
             $ref: '#/definitions/response.SuccessResponse'
         "400":
-          description: 잘못된 요청 - 필수 필드 누락, JSON 형식 오류, 메시지 길이 초과(최대 4096자)
+          description: 잘못된 요청 - App Key/Application ID 누락, 본문/JSON 형식 오류, 유효성 검증 실패(메시지
+            최대 4096자), Application ID 불일치
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "401":
-          description: 인증 실패 - App Key 누락, 잘못된 App Key, 미등록 애플리케이션
+          description: 인증 실패 - 잘못된 App Key 또는 미등록 애플리케이션
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: 알림 채널 없음 - 설정된 Notifier를 찾을 수 없음
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "413":
+          description: 요청 본문 크기 초과 (최대 128KB)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: 요청 속도 제한 초과 (IP당 20 req/s, 버스트 40)
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "500":
@@ -542,11 +633,118 @@ paths:
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "503":
-          description: 서비스 일시 불가 - 알림 큐 포화 또는 시스템 종료 중
+          description: 서비스 일시 불가 - 알림 큐 포화, Notifier 중단 또는 시스템 종료 중
           schema:
             $ref: '#/definitions/response.ErrorResponse'
       security:
       - ApiKeyAuth: []
+        AppIdAuth: []
+      summary: 알림 메시지 발송
+      tags:
+      - Notification
+  /api/v1/notifications:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송합니다.
+
+        이 API를 사용하려면 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.
+        설정 파일(notify-server.json)의 notify_api.applications에 애플리케이션을 등록해야 합니다.
+
+        ## 인증 방식
+        - **권장**: X-App-Key 및 X-Application-Id 헤더로 전달
+        - **레거시**: app_key 쿼리 파라미터 및 본문의 application_id로 전달 (하위 호환성 유지)
+
+        ## 레거시 엔드포인트
+        - `POST /api/v1/notice/message` (deprecated): 동일 요청/응답 스펙을 지원하며, 응답 헤더에 `Warning`, `X-API-Deprecated`, `X-API-Deprecated-Replacement`가 추가됩니다.
+
+        ## 사용 예시 (로컬 환경)
+        ### 헤더 방식 (권장)
+        ```bash
+        curl -X POST "http://localhost:2443/api/v1/notifications" -H "Content-Type: application/json" -H "X-App-Key: your-app-key" -H "X-Application-Id: my-app" -d '{"application_id":"my-app","message":"테스트 메시지","error_occurred":false}'
+        ```
+
+        ### 쿼리 파라미터 방식 (레거시)
+        ```bash
+        curl -X POST "http://localhost:2443/api/v1/notifications?app_key=your-app-key" -H "Content-Type: application/json" -d '{"application_id":"my-app","message":"테스트 메시지","error_occurred":false}'
+        ```
+
+        ## 응답 예시
+        ### 성공 (200 OK)
+        ```json
+        {"result_code":0,"message":"성공"}
+        ```
+
+        ### 실패 (400 Bad Request)
+        ```json
+        {"result_code":400,"message":"애플리케이션 ID는 필수 항목입니다"}
+        ```
+      parameters:
+      - description: Application Key (인증용, 권장)
+        example: your-app-key-here
+        in: header
+        name: X-App-Key
+        type: string
+      - description: Application ID (권장)
+        example: my-app
+        in: header
+        name: X-Application-Id
+        type: string
+      - description: Application Key (인증용, 레거시)
+        example: your-app-key-here
+        in: query
+        name: app_key
+        type: string
+      - description: 알림 메시지 정보
+        in: body
+        name: message
+        required: true
+        schema:
+          $ref: '#/definitions/request.NotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 성공
+          schema:
+            $ref: '#/definitions/response.SuccessResponse'
+        "400":
+          description: 잘못된 요청 - App Key/Application ID 누락, 본문/JSON 형식 오류, 유효성 검증 실패(메시지
+            최대 4096자), Application ID 불일치
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: 인증 실패 - 잘못된 App Key 또는 미등록 애플리케이션
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: 알림 채널 없음 - 설정된 Notifier를 찾을 수 없음
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "413":
+          description: 요청 본문 크기 초과 (최대 128KB)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "429":
+          description: 요청 속도 제한 초과 (IP당 20 req/s, 버스트 40)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: 서비스 일시 불가 - 알림 큐 포화, Notifier 중단 또는 시스템 종료 중
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+        AppIdAuth: []
       summary: 알림 메시지 발송
       tags:
       - Notification
@@ -695,6 +893,10 @@ paths:
           description: 인증 필요
           schema:
             $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "503":
           description: 상품 조회 기능 비활성화
           schema:
@@ -727,7 +929,12 @@ paths:
         "201":
           description: 감시 상품 등록 완료
           schema:
-            $ref: '#/definitions/response.DataResponse'
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.AddProductResponse'
+              type: object
         "400":
           description: 유효하지 않은 입력 또는 판매 종료/미존재 상품
           schema:
@@ -740,8 +947,16 @@ paths:
           description: 이미 감시 목록에 등록된 상품
           schema:
             $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "500":
           description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: 상품 조회 기능 비활성화
           schema:
             $ref: '#/definitions/response.ErrorResponse'
       summary: 새 감시 대상 상품 등록
@@ -775,7 +990,12 @@ paths:
         "200":
           description: 감시 상품 제거 완료
           schema:
-            $ref: '#/definitions/response.DataResponse'
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.RemoveProductResponse'
+              type: object
         "400":
           description: 잘못된 파라미터
           schema:
@@ -825,7 +1045,12 @@ paths:
         "200":
           description: 감시 상태 변경 성공
           schema:
-            $ref: '#/definitions/response.DataResponse'
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.ToggleProductResponse'
+              type: object
         "400":
           description: 잘못된 요청
           schema:
@@ -836,6 +1061,10 @@ paths:
             $ref: '#/definitions/response.ErrorResponse'
         "404":
           description: 감시 목록에 없는 상품
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "500":
@@ -894,6 +1123,14 @@ paths:
           description: 존재하지 않는 상품
           schema:
             $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "503":
           description: 설정 저장 기능 비활성화
           schema:
@@ -923,7 +1160,12 @@ paths:
         "200":
           description: 실시간 확인 및 DB 반영 결과
           schema:
-            $ref: '#/definitions/response.DataResponse'
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.RefreshProductResponse'
+              type: object
         "400":
           description: 잘못된 요청 또는 상품 조회 실패
           schema:
@@ -934,6 +1176,14 @@ paths:
             $ref: '#/definitions/response.ErrorResponse'
         "404":
           description: 존재하지 않는 상품
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "415":
+          description: 지원하지 않는 Content-Type (application/json 필요)
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: 서버 내부 오류
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "503":
@@ -960,7 +1210,12 @@ paths:
         "202":
           description: 가격 수집 작업 시작 수락
           schema:
-            $ref: '#/definitions/response.DataResponse'
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/handler.RunCollectionResponse'
+              type: object
         "400":
           description: 지원하지 않는 Task ID
           schema:
@@ -1033,7 +1288,7 @@ paths:
   /version:
     get:
       description: |-
-        서버의 Git 커밋 해시, 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.
+        서버의 버전(Git 태그 또는 커밋 기반), 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.
         디버깅 및 배포 버전 확인에 사용됩니다.
       produces:
       - application/json
@@ -1047,8 +1302,13 @@ paths:
       - System
 securityDefinitions:
   ApiKeyAuth:
-    description: Application Key for authentication
-    in: query
-    name: app_key
+    description: 'Application Key for authentication (권장: X-App-Key 헤더)'
+    in: header
+    name: X-App-Key
+    type: apiKey
+  AppIdAuth:
+    description: 'Application ID for authentication (권장: X-Application-Id 헤더)'
+    in: header
+    name: X-Application-Id
     type: apiKey
 swagger: "2.0"

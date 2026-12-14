@@ -116,7 +116,7 @@ func (h *Handler) HealthCheckHandler(c echo.Context) error {
 
 // VersionHandler godoc
 // @Summary 서버 버전 정보
-// @Description 서버의 Git 커밋 해시, 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.
+// @Description 서버의 버전(Git 태그 또는 커밋 기반), 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.
 // @Description 디버깅 및 배포 버전 확인에 사용됩니다.
 // @Tags System
 // @Produce json

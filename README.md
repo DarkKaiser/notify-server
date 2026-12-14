@@ -113,8 +113,8 @@ git submodule update --init --recursive
 ```
 
 > **서브모듈 접근 권한이 없는 새 환경**:
-> - **Docker 빌드**: [설정 가이드](#설정-가이드)를 참고해 `secrets/notify-server.운영.json` 파일을 직접 배치한 뒤 `docker build`를 실행하세요. (`Dockerfile`이 해당 파일을 이미지에 복사합니다.)
-> - **로컬 실행**: `secrets/notify-server.개발.json` 대신 프로젝트 루트에 `notify-server.json`을 배치해도 동일하게 로드됩니다.
+> - **Docker 빌드**: [설정 가이드](#설정-가이드) 및 [`notify-server.example.json`](notify-server.example.json)을 참고해 `secrets/notify-server.운영.json` 파일을 직접 배치한 뒤 `docker build`를 실행하세요. (`Dockerfile`이 해당 파일을 이미지에 복사합니다.)
+> - **로컬 실행**: `secrets/notify-server.개발.json` 대신 [`notify-server.example.json`](notify-server.example.json)을 프로젝트 루트의 `notify-server.json`으로 복사해 수정해도 동일하게 로드됩니다.
 
 ### Docker로 실행
 
@@ -259,8 +259,9 @@ go run ./cmd/notify-server
 | `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원) | 대시보드 사용 시      |
 | `notify_api.applications`       | 외부 알림 API 접근 허용 애플리케이션 목록                  | 외부 알림 API 사용 시 |
 
-> **대시보드 계정 보안 및 환경변수 오버라이드**:
-> - `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다.
+> **대시보드 계정 보안, 키 생성 및 환경변수 오버라이드**:
+> - `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다. (예: `htpasswd -bnBC 10 "" "your-password" | tr -d ':\n'`)
+> - `notify_api.applications[].app_key`는 충분한 엔트로피의 랜덤 문자열 사용을 권장합니다. (예: `openssl rand -hex 32`)
 > - 모든 JSON 설정 키는 `NOTIFY_` 접두사와 이중 언더스코어(`__`) 계층 구분자를 사용한 환경변수로 덮어쓸 수 있습니다. (예: `NOTIFY_HTTP_RETRY__MAX_RETRIES`, `NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD`)
 
 자세한 Task 설정은 [TASKS.md](docs/TASKS.md)를 참조하세요.
@@ -272,7 +273,40 @@ NotifyServer는 용도에 따라 두 가지 인증 방식을 분리해 사용합
 - **외부 알림 전송 API (`/api/v1/notifications`)**: App Key 기반 인증 (`X-Application-Id` + `X-App-Key` 헤더 권장, 레거시 Body `application_id` 및 `app_key` 쿼리 파라미터 지원)
 - **웹 대시보드 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me`)**: 아이디·비밀번호 로그인(`POST /api/v1/auth/login`)으로 발급되는 HMAC-SHA256 서명 `HttpOnly; SameSite=Strict` 세션 쿠키(`notify_dashboard_session`, 7일 유효) 인증
 
-![인증 플로우](docs/auth-flow.png)
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as 외부 애플리케이션
+    participant Browser as 웹 브라우저
+    participant API as NotifyServer API
+    participant Config as notify-server.json
+    participant Notifier as 알림 서비스 (Telegram)
+
+    rect rgb(240, 248, 255)
+        Note over App,Notifier: 1. 외부 알림 발송 API (App Key 인증)
+        App->>API: POST /api/v1/notifications<br/>(X-Application-Id, X-App-Key 헤더 + JSON 본문)
+        API->>Config: notify_api.applications 조회 및 검증
+        alt 미등록 앱 또는 App Key 불일치
+            API-->>App: 401 Unauthorized
+        else 인증 성공 및 application_id 일치
+            API->>Notifier: 알림 메시지 비동기 큐 등록 및 발송
+            API-->>App: 200 OK
+        end
+    end
+
+    rect rgb(245, 250, 245)
+        Note over Browser,Config: 2. 웹 대시보드 API (세션 쿠키 인증)
+        Browser->>API: POST /api/v1/auth/login (username, password)
+        API->>Config: notify_api.dashboard 검증 (평문 또는 bcrypt)
+        alt 인증 실패
+            API-->>Browser: 401 Unauthorized
+        else 인증 성공
+            API-->>Browser: 200 OK + Set-Cookie: notify_dashboard_session (HttpOnly, 7일)
+            Browser->>API: GET /api/v1/price-history/* 또는 /api/v1/watch-list/* (Cookie)
+            API-->>Browser: 200 OK (대시보드 데이터)
+        end
+    end
+```
 
 **외부 알림 API 인증 단계**:
 
@@ -341,7 +375,7 @@ curl -X POST "https://api.darkkaiser.com/api/v1/notifications?app_key=your-secre
 | ---------------------------------------------------- | ------ | ----------------------------------------------------------------- | ---------------- |
 | `/dashboard/kurly`                                   | GET    | 마켓컬리 가격 추이 웹 대시보드 UI (`/`·`/dashboard` 리다이렉트)   | 페이지 내 로그인 |
 | `/health`                                            | GET    | 서버 상태 확인 (uptime, 의존성 상태)                              | 아니오           |
-| `/version`                                           | GET    | 빌드 정보 확인 (Git 커밋, 빌드 날짜, Go 버전)                     | 아니오           |
+| `/version`                                           | GET    | 빌드 정보 확인 (애플리케이션 버전, 빌드 날짜, 빌드 번호, Go 버전) | 아니오           |
 | `/api/v1/notifications`                              | POST   | 알림 메시지 게시 (권장)                                           | 예 (App Key)     |
 | `/api/v1/notice/message`                             | POST   | 알림 메시지 전송 (레거시, 하위 호환성 유지)                       | 예 (App Key)     |
 | `/api/v1/auth/login`                                 | POST   | 대시보드 로그인 (`HttpOnly` 서명 세션 쿠키 발급, 7일 유효)        | 아니오           |
@@ -357,6 +391,11 @@ curl -X POST "https://api.darkkaiser.com/api/v1/notifications?app_key=your-secre
 | `/api/v1/watch-list/:task_id/products/:product_id`   | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제)     | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/run`                    | POST   | 가격 수집 작업 즉시 백그라운드 실행                               | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/status`                 | GET    | 가격 수집 작업 실행 여부 및 최근 완료 결과·실패 항목 조회         | 예 (세션 쿠키)   |
+
+> **HTTP 보호 정책 및 공통 제한**:
+> - **Rate Limit**: IP당 초당 20회, 버스트 40회 (초과 시 `429 Too Many Requests` 및 `Retry-After: 1` 반환)
+> - **요청 본문 제한**: 최대 `128KB` (초과 시 `413 Request Entity Too Large`)
+> - **서버 타임아웃**: Read `30s` / ReadHeader `10s` / Write `65s` / Idle `120s`
 
 ## 개발 가이드
 
@@ -412,7 +451,11 @@ notify-server/
 
 - **구조화된 로그**: 모든 로그는 `component` 필드를 포함하여 출처를 명확히 식별할 수 있습니다.
 - **민감 정보 마스킹**: `bot_token`, `app_key`, 대시보드 `password` 등 민감한 정보는 로그 및 설정 출력 시 자동으로 마스킹(`***`) 처리됩니다.
+- **로그 출력 및 로테이션 정책**:
+  - **개발 모드 (`debug: true`)**: 콘솔(`stdout`) + `logs/notify-server.log` 동시 출력 (`TRACE` 레벨, 50MB / 최대 5개 / 1일 보관)
+  - **운영 모드 (`debug: false`)**: 파일 전용 출력 (`INFO` 레벨, 콘솔 출력 비활성화) — `logs/notify-server.log` (전체), `logs/notify-server.critical.log` (오류 격리), `logs/notify-server.verbose.log` (상세), 각 10MB / 최대 20개 / 30일 보관
 - **로그 레벨**:
+  - `TRACE`: 개발 환경 기본 상세 추적
   - `DEBUG`: 개발 및 디버깅용 상세 정보
   - `INFO`: 주요 이벤트 및 정상 작동 확인
   - `WARN`: 잠재적 문제, 재시도, 클라이언트 에러
@@ -423,7 +466,7 @@ notify-server/
 
 `notify-server`는 `internal/pkg/errors` 패키지를 사용하여 일관된 타입 기반 에러 처리를 지원합니다.
 
-- **에러 타입(`ErrorType`)**: `InvalidInput`, `NotFound`, `Unauthorized`, `Forbidden`, `Conflict`, `ExecutionFailed`, `ParsingFailed`, `Internal`, `System` 등 명확한 유형으로 에러를 분류합니다.
+- **에러 타입(`ErrorType`)**: `Unknown`, `Internal`, `System`, `Unauthorized`, `Forbidden`, `InvalidInput`, `Conflict`, `NotFound`, `ExecutionFailed`, `ParsingFailed`, `Timeout`, `Unavailable` 등 명확한 유형으로 에러를 분류합니다.
 - **에러 생성 및 래핑**: `apperrors.New`, `apperrors.Wrap`으로 원인 에러와 컨텍스트 메시지를 누적합니다.
 - **에러 판별**: `apperrors.Is`로 에러 타입을 안전하게 판별하고, `apperrors.RootCause`로 최상위 원인 에러를 추적합니다.
 
@@ -540,13 +583,15 @@ docker run -d --name notify-server \
 
 ### 로그 확인
 
-| 명령어                                 | 설명            |
-| -------------------------------------- | --------------- |
-| `docker logs notify-server`            | 전체 로그       |
-| `docker logs -f notify-server`         | 실시간 로그     |
-| `docker logs --tail 100 notify-server` | 최근 100줄      |
-| `docker logs -t notify-server`         | 타임스탬프 포함 |
-| `docker logs --since 1h notify-server` | 최근 1시간      |
+운영 모드(`debug: false`)에서는 런타임 로그가 콘솔이 아닌 `logs/` 디렉터리 파일에만 기록되므로, 호스트 마운트 경로(`/usr/local/docker/notify-server/logs/`)의 로그 파일을 확인해야 합니다. (`docker logs`에는 컨테이너 시작 스크립트와 초기 배너만 출력됩니다.)
+
+| 명령어                                                              | 설명                            |
+| ------------------------------------------------------------------- | ------------------------------- |
+| `tail -f /usr/local/docker/notify-server/logs/notify-server.log`    | 운영 런타임 실시간 로그         |
+| `tail -n 100 /usr/local/docker/notify-server/logs/notify-server.critical.log` | 최근 중요 오류 로그(100줄) |
+| `tail -f /usr/local/docker/notify-server/logs/notify-server.verbose.log` | 상세 추적 실시간 로그      |
+| `docker logs notify-server`                                         | 컨테이너 부트스트랩/표준 출력   |
+| `docker logs -f notify-server`                                      | 컨테이너 표준 출력 실시간 확인  |
 
 ## Contributing
 
