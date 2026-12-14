@@ -85,46 +85,46 @@ type ProductListFilter struct {
 
 // ProductDashboardSummary 대시보드 상단 요약 KPI 통계 정보입니다.
 type ProductDashboardSummary struct {
-	TotalWatchedCount int        `json:"total_watched_count"`
-	OnSaleCount       int        `json:"on_sale_count"`
-	LowestPriceCount  int        `json:"lowest_price_count"`
-	UnavailableCount  int        `json:"unavailable_count"`
-	UnwatchedCount    int        `json:"unwatched_count"`
-	LastCheckedAt     *time.Time `json:"last_checked_at,omitempty"`
+	TotalWatchedCount int        `json:"total_watched_count" example:"42"`                    // 감시 중인 전체 상품 수
+	OnSaleCount       int        `json:"on_sale_count" example:"12"`                          // 현재 할인 중인 감시 상품 수
+	LowestPriceCount  int        `json:"lowest_price_count" example:"5"`                      // 현재 역대 최저가와 일치하는 감시 상품 수
+	UnavailableCount  int        `json:"unavailable_count" example:"2"`                       // 판매 종료(품절/단종) 상태인 감시 상품 수
+	UnwatchedCount    int        `json:"unwatched_count" example:"8"`                         // 감시 중지/제외된 과거 이력 보유 상품 수
+	LastCheckedAt     *time.Time `json:"last_checked_at,omitempty" example:"2026-04-01T09:00:00Z"` // 마지막 수집 확인 시각 (UTC)
 }
 
 // ProductSummary 대시보드 상품 목록에 표시되는 상품별 요약 정보입니다.
 type ProductSummary struct {
-	TaskID             TaskID     `json:"task_id"`
-	ProductID          string     `json:"product_id"`
-	Name               string     `json:"name"`
-	URL                string     `json:"url"`
-	ImageURL           string     `json:"image_url,omitempty"`
-	Price              int        `json:"price"`
-	DiscountedPrice    int        `json:"discounted_price"`
-	EffectivePrice     int        `json:"effective_price"`
-	DiscountRate       int        `json:"discount_rate"`
-	PrevEffectivePrice *int       `json:"prev_effective_price,omitempty"`
-	PriceChange        int        `json:"price_change"`
-	LowestPrice        int        `json:"lowest_price"`
-	LowestPriceAt      *time.Time `json:"lowest_price_at,omitempty"`
-	HighestPrice       int        `json:"highest_price"`
-	HighestPriceAt     *time.Time `json:"highest_price_at,omitempty"`
-	IsUnavailable      bool       `json:"is_unavailable"`
-	IsWatched          bool       `json:"is_watched"`
-	InWatchList        bool       `json:"in_watch_list"`
-	IsLowestNow        bool       `json:"is_lowest_now"`
-	TargetPrice        int        `json:"target_price,omitempty"`
-	Tags               []string   `json:"tags,omitempty"`
-	LastChangedAt      *time.Time `json:"last_changed_at,omitempty"`
-	LastRecordedAt     time.Time  `json:"last_recorded_at"`
-	LastCheckedAt      time.Time  `json:"last_checked_at"`
+	TaskID             TaskID     `json:"task_id" example:"KURLY"`                                      // Task 식별자
+	ProductID          string     `json:"product_id" example:"1001472412"`                              // 쇼핑몰 상품 코드
+	Name               string     `json:"name" example:"[컬리] 유기농 우유 900ml"`                            // 상품명
+	URL                string     `json:"url" example:"https://www.kurly.com/goods/1001472412"`         // 상품 상세 페이지 URL
+	ImageURL           string     `json:"image_url,omitempty" example:"https://img-cf.kurly.com/..."`   // 대표 썸네일 이미지 URL
+	Price              int        `json:"price" example:"5900"`                                         // 정가 (원)
+	DiscountedPrice    int        `json:"discounted_price" example:"4900"`                              // 할인가 (원, 미할인 시 0)
+	EffectivePrice     int        `json:"effective_price" example:"4900"`                               // 실구매가 (원, 할인가 우선)
+	DiscountRate       int        `json:"discount_rate" example:"17"`                                   // 할인율 (%)
+	PrevEffectivePrice *int       `json:"prev_effective_price,omitempty" example:"5900"`                // 직전 실구매가 (원)
+	PriceChange        int        `json:"price_change" example:"-1000"`                                 // 직전 대비 가격 변동액 (원, 음수는 하락)
+	LowestPrice        int        `json:"lowest_price" example:"4500"`                                  // 관측된 역대 최저가 (원)
+	LowestPriceAt      *time.Time `json:"lowest_price_at,omitempty" example:"2026-03-15T00:00:00Z"`     // 역대 최저가 달성 시각 (UTC)
+	HighestPrice       int        `json:"highest_price" example:"5900"`                                 // 관측된 역대 최고가 (원)
+	HighestPriceAt     *time.Time `json:"highest_price_at,omitempty" example:"2026-02-01T00:00:00Z"`    // 역대 최고가 기록 시각 (UTC)
+	IsUnavailable      bool       `json:"is_unavailable" example:"false"`                               // 판매 종료(품절/단종) 여부
+	IsWatched          bool       `json:"is_watched" example:"true"`                                    // 현재 감시 활성화 여부
+	InWatchList        bool       `json:"in_watch_list" example:"true"`                                 // 감시 목록(watch_list) 등록 여부
+	IsLowestNow        bool       `json:"is_lowest_now" example:"false"`                                // 현재가가 역대 최저가와 동일한지 여부
+	TargetPrice        int        `json:"target_price,omitempty" example:"4500"`                        // 사용자 설정 목표 구매가 (원, 미설정 시 0)
+	Tags               []string   `json:"tags,omitempty" example:"유제품,자주구매"`                            // 사용자 설정 커스텀 태그 목록
+	LastChangedAt      *time.Time `json:"last_changed_at,omitempty" example:"2026-04-01T00:15:00Z"`     // 마지막 실제 가격/상태 변동 시각 (UTC)
+	LastRecordedAt     time.Time  `json:"last_recorded_at" example:"2026-04-01T00:15:00Z"`              // 마지막 이력 기록 시각 (UTC)
+	LastCheckedAt      time.Time  `json:"last_checked_at" example:"2026-04-01T09:00:00Z"`               // 마지막 수집 확인 시각 (UTC)
 }
 
 // ProductListResult 상품 목록 조회 결과입니다.
 type ProductListResult struct {
-	Summary  ProductDashboardSummary `json:"summary"`
-	Products []ProductSummary        `json:"products"`
+	Summary  ProductDashboardSummary `json:"summary"`  // 대시보드 상단 요약 KPI 통계
+	Products []ProductSummary        `json:"products"` // 필터·검색·정렬이 적용된 상품 목록
 }
 
 // PriceHistoryQuery 특정 상품의 기간별 가격 이력 조회 조건입니다.
@@ -137,29 +137,29 @@ type PriceHistoryQuery struct {
 
 // PriceHistoryPoint 특정 시점의 가격 이력 데이터 포인트입니다.
 type PriceHistoryPoint struct {
-	RecordedAt      time.Time         `json:"recorded_at"`
-	Price           int               `json:"price"`
-	DiscountedPrice int               `json:"discounted_price"`
-	EffectivePrice  int               `json:"effective_price"`
-	DiscountRate    int               `json:"discount_rate"`
-	IsUnavailable   bool              `json:"is_unavailable"`
-	Reason          PriceRecordReason `json:"reason"`
+	RecordedAt      time.Time         `json:"recorded_at" example:"2026-04-01T00:15:00Z"` // 이력 기록 시각 (UTC)
+	Price           int               `json:"price" example:"5900"`                       // 정가 (원)
+	DiscountedPrice int               `json:"discounted_price" example:"4900"`            // 할인가 (원)
+	EffectivePrice  int               `json:"effective_price" example:"4900"`             // 실구매가 (원)
+	DiscountRate    int               `json:"discount_rate" example:"17"`                 // 할인율 (%)
+	IsUnavailable   bool              `json:"is_unavailable" example:"false"`             // 판매 종료 여부
+	Reason          PriceRecordReason `json:"reason" example:"change"`                    // 기록 사유 (initial, change, heartbeat)
 }
 
 // PricePeriodStats 선택 기간 내 가격 통계 정보입니다.
 type PricePeriodStats struct {
-	MinPrice    int `json:"min_price"`
-	MaxPrice    int `json:"max_price"`
-	AvgPrice    int `json:"avg_price"`
-	ChangeCount int `json:"change_count"`
+	MinPrice    int `json:"min_price" example:"4500"`    // 기간 내 최저가 (원)
+	MaxPrice    int `json:"max_price" example:"5900"`    // 기간 내 최고가 (원)
+	AvgPrice    int `json:"avg_price" example:"5120"`    // 기간 내 평균가 (원)
+	ChangeCount int `json:"change_count" example:"4"`    // 기간 내 가격/상태 변동 횟수
 }
 
 // ProductHistoryResult 특정 상품의 상세 정보 및 시계열 가격 이력 조회 결과입니다.
 type ProductHistoryResult struct {
-	Product     ProductSummary      `json:"product"`
-	PeriodStats PricePeriodStats    `json:"period_stats"`
-	Baseline    *PriceHistoryPoint  `json:"baseline,omitempty"`
-	History     []PriceHistoryPoint `json:"history"`
+	Product     ProductSummary      `json:"product"`            // 상품 현재 상세 정보
+	PeriodStats PricePeriodStats    `json:"period_stats"`       // 선택 기간 내 가격 통계
+	Baseline    *PriceHistoryPoint  `json:"baseline,omitempty"` // 조회 시작 시점 직전의 기준 이력 (계단형 차트 연속성 유지용)
+	History     []PriceHistoryPoint `json:"history"`            // 조회 기간 내 시계열 가격 변동 이력 목록
 }
 
 // PriceHistoryRecorder 수집된 가격 데이터를 이력 저장소에 기록하는 쓰기 인터페이스입니다.

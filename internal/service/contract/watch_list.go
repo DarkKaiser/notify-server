@@ -17,27 +17,27 @@ var (
 
 // WatchListItem SQLite에 영속화되는 개별 감시 대상 상품 레코드입니다.
 type WatchListItem struct {
-	TaskID    TaskID    `json:"task_id"`
-	ProductID string    `json:"product_id"`
-	Name      string    `json:"name"`
-	Enabled   bool      `json:"enabled"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	TaskID    TaskID    `json:"task_id" example:"KURLY"`                        // Task 식별자
+	ProductID string    `json:"product_id" example:"1001472412"`                // 쇼핑몰 상품 코드
+	Name      string    `json:"name" example:"[컬리] 유기농 우유 900ml"`              // 상품명
+	Enabled   bool      `json:"enabled" example:"true"`                         // 감시 활성화 여부
+	CreatedAt time.Time `json:"created_at" example:"2026-04-01T00:00:00Z"`      // 감시 등록 시각 (UTC)
+	UpdatedAt time.Time `json:"updated_at" example:"2026-04-01T09:00:00Z"`      // 마지막 수정 시각 (UTC)
 }
 
 // ProductPreview 새 상품 등록 전 마켓컬리 페이지를 즉시 조회해 반환하는 미리보기 정보입니다.
 type ProductPreview struct {
-	ProductID       string `json:"product_id"`
-	Name            string `json:"name"`
-	URL             string `json:"url"`
-	ImageURL        string `json:"image_url,omitempty"`
-	Price           int    `json:"price"`
-	DiscountedPrice int    `json:"discounted_price"`
-	EffectivePrice  int    `json:"effective_price"`
-	DiscountRate    int    `json:"discount_rate"`
-	IsUnavailable   bool   `json:"is_unavailable"`
-	AlreadyInWatch  bool   `json:"already_in_watch"`
-	WatchEnabled    bool   `json:"watch_enabled"`
+	ProductID       string `json:"product_id" example:"1001472412"`                              // 쇼핑몰 상품 코드
+	Name            string `json:"name" example:"[컬리] 유기농 우유 900ml"`                            // 상품명
+	URL             string `json:"url" example:"https://www.kurly.com/goods/1001472412"`         // 상품 상세 페이지 URL
+	ImageURL        string `json:"image_url,omitempty" example:"https://img-cf.kurly.com/..."`   // 대표 썸네일 이미지 URL
+	Price           int    `json:"price" example:"5900"`                                         // 정가 (원)
+	DiscountedPrice int    `json:"discounted_price" example:"4900"`                              // 할인가 (원)
+	EffectivePrice  int    `json:"effective_price" example:"4900"`                               // 실구매가 (원)
+	DiscountRate    int    `json:"discount_rate" example:"17"`                                   // 할인율 (%)
+	IsUnavailable   bool   `json:"is_unavailable" example:"false"`                               // 판매 종료 여부
+	AlreadyInWatch  bool   `json:"already_in_watch" example:"false"`                             // 감시 목록 중복 등록 여부
+	WatchEnabled    bool   `json:"watch_enabled" example:"false"`                                // 기존 등록 상품의 감시 활성화 여부
 }
 
 // ProductLookupFunc 상품 URL 또는 코드를 받아 쇼핑몰 페이지를 즉시 검증·조회하는 함수 타입입니다.
@@ -51,9 +51,9 @@ type ProductPreferencesUpdate struct {
 
 // ProductPreferences 저장된 상품별 목표 구매가 및 커스텀 태그 정보입니다.
 type ProductPreferences struct {
-	ProductID   string   `json:"product_id"`
-	TargetPrice int      `json:"target_price"`
-	Tags        []string `json:"tags"`
+	ProductID   string   `json:"product_id" example:"1001472412"` // 쇼핑몰 상품 코드
+	TargetPrice int      `json:"target_price" example:"4500"`     // 목표 구매가 (원, 미설정 시 0)
+	Tags        []string `json:"tags" example:"유제품,자주구매"`         // 커스텀 분류 태그 목록
 }
 
 // ProductPreferenceStore 상품별 사용자 설정(목표 구매가, 커스텀 태그)을 영속화하는 선택적 인터페이스입니다.

@@ -33,29 +33,30 @@ import (
 
 // @title Notify Server API
 // @version 1.0.0
-// @description 웹 스크래핑을 통해 수집한 정보를 알림으로 전송하는 서버의 REST API입니다.
-// @description
-// @description 이 API를 사용하면 외부 애플리케이션에서 텔레그램 등의 메신저로 알림 메시지를 전송할 수 있습니다.
+// @description 웹 페이지 스크래핑을 통해 정보를 수집하고, 텔레그램 등의 메신저로 알림을 전송하는 서버의 REST API입니다.
 // @description
 // @description ## 주요 기능
-// @description - 알림 메시지 전송
-// @description - 다양한 알림 채널 지원 (Telegram 등)
-// @description - 애플리케이션별 인증 및 권한 관리
-// @description - 마켓컬리 상품 가격 변동 이력 조회 및 웹 대시보드(/dashboard/kurly)
-// @description - 감시 대상 상품 등록·중지/재개·제거 및 즉시 수집 실행
+// @description - **알림 메시지 전송**: 외부 애플리케이션에서 텔레그램 등 등록된 알림 채널로 메시지 비동기 발송
+// @description - **마켓컬리 가격 추이 조회**: SQLite 기반 시계열 가격 변동 이력 및 KPI 요약 조회 (웹 대시보드: `/dashboard/kurly`)
+// @description - **감시 대상 관리 및 즉시 수집**: 상품 URL/코드 즉시 검증, 감시 등록·중지/재개·제거, 단건 실시간 갱신, 목표가/태그 설정 및 백그라운드 전체 수집 실행
+// @description - **시스템 모니터링**: 헬스체크(`/health`) 및 빌드 버전 정보(`/version`) 조회
 // @description
 // @description ## 인증 방법
-// @description ### 1. 알림 발송 API (`/api/v1/notifications`)
-// @description 사전에 등록된 애플리케이션 ID와 App Key가 필요합니다.
-// @description 설정 파일(notify-server.json)의 `notify_api.applications`에 애플리케이션을 등록한 후
-// @description `X-Application-Id` + `X-App-Key` 헤더(또는 레거시 `app_key` 쿼리 파라미터)로 전달합니다.
+// @description ### 1. 외부 알림 발송 API (`/api/v1/notifications`, `/api/v1/notice/message`)
+// @description 설정 파일(`notify-server.json`)의 `notify_api.applications`에 등록된 애플리케이션의 `X-Application-Id` 및 `X-App-Key` 헤더를 전달합니다.
+// @description (하위 호환성을 위해 `app_key` 쿼리 파라미터 및 요청 본문의 `application_id` 폴백도 지원합니다.)
 // @description
-// @description ### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`)
+// @description ### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/auth/me`, `/api/v1/price-history/*`, `/api/v1/watch-list/*`)
 // @description 설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면
-// @description 서버가 HMAC-SHA256으로 서명된 `HttpOnly` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.
+// @description 서버가 HMAC-SHA256으로 서명된 `HttpOnly; SameSite=Strict` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.
 // @description 비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.
-
-// @termsOfService http://swagger.io/terms/
+// @description
+// @description > **Swagger UI 테스트 팁**: 먼저 `POST /api/v1/auth/login`을 실행하면 브라우저에 세션 쿠키가 자동 저장되어,
+// @description > 이후 `/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me` 엔드포인트를 별도 헤더 없이 바로 테스트할 수 있습니다.
+// @description
+// @description ## 공통 정책
+// @description - **Rate Limit**: IP당 초당 20회, 버스트 40회 (초과 시 `429 Too Many Requests`, `Retry-After: 1`)
+// @description - **요청 본문 제한**: 최대 `128KB` (초과 시 `413 Request Entity Too Large`)
 
 // @contact.name DarkKaiser
 // @contact.url https://github.com/DarkKaiser
@@ -66,6 +67,7 @@ import (
 
 // @host api.darkkaiser.com
 // @BasePath /
+// @schemes https http
 
 // @securityDefinitions.apikey ApiKeyAuth
 // @in header

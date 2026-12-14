@@ -465,7 +465,7 @@ func (h *WatchListHandler) RunCollectionHandler(c echo.Context) error {
 
 // RefreshProductHandler godoc
 // @Summary 단건 상품 실시간 가격 확인 및 DB 즉시 반영
-// @Description 특정 상품을 즉시 스크래핑하여 가격·판매 상태 변동을 DB 이력에 반영합니다. (세션 쿠키 인증 필요)
+// @Description 특정 상품을 즉시 스크래핑하여 가격·판매 상태 변동을 DB 이력에 반영합니다. 현재 `KURLY` Task를 지원합니다. (세션 쿠키 인증 필요)
 // @Tags Watch List
 // @Produce json
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
@@ -474,7 +474,6 @@ func (h *WatchListHandler) RunCollectionHandler(c echo.Context) error {
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 상품 조회 실패"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
 // @Failure 404 {object} response.ErrorResponse "존재하지 않는 상품"
-// @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
 // @Failure 500 {object} response.ErrorResponse "서버 내부 오류"
 // @Failure 503 {object} response.ErrorResponse "기능 비활성화"
 // @Router /api/v1/watch-list/{task_id}/products/{product_id}/refresh [post]
