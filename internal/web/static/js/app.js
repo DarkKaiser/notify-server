@@ -3141,7 +3141,9 @@
         const isPinned = state.pinnedIds.has(p.product_id);
         const inCompare = state.compareTrayIds.includes(p.product_id);
         const pinBtnHtml = `<button type="button" class="btn-pin-sm ${isPinned ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${isPinned}" aria-label="${escapeHtml(displayName)} 즐겨찾기 ${isPinned ? '해제' : '고정'}" title="${isPinned ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${isPinned ? '★' : '☆'}</button>`;
-        const compareBtnHtml = `<button type="button" class="btn-inline table-compare-btn ${inCompare ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" aria-pressed="${inCompare}" title="${inCompare ? '비교함에서 빼기' : '비교함에 담기'}">${inCompare ? '✓비교' : '+비교'}</button>`;
+        const compareBtnHtml = !state.bulkMode
+          ? `<button type="button" class="btn-inline table-compare-btn ${inCompare ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" aria-pressed="${inCompare}" title="${inCompare ? '비교함에서 빼기' : '비교함에 담기'}">${inCompare ? '✓비교' : '+비교'}</button>`
+          : '';
 
         return `
           <div role="listitem" tabindex="0" class="product-item ${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}" aria-current="${isActive ? 'true' : 'false'}">
@@ -3277,6 +3279,10 @@
           watchBtnHtml = `<button type="button" class="btn-inline btn-inline-brand table-readd-watch-btn" data-readd-id="${escapeHtml(p.product_id)}" title="감시 목록에 다시 등록합니다">재등록</button>`;
         }
 
+        const tableCompareBtnHtml = !state.bulkMode
+          ? `<button type="button" class="btn-inline table-compare-btn ${state.compareTrayIds.includes(p.product_id) ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" data-compare-compact="true" aria-pressed="${state.compareTrayIds.includes(p.product_id)}" title="비교함에 담기/빼기">비교</button>`
+          : '';
+
         return `
           <tr tabindex="0" class="${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}">
             ${checkCell}
@@ -3307,7 +3313,7 @@
               <div class="table-actions-cell">
                 <button type="button" class="btn-pin-sm ${state.pinnedIds.has(p.product_id) ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${state.pinnedIds.has(p.product_id)}" aria-label="${escapeHtml(displayName)} 즐겨찾기 ${state.pinnedIds.has(p.product_id) ? '해제' : '고정'}" title="${state.pinnedIds.has(p.product_id) ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${state.pinnedIds.has(p.product_id) ? '★' : '☆'}</button>
                 <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
-                <button type="button" class="btn-inline table-compare-btn ${state.compareTrayIds.includes(p.product_id) ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" data-compare-compact="true" aria-pressed="${state.compareTrayIds.includes(p.product_id)}" title="비교함에 담기/빼기">비교</button>
+                ${tableCompareBtnHtml}
                 <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">갱신</button>
                 <span class="table-actions-divider" aria-hidden="true"></span>
                 ${watchBtnHtml}
@@ -3398,6 +3404,10 @@
 
             const timeLabel = isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at, true) : '변동 이력 없음';
 
+            const feedCompareBtnHtml = !state.bulkMode
+              ? `<button type="button" class="btn-inline table-compare-btn ${state.compareTrayIds.includes(p.product_id) ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" data-compare-compact="true" aria-pressed="${state.compareTrayIds.includes(p.product_id)}">비교</button>`
+              : '';
+
             return `
               <article tabindex="0" class="feed-card ${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}">
                 <div class="feed-card-top">
@@ -3417,7 +3427,7 @@
                   <div class="table-product-badges">${badges.join('')}${tagPillsHtml}</div>
                   <div class="feed-card-actions">
                     <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
-                    <button type="button" class="btn-inline table-compare-btn ${state.compareTrayIds.includes(p.product_id) ? 'active' : ''}" data-compare-id="${escapeHtml(p.product_id)}" data-compare-compact="true" aria-pressed="${state.compareTrayIds.includes(p.product_id)}">비교</button>
+                    ${feedCompareBtnHtml}
                     <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}">갱신</button>
                     ${watchBtnHtml}
                     ${linkHtml}
@@ -7161,17 +7171,21 @@
       });
     }
     if (els.chartCanvas) {
-      const getCanvasRelX = (evt) => {
+      const getCanvasRelPoint = (evt) => {
         const rect = els.chartCanvas.getBoundingClientRect();
-        return evt.clientX - rect.left;
+        return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+      };
+      const isInsidePlotArea = (x, y) => {
+        const area = state.chart?.chartArea;
+        if (!area) return false;
+        return x >= area.left && x <= area.right && y >= area.top && y <= area.bottom;
       };
       let activeChartPointerId = null;
       els.chartCanvas.addEventListener('pointerdown', (evt) => {
         if (evt.pointerType === 'touch' && !state.touchChartZoomEnabled) return;
         if ((evt.pointerType === 'mouse' && evt.button !== 0) || !state.chart?.chartArea) return;
-        const relX = getCanvasRelX(evt);
-        const { left, right } = state.chart.chartArea;
-        if (relX < left || relX > right) return;
+        const { x: relX, y: relY } = getCanvasRelPoint(evt);
+        if (!isInsidePlotArea(relX, relY)) return;
         activeChartPointerId = evt.pointerId;
         try {
           els.chartCanvas.setPointerCapture(evt.pointerId);
@@ -7184,7 +7198,8 @@
       });
       els.chartCanvas.addEventListener('pointermove', (evt) => {
         if (!state.isChartDragging || evt.pointerId !== activeChartPointerId || !state.chartDragSelection || !state.chart?.chartArea) return;
-        const relX = Math.max(state.chart.chartArea.left, Math.min(state.chart.chartArea.right, getCanvasRelX(evt)));
+        const { x } = getCanvasRelPoint(evt);
+        const relX = Math.max(state.chart.chartArea.left, Math.min(state.chart.chartArea.right, x));
         state.chartDragSelection.endPx = relX;
         state.chart.draw();
       });
@@ -7231,8 +7246,10 @@
       };
       els.chartCanvas.addEventListener('pointerup', finishChartDrag);
       els.chartCanvas.addEventListener('pointercancel', finishChartDrag);
-      els.chartCanvas.addEventListener('dblclick', () => {
+      els.chartCanvas.addEventListener('dblclick', (evt) => {
         if (!state.chartZoom) return;
+        const { x, y } = getCanvasRelPoint(evt);
+        if (!isInsidePlotArea(x, y)) return;
         state.chartZoom = null;
         state.chartDragSelection = null;
         if (state.selectedHistory) {
@@ -8200,25 +8217,23 @@
     });
 
     // 상품 즉시 조회(검증)
+    const submitSingleAddActionOnEnter = (e) => {
+      if (isImeComposing(e) || e.key !== 'Enter') return;
+      if (!els.confirmAddBtn.classList.contains('hidden') && !els.confirmAddBtn.disabled) {
+        e.preventDefault();
+        els.confirmAddBtn.click();
+      } else if (!els.confirmResumeBtn.classList.contains('hidden') && !els.confirmResumeBtn.disabled) {
+        e.preventDefault();
+        els.confirmResumeBtn.click();
+      }
+    };
     if (els.addTargetPriceInput) {
       els.addTargetPriceInput.addEventListener('input', () => els.addModalError.classList.add('hidden'));
-      els.addTargetPriceInput.addEventListener('keydown', (e) => {
-        if (isImeComposing(e)) return;
-        if (e.key === 'Enter' && !els.confirmAddBtn.disabled) {
-          e.preventDefault();
-          els.confirmAddBtn.click();
-        }
-      });
+      els.addTargetPriceInput.addEventListener('keydown', submitSingleAddActionOnEnter);
     }
     if (els.addTagsInput) {
       els.addTagsInput.addEventListener('input', () => els.addModalError.classList.add('hidden'));
-      els.addTagsInput.addEventListener('keydown', (e) => {
-        if (isImeComposing(e)) return;
-        if (e.key === 'Enter' && !els.confirmAddBtn.disabled) {
-          e.preventDefault();
-          els.confirmAddBtn.click();
-        }
-      });
+      els.addTagsInput.addEventListener('keydown', submitSingleAddActionOnEnter);
     }
 
     els.lookupForm.addEventListener('submit', async (e) => {
@@ -8269,6 +8284,7 @@
           els.previewDiscount.classList.add('hidden');
           els.previewNotice.textContent = '현재 판매 종료되었거나 존재하지 않는 상품은 신규 등록할 수 없습니다.';
           els.previewNotice.classList.remove('hidden');
+          if (els.addPrefsDetails) els.addPrefsDetails.classList.add('hidden');
           els.confirmAddBtn.disabled = true;
         } else {
           els.previewStatusBadge.textContent = '판매 중 (검증 완료)';
@@ -8285,15 +8301,18 @@
           if (pv.already_in_watch && pv.watch_enabled) {
             els.previewNotice.textContent = '이미 감시 중인 상품입니다.';
             els.previewNotice.classList.remove('hidden');
+            if (els.addPrefsDetails) els.addPrefsDetails.classList.add('hidden');
             els.confirmAddBtn.classList.add('hidden');
             els.goToExistingBtn.classList.remove('hidden');
           } else if (pv.already_in_watch && !pv.watch_enabled) {
             els.previewNotice.textContent = '이미 등록되어 있으며 현재 감시 중지 상태입니다. 아래 버튼으로 바로 감시를 재개할 수 있습니다.';
             els.previewNotice.classList.remove('hidden');
+            if (els.addPrefsDetails) els.addPrefsDetails.classList.remove('hidden');
             els.confirmAddBtn.classList.add('hidden');
             els.confirmResumeBtn.classList.remove('hidden');
           } else {
             els.previewNotice.classList.add('hidden');
+            if (els.addPrefsDetails) els.addPrefsDetails.classList.remove('hidden');
             els.confirmAddBtn.disabled = false;
           }
         }
@@ -8351,9 +8370,7 @@
       }
     });
 
-    // 신규 상품 등록 확정
-    els.confirmAddBtn.addEventListener('click', async () => {
-      if (!state.lookupPreview) return;
+    const parseAndValidateAddPrefs = () => {
       const rawTarget = (els.addTargetPriceInput?.value || '').trim();
       let targetPrice = 0;
       if (rawTarget !== '') {
@@ -8361,8 +8378,9 @@
         if (!Number.isInteger(parsedTarget) || parsedTarget < 0 || parsedTarget > 100000000) {
           els.addModalError.textContent = '목표 구매가는 0원 이상 1억원 이하의 정수로 입력해 주세요.';
           els.addModalError.classList.remove('hidden');
+          if (els.addPrefsDetails) els.addPrefsDetails.open = true;
           els.addTargetPriceInput?.focus();
-          return;
+          return { valid: false };
         }
         targetPrice = parsedTarget;
       }
@@ -8375,15 +8393,42 @@
       if (tooLongAddTag) {
         els.addModalError.textContent = `각 태그는 최대 ${MAX_TAG_LENGTH}자까지 입력할 수 있습니다. (${tooLongAddTag})`;
         els.addModalError.classList.remove('hidden');
+        if (els.addPrefsDetails) els.addPrefsDetails.open = true;
         els.addTagsInput?.focus();
-        return;
+        return { valid: false };
       }
       if (uniqueAddTags.length > 10) {
         els.addModalError.textContent = '태그는 상품당 최대 10개까지 등록할 수 있습니다.';
         els.addModalError.classList.remove('hidden');
+        if (els.addPrefsDetails) els.addPrefsDetails.open = true;
         els.addTagsInput?.focus();
-        return;
+        return { valid: false };
       }
+      return { valid: true, targetPrice, tags: uniqueAddTags };
+    };
+
+    const saveAddPrefsIfProvided = async (productId, prefs, actionVerb = '등록') => {
+      if (!prefs || (prefs.targetPrice <= 0 && prefs.tags.length === 0)) return;
+      try {
+        const prefBody = {};
+        if (prefs.targetPrice > 0) prefBody.target_price = prefs.targetPrice;
+        if (prefs.tags.length > 0) prefBody.tags = prefs.tags;
+        await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(productId)}/preferences`, {
+          method: 'PATCH',
+          body: JSON.stringify(prefBody),
+        });
+      } catch (prefErr) {
+        if (prefErr.status !== 401) {
+          showToast(`상품은 ${actionVerb}되었으나 목표가·태그 저장에 실패했습니다: ${prefErr.message}`, 'info');
+        }
+      }
+    };
+
+    // 신규 상품 등록 확정
+    els.confirmAddBtn.addEventListener('click', async () => {
+      if (!state.lookupPreview) return;
+      const prefs = parseAndValidateAddPrefs();
+      if (!prefs.valid) return;
 
       const origAddText = els.confirmAddBtn.textContent;
       els.confirmAddBtn.disabled = true;
@@ -8399,21 +8444,7 @@
         });
         const newProductId = body.data?.item?.product_id || state.lookupPreview.product_id;
 
-        if (targetPrice > 0 || uniqueAddTags.length > 0) {
-          try {
-            const prefBody = {};
-            if (targetPrice > 0) prefBody.target_price = targetPrice;
-            if (uniqueAddTags.length > 0) prefBody.tags = uniqueAddTags;
-            await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(newProductId)}/preferences`, {
-              method: 'PATCH',
-              body: JSON.stringify(prefBody),
-            });
-          } catch (prefErr) {
-            if (prefErr.status !== 401) {
-              showToast(`상품은 등록되었으나 목표가·태그 저장에 실패했습니다: ${prefErr.message}`, 'info');
-            }
-          }
-        }
+        await saveAddPrefsIfProvided(newProductId, prefs, '등록');
 
         showToast('새 감시 상품을 등록했습니다.', 'success');
 
@@ -8453,15 +8484,22 @@
     // 등록 모달에서 기존 중지 상품 바로 재개
     els.confirmResumeBtn.addEventListener('click', async () => {
       if (!state.lookupPreview) return;
+      const prefs = parseAndValidateAddPrefs();
+      if (!prefs.valid) return;
+
       const targetId = state.lookupPreview.product_id;
       const origResumeText = els.confirmResumeBtn.textContent;
       els.confirmResumeBtn.disabled = true;
       els.confirmResumeBtn.textContent = '재개 중...';
+      if (els.lookupBtn) els.lookupBtn.disabled = true;
+      if (els.tabBulkAdd) els.tabBulkAdd.disabled = true;
+      els.addModalError.classList.add('hidden');
       try {
         await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(targetId)}`, {
           method: 'PATCH',
           body: JSON.stringify({ enabled: true }),
         });
+        await saveAddPrefsIfProvided(targetId, prefs, '재개');
         showToast('상품 감시를 다시 시작했습니다.', 'success');
         state.selectedProductId = targetId;
         state.watchedBriefingLoaded = false;
@@ -8491,6 +8529,8 @@
       } finally {
         els.confirmResumeBtn.disabled = false;
         els.confirmResumeBtn.textContent = origResumeText;
+        if (els.lookupBtn) els.lookupBtn.disabled = false;
+        if (els.tabBulkAdd) els.tabBulkAdd.disabled = false;
       }
     });
 

@@ -3518,7 +3518,11 @@ td.list-empty-msg {
 }
 
 body.has-compare-tray .toast-container {
-  bottom: 134px;
+  bottom: 156px;
+}
+
+body.has-bulk-bar .toast-container {
+  bottom: 144px;
 }
 
 .toast {
@@ -3731,6 +3735,23 @@ body.has-compare-tray .toast-container {
     gap: 3px;
     scroll-snap-align: start;
   }
+  .kpi-card-stack {
+    flex: 0 0 calc(50% - 4px);
+    min-width: 142px;
+    scroll-snap-align: start;
+  }
+  .kpi-card-stack .kpi-card {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px 30px;
+  }
+  .kpi-card-sub-overlay {
+    left: 12px;
+    right: 12px;
+    bottom: 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
   .kpi-value {
     font-size: 20px;
   }
@@ -3789,10 +3810,10 @@ body.has-compare-tray .toast-container {
     justify-content: flex-end;
   }
   body.has-compare-tray .toast-container {
-    bottom: 168px;
+    bottom: 184px;
   }
   body.has-bulk-bar .toast-container {
-    bottom: 120px;
+    bottom: 164px;
   }
 }
 
