@@ -109,6 +109,13 @@
             <button id="export-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="즐겨찾기·목표가·태그·화면 설정을 JSON으로 백업합니다">설정 백업 (JSON)</button>
             <button id="import-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="백업한 JSON 설정 파일을 불러옵니다">설정 복원 (JSON)</button>
             <input id="import-prefs-file" type="file" accept=".json,application/json" class="hidden" />
+            <div class="action-menu-divider mobile-only-menu-item" role="separator"></div>
+            <button id="menu-refresh-btn" type="button" class="action-menu-item mobile-only-menu-item" role="menuitem">새로고침 (r)</button>
+            <div id="menu-user-row" class="settings-menu-row mobile-only-menu-item">
+              <span class="settings-menu-label">계정</span>
+              <span id="menu-user-badge" class="settings-menu-user"></span>
+            </div>
+            <button id="menu-logout-btn" type="button" class="action-menu-item action-menu-danger mobile-only-menu-item" role="menuitem">로그아웃</button>
           </div>
         </div>
         <div class="header-account" aria-label="로그인 계정">
@@ -455,21 +462,24 @@
             </div>
           </div>
 
-          <!-- 역대 가격대 위치 게이지 -->
-          <div id="price-position-card" class="price-position-card hidden" aria-label="역대 가격대 위치">
-            <div class="price-position-header">
-              <span class="price-position-title">역대 가격대 위치</span>
-              <span id="price-position-summary" class="price-position-summary tabular-nums"></span>
+          <!-- 역대 가격대 위치 게이지 & 할인 인사이트 -->
+          <div id="price-position-card" class="price-position-card hidden" aria-label="역대 가격대 위치 및 할인 인사이트">
+            <div id="price-position-gauge-wrap" class="price-position-gauge-wrap hidden">
+              <div class="price-position-header">
+                <span class="price-position-title">역대 가격대 위치</span>
+                <span id="price-position-summary" class="price-position-summary tabular-nums"></span>
+              </div>
+              <div class="price-position-track">
+                <div id="price-position-fill" class="price-position-fill"></div>
+                <div id="price-position-target-marker" class="price-position-target-marker hidden" title="목표 구매가"></div>
+                <div id="price-position-thumb" class="price-position-thumb"></div>
+              </div>
+              <div class="price-position-labels tabular-nums">
+                <span id="price-position-min">-</span>
+                <span id="price-position-max">-</span>
+              </div>
             </div>
-            <div class="price-position-track">
-              <div id="price-position-fill" class="price-position-fill"></div>
-              <div id="price-position-target-marker" class="price-position-target-marker hidden" title="목표 구매가"></div>
-              <div id="price-position-thumb" class="price-position-thumb"></div>
-            </div>
-            <div class="price-position-labels tabular-nums">
-              <span id="price-position-min">-</span>
-              <span id="price-position-max">-</span>
-            </div>
+            <div id="price-insights-row" class="price-insights-row hidden" aria-label="기간 할인 인사이트"></div>
           </div>
 
           <!-- 차트 카드 -->

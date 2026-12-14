@@ -829,6 +829,20 @@ body.is-overlay-open {
   color: var(--text-secondary);
 }
 
+.settings-menu-user {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-only-menu-item {
+  display: none;
+}
+
 .briefing-bar {
   display: flex;
   align-items: center;
@@ -3558,6 +3572,13 @@ body.has-compare-tray .toast-container {
   }
   .mobile-detail-nav {
     display: flex;
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+  }
+  .mobile-back-btn {
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-sm);
   }
   .workspace.is-table-view.is-drawer-open .mobile-detail-nav {
     display: none;
@@ -3584,12 +3605,64 @@ body.has-compare-tray .toast-container {
 
 @media (max-width: 600px) {
   .app-shell {
-    padding: 12px;
+    padding: 10px;
+    gap: 10px;
   }
+  .top-header {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .header-title {
+    font-size: 16px;
+  }
+  .header-actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .header-actions .btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  #refresh-btn,
   .header-account {
-    padding-left: 0;
-    margin-left: 0;
-    border-left: none;
+    display: none;
+  }
+  .settings-menu-wrap {
+    margin-left: auto;
+  }
+  .mobile-only-menu-item {
+    display: block;
+  }
+  .settings-menu-row.mobile-only-menu-item {
+    display: flex;
+  }
+  .kpi-grid {
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 2px;
+  }
+  .kpi-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .kpi-card {
+    flex: 0 0 calc(50% - 4px);
+    min-width: 142px;
+    padding: 10px 12px;
+    gap: 3px;
+    scroll-snap-align: start;
+  }
+  .kpi-value {
+    font-size: 20px;
+  }
+  .kpi-sub {
+    font-size: 11px;
+  }
+  .briefing-bar {
+    padding: 8px 10px;
+    gap: 6px;
   }
   .chart-container {
     height: 280px;
@@ -3611,6 +3684,35 @@ body.has-compare-tray .toast-container {
     max-height: 70vh;
     max-height: 70dvh;
     overflow-y: auto;
+  }
+  .compare-tray {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    transform: none;
+    max-width: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .compare-tray-names {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .compare-tray-names::-webkit-scrollbar {
+    display: none;
+  }
+  .compare-tray-chip {
+    flex-shrink: 0;
+  }
+  .compare-tray-actions {
+    justify-content: flex-end;
+  }
+  body.has-compare-tray .toast-container {
+    bottom: 158px;
   }
 }
 
@@ -3645,6 +3747,23 @@ body.has-compare-tray .toast-container {
   .search-clear-btn {
     min-width: 32px;
     min-height: 32px;
+  }
+  .compare-tray-chip-remove {
+    min-width: 28px;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .chip,
+  .quick-chip,
+  .tag-chip,
+  .pref-pill,
+  .range-btn,
+  .history-filter-btn {
+    min-height: 34px;
+    padding-left: 10px;
+    padding-right: 10px;
   }
   .chart-touch-zoom-btn {
     display: inline-flex;
@@ -3930,7 +4049,76 @@ body.has-compare-tray .toast-container {
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.price-position-gauge-wrap {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+}
+
+.price-insights-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.price-position-gauge-wrap.hidden + .price-insights-row {
+  padding-top: 0;
+  border-top: none;
+}
+
+.price-insight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-insight-pill strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.price-insight-pill.is-brand {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.price-insight-pill.is-brand strong {
+  color: var(--brand);
+}
+
+.price-insight-pill.is-emerald {
+  border-color: var(--emerald);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.price-insight-pill.is-emerald strong {
+  color: var(--emerald);
+}
+
+.price-insight-pill.is-blue {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.price-insight-pill.is-blue strong {
+  color: var(--blue);
 }
 
 .price-position-header {
@@ -4052,6 +4240,6 @@ body.has-compare-tray .scroll-top-btn {
     bottom: 14px;
   }
   body.has-compare-tray .scroll-top-btn {
-    bottom: 78px;
+    bottom: 108px;
   }
 }
