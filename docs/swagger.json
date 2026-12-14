@@ -259,7 +259,7 @@
                     {
                         "type": "string",
                         "default": "discount_rate",
-                        "description": "정렬 기준 (discount_rate: 할인율 높은순, updated_at: 최근 가격·상태 변동순, price_asc: 가격 낮은순, price_desc: 가격 높은순, name: 이름순)",
+                        "description": "정렬 기준 (discount_rate: 할인율 높은순, updated_at: 최근 가격·상태 변동순, price_asc: 가격 낮은순, price_desc: 가격 높은순, name: 이름순, price_drop: 가격 하락폭 큰순, lowest_gap: 최저가 근접순)",
                         "name": "sort",
                         "in": "query"
                     }
@@ -664,6 +664,154 @@
                 }
             }
         },
+        "/api/v1/watch-list/{task_id}/products/{product_id}/preferences": {
+            "patch": {
+                "description": "특정 상품의 목표 구매가(`target_price`)와 커스텀 분류 태그(`tags`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "상품별 목표 구매가 및 태그 설정 변경",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "1001472412",
+                        "description": "상품 코드",
+                        "name": "product_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "목표 구매가 또는 커스텀 태그 설정",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/handler.ProductPreferencesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "저장된 상품 사용자 설정",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/contract.ProductPreferences"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 요청 또는 유효성 검증 실패",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "존재하지 않는 상품",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "설정 저장 기능 비활성화",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/watch-list/{task_id}/products/{product_id}/refresh": {
+            "post": {
+                "description": "특정 상품을 즉시 스크래핑하여 가격·판매 상태 변동을 DB 이력에 반영합니다. (세션 쿠키 인증 필요)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "단건 상품 실시간 가격 확인 및 DB 즉시 반영",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "1001472412",
+                        "description": "상품 코드",
+                        "name": "product_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "실시간 확인 및 DB 반영 결과",
+                        "schema": {
+                            "$ref": "#/definitions/response.DataResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "잘못된 요청 또는 상품 조회 실패",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "존재하지 않는 상품",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "기능 비활성화",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/watch-list/{task_id}/run": {
             "post": {
                 "description": "지정한 Task의 가격 수집 작업을 백그라운드에서 즉시 실행합니다. 가격 변동이 있을 때만 알림이 발송되며, 변동이 없으면 대시보드 데이터만 조용히 최신화됩니다. (세션 쿠키 인증 필요)",
@@ -705,6 +853,60 @@
                     },
                     "503": {
                         "description": "수집 실행 불가",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/watch-list/{task_id}/status": {
+            "get": {
+                "description": "지정한 Task의 현재 수집 실행 여부와 최근 완료 결과(성공·실패 건수, 오류 사유)를 반환합니다. (세션 쿠키 인증 필요)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Watch List"
+                ],
+                "summary": "가격 수집 작업 진행·실패 상태 조회",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "KURLY",
+                        "description": "Task ID (예: KURLY)",
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "수집 실행 상태",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/contract.TaskExecutionStatus"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "지원하지 않는 Task ID",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "인증 필요",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -867,6 +1069,23 @@
                 }
             }
         },
+        "contract.ProductPreferences": {
+            "type": "object",
+            "properties": {
+                "product_id": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "target_price": {
+                    "type": "integer"
+                }
+            }
+        },
         "contract.ProductPreview": {
             "type": "object",
             "properties": {
@@ -968,6 +1187,15 @@
                 "product_id": {
                     "type": "string"
                 },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "target_price": {
+                    "type": "integer"
+                },
                 "task_id": {
                     "type": "string"
                 },
@@ -975,6 +1203,66 @@
                     "type": "string"
                 }
             }
+        },
+        "contract.TaskExecutionStatus": {
+            "type": "object",
+            "properties": {
+                "command_id": {
+                    "type": "string"
+                },
+                "error_message": {
+                    "type": "string"
+                },
+                "fail_count": {
+                    "type": "integer"
+                },
+                "failed_items": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "running": {
+                    "type": "boolean"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/contract.TaskRunStatus"
+                },
+                "success_count": {
+                    "type": "integer"
+                },
+                "task_id": {
+                    "type": "string"
+                },
+                "total_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "contract.TaskRunStatus": {
+            "type": "string",
+            "enum": [
+                "idle",
+                "running",
+                "success",
+                "partial_failure",
+                "failed",
+                "canceled"
+            ],
+            "x-enum-varnames": [
+                "TaskRunStatusIdle",
+                "TaskRunStatusRunning",
+                "TaskRunStatusSuccess",
+                "TaskRunStatusPartialFailure",
+                "TaskRunStatusFailed",
+                "TaskRunStatusCanceled"
+            ]
         },
         "handler.AuthUserResponse": {
             "type": "object",
@@ -995,6 +1283,25 @@
                 "username": {
                     "type": "string",
                     "example": "admin"
+                }
+            }
+        },
+        "handler.ProductPreferencesRequest": {
+            "type": "object",
+            "properties": {
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "유제품",
+                        "자주구매"
+                    ]
+                },
+                "target_price": {
+                    "type": "integer",
+                    "example": 12900
                 }
             }
         },

@@ -554,7 +554,21 @@ func (h *WatchListHandler) GetCollectionStatusHandler(c echo.Context) error {
 	})
 }
 
-// UpdateProductPreferencesHandler 상품별 목표 구매가 및 커스텀 태그를 저장합니다.
+// UpdateProductPreferencesHandler godoc
+// @Summary 상품별 목표 구매가 및 태그 설정 변경
+// @Description 특정 상품의 목표 구매가(`target_price`)와 커스텀 분류 태그(`tags`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)
+// @Tags Watch List
+// @Accept json
+// @Produce json
+// @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
+// @Param product_id path string true "상품 코드" example(1001472412)
+// @Param request body ProductPreferencesRequest true "목표 구매가 또는 커스텀 태그 설정"
+// @Success 200 {object} response.DataResponse{data=contract.ProductPreferences} "저장된 상품 사용자 설정"
+// @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 유효성 검증 실패"
+// @Failure 401 {object} response.ErrorResponse "인증 필요"
+// @Failure 404 {object} response.ErrorResponse "존재하지 않는 상품"
+// @Failure 503 {object} response.ErrorResponse "설정 저장 기능 비활성화"
+// @Router /api/v1/watch-list/{task_id}/products/{product_id}/preferences [patch]
 func (h *WatchListHandler) UpdateProductPreferencesHandler(c echo.Context) error {
 	taskID := contract.TaskID(strings.ToUpper(strings.TrimSpace(c.Param("task_id"))))
 	productID := strings.TrimSpace(c.Param("product_id"))
