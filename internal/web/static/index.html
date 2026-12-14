@@ -7,6 +7,15 @@
   <link rel="stylesheet" href="/dashboard/css/dashboard.css" />
 </head>
 <body>
+  <!-- 초기 세션 확인 로딩 -->
+  <div id="boot-loading" class="boot-loading" role="status" aria-live="polite">
+    <div class="boot-loading-card">
+      <div class="brand-badge">K</div>
+      <p id="boot-loading-msg" class="boot-loading-msg">대시보드 연결 상태를 확인하는 중입니다...</p>
+      <button id="boot-retry-btn" type="button" class="btn btn-outline btn-xs hidden">다시 시도</button>
+    </div>
+  </div>
+
   <!-- 로그인 화면 -->
   <div id="login-overlay" class="login-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="login-title">
     <div class="login-card">
@@ -14,7 +23,7 @@
         <div class="brand-badge">K</div>
         <div>
           <h1 id="login-title">마켓컬리 가격 추이</h1>
-          <p class="login-subtitle">Notify Server 대시보드 로그인</p>
+          <p id="login-subtitle" class="login-subtitle">Notify Server 대시보드 로그인</p>
         </div>
       </div>
 
@@ -25,7 +34,10 @@
         </div>
         <div class="form-group">
           <label for="password">비밀번호</label>
-          <input id="password" name="password" type="password" placeholder="비밀번호 입력" required autocomplete="current-password" />
+          <div class="password-input-wrap">
+            <input id="password" name="password" type="password" placeholder="비밀번호 입력" required autocomplete="current-password" />
+            <button id="toggle-password-btn" type="button" class="btn-inline password-toggle-btn" aria-label="비밀번호 표시" aria-pressed="false">보기</button>
+          </div>
         </div>
         <div class="login-options">
           <label class="checkbox-label">
@@ -159,12 +171,12 @@
           </div>
 
           <div class="filter-chips" role="tablist" aria-label="상태 필터">
-            <button type="button" class="chip active" data-status="watched">감시 중 <span class="chip-count" data-chip-count="watched">0</span></button>
-            <button type="button" class="chip" data-status="on_sale">할인 중 <span class="chip-count" data-chip-count="on_sale">0</span></button>
-            <button type="button" class="chip" data-status="lowest">역대 최저가 <span class="chip-count" data-chip-count="lowest">0</span></button>
-            <button type="button" class="chip" data-status="unavailable">판매 종료 <span class="chip-count" data-chip-count="unavailable">0</span></button>
-            <button type="button" class="chip" data-status="unwatched">감시 종료 <span class="chip-count" data-chip-count="unwatched">0</span></button>
-            <button type="button" class="chip" data-status="all">전체 <span class="chip-count" data-chip-count="all">0</span></button>
+            <button type="button" class="chip active" role="tab" aria-selected="true" data-status="watched">감시 중 <span class="chip-count" data-chip-count="watched">0</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false" data-status="on_sale">할인 중 <span class="chip-count" data-chip-count="on_sale">0</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false" data-status="lowest">역대 최저가 <span class="chip-count" data-chip-count="lowest">0</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false" data-status="unavailable">판매 종료 <span class="chip-count" data-chip-count="unavailable">0</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false" data-status="unwatched">감시 종료 <span class="chip-count" data-chip-count="unwatched">0</span></button>
+            <button type="button" class="chip" role="tab" aria-selected="false" data-status="all">전체 <span class="chip-count" data-chip-count="all">0</span></button>
           </div>
 
           <div class="quick-filter-toggle-row">
@@ -332,7 +344,7 @@
               <div class="detail-title-wrap">
                 <div class="detail-badges" id="detail-badges"></div>
                 <div class="detail-name-row">
-                  <button id="detail-pin-btn" type="button" class="btn-pin" aria-pressed="false" title="즐겨찾기 고정">☆</button>
+                  <button id="detail-pin-btn" type="button" class="btn-pin" aria-pressed="false" aria-label="즐겨찾기 고정" title="즐겨찾기 고정">☆</button>
                   <h2 id="detail-name" class="detail-name">-</h2>
                 </div>
                 <div class="detail-submeta">
@@ -388,9 +400,8 @@
                 마켓컬리에서 보기 ↗
               </a>
               <div class="action-menu-wrap">
-                <button id="detail-more-btn" type="button" class="btn btn-outline btn-icon-more" aria-haspopup="menu" aria-expanded="false" aria-controls="detail-more-menu" title="복사 및 제거 작업">⋯</button>
+                <button id="detail-more-btn" type="button" class="btn btn-outline btn-icon-more" aria-haspopup="menu" aria-expanded="false" aria-controls="detail-more-menu" aria-label="상품 추가 작업 메뉴" title="복사 및 제거 작업">⋯</button>
                 <div id="detail-more-menu" class="action-menu hidden" role="menu" aria-label="상품 추가 작업">
-                  <button id="menu-compare-tray-btn" type="button" class="action-menu-item" role="menuitem">비교함에 담기</button>
                   <button id="copy-url-btn" type="button" class="action-menu-item hidden" role="menuitem">상품 URL 복사</button>
                   <div class="action-menu-divider" role="separator"></div>
                   <button id="remove-watch-btn" type="button" class="action-menu-item action-menu-danger hidden" role="menuitem">감시 대상 제거</button>
@@ -473,20 +484,21 @@
               </div>
               <div class="chart-toolbar-actions">
                 <div class="range-tabs" role="tablist" aria-label="조회 기간">
-                  <button type="button" class="range-btn" data-range="7d">7일</button>
-                  <button type="button" class="range-btn active" data-range="30d">30일</button>
-                  <button type="button" class="range-btn" data-range="90d">90일</button>
-                  <button type="button" class="range-btn" data-range="180d">6개월</button>
-                  <button type="button" class="range-btn" data-range="1y">1년</button>
-                  <button type="button" class="range-btn" data-range="all">전체</button>
+                  <button type="button" class="range-btn" role="tab" aria-selected="false" data-range="7d">7일</button>
+                  <button type="button" class="range-btn active" role="tab" aria-selected="true" data-range="30d">30일</button>
+                  <button type="button" class="range-btn" role="tab" aria-selected="false" data-range="90d">90일</button>
+                  <button type="button" class="range-btn" role="tab" aria-selected="false" data-range="180d">6개월</button>
+                  <button type="button" class="range-btn" role="tab" aria-selected="false" data-range="1y">1년</button>
+                  <button type="button" class="range-btn" role="tab" aria-selected="false" data-range="all">전체</button>
                 </div>
+                <button id="chart-touch-zoom-btn" type="button" class="btn btn-outline btn-xs chart-touch-zoom-btn" aria-pressed="false" title="터치 화면에서 차트를 드래그해 구간 확대합니다">구간 확대</button>
                 <button id="reset-chart-zoom-btn" type="button" class="btn btn-outline btn-xs hidden" title="차트 구간 확대를 원래 기간으로 되돌립니다 (차트 더블클릭 가능)">줌 초기화</button>
                 <button id="export-chart-png-btn" type="button" class="btn btn-outline btn-xs" title="가격 추이 차트를 PNG 이미지로 저장합니다">PNG</button>
               </div>
             </div>
 
             <div class="chart-container">
-              <canvas id="price-chart"></canvas>
+              <canvas id="price-chart" role="img" aria-label="상품 가격 변동 추이 차트"></canvas>
               <div id="chart-empty-overlay" class="chart-empty-overlay hidden">
                 선택한 기간에 표시할 유효 가격 데이터가 없습니다.
               </div>
@@ -505,10 +517,10 @@
               </div>
               <div class="history-actions">
                 <div class="history-filter-tabs" role="tablist" aria-label="이력 구분 필터">
-                  <button type="button" class="history-filter-btn active" data-history-filter="all">전체 <span class="chip-count" data-history-count="all">0</span></button>
-                  <button type="button" class="history-filter-btn" data-history-filter="down">하락 <span class="chip-count" data-history-count="down">0</span></button>
-                  <button type="button" class="history-filter-btn" data-history-filter="up">상승 <span class="chip-count" data-history-count="up">0</span></button>
-                  <button type="button" class="history-filter-btn" data-history-filter="status">상태변경 <span class="chip-count" data-history-count="status">0</span></button>
+                  <button type="button" class="history-filter-btn active" role="tab" aria-selected="true" data-history-filter="all">전체 <span class="chip-count" data-history-count="all">0</span></button>
+                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="down">하락 <span class="chip-count" data-history-count="down">0</span></button>
+                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="up">상승 <span class="chip-count" data-history-count="up">0</span></button>
+                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="status">상태변경 <span class="chip-count" data-history-count="status">0</span></button>
                 </div>
                 <label id="zoom-history-filter-label" class="toggle-label hidden" title="차트에서 드래그로 확대한 구간 내의 이력만 표시합니다">
                   <input id="zoom-history-filter-toggle" type="checkbox" checked />
@@ -585,6 +597,19 @@
               </div>
             </div>
             <p id="preview-notice" class="preview-notice hidden"></p>
+            <details id="add-prefs-details" class="add-prefs-details">
+              <summary class="add-prefs-summary">목표 구매가 · 태그 함께 설정 (선택)</summary>
+              <div class="add-prefs-fields">
+                <div class="add-prefs-field">
+                  <label for="add-target-price-input">목표 구매가 (원)</label>
+                  <input id="add-target-price-input" type="number" min="0" max="100000000" step="1" placeholder="예: 12900 (미입력 시 미설정)" />
+                </div>
+                <div class="add-prefs-field">
+                  <label for="add-tags-input">태그 (쉼표로 구분)</label>
+                  <input id="add-tags-input" type="text" list="known-tags-datalist" placeholder="예: 유제품, 자주구매" autocomplete="off" />
+                </div>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -706,12 +731,12 @@
       <div class="modal-body">
         <div class="compare-toolbar">
           <div class="range-tabs" role="tablist" aria-label="비교 기간">
-            <button type="button" class="compare-range-btn" data-compare-range="7d">7일</button>
-            <button type="button" class="compare-range-btn active" data-compare-range="30d">30일</button>
-            <button type="button" class="compare-range-btn" data-compare-range="90d">90일</button>
-            <button type="button" class="compare-range-btn" data-compare-range="180d">6개월</button>
-            <button type="button" class="compare-range-btn" data-compare-range="1y">1년</button>
-            <button type="button" class="compare-range-btn" data-compare-range="all">전체</button>
+            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="7d">7일</button>
+            <button type="button" class="compare-range-btn active" role="tab" aria-selected="true" data-compare-range="30d">30일</button>
+            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="90d">90일</button>
+            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="180d">6개월</button>
+            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="1y">1년</button>
+            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="all">전체</button>
           </div>
           <div class="compare-toolbar-right">
             <div class="view-switch" role="group" aria-label="비교 기준">
@@ -724,9 +749,8 @@
         </div>
 
         <div id="compare-quick-add-row" class="compare-quick-add-row hidden">
-          <select id="compare-quick-add-select" class="sort-select compare-quick-add-select" aria-label="비교할 상품 추가">
-            <option value="">+ 비교할 상품 추가...</option>
-          </select>
+          <input id="compare-quick-add-input" type="search" list="compare-quick-add-list" class="sort-select compare-quick-add-select" placeholder="+ 비교할 상품명 또는 코드 검색..." aria-label="비교할 상품 검색 추가" autocomplete="off" />
+          <datalist id="compare-quick-add-list"></datalist>
           <button id="compare-quick-add-btn" type="button" class="btn btn-outline btn-xs" disabled>추가</button>
         </div>
 
@@ -739,7 +763,7 @@
         <div id="compare-content" class="compare-content">
           <p id="compare-mode-hint" class="compare-mode-hint hidden">선택한 기간 내 첫 유효 실구매가(0%)를 기준으로 가격 등락률을 비교합니다.</p>
           <div class="compare-chart-container">
-            <canvas id="compare-chart"></canvas>
+            <canvas id="compare-chart" role="img" aria-label="다중 상품 가격 추이 비교 차트"></canvas>
             <div id="compare-chart-empty-overlay" class="chart-empty-overlay hidden">
               선택한 기간에 표시할 유효 가격 데이터가 없습니다.
             </div>
@@ -778,8 +802,8 @@
       </div>
       <div class="modal-body">
         <ul class="shortcut-list">
-          <li><kbd>/</kbd><span>상품명·상품코드 검색창 포커스</span></li>
-          <li><kbd>↑</kbd> / <kbd>↓</kbd><span>상품 목록 이전·다음 항목 이동 (표 보기에서는 <kbd>Enter</kbd>로 상세 드로어 열기)</span></li>
+          <li><kbd>/</kbd><span>상품명·상품코드·#태그 검색창 포커스</span></li>
+          <li><kbd>↑</kbd> / <kbd>↓</kbd><span>목록·표·피드 이전/다음 이동 (<kbd>Enter</kbd> 상세 열기, 일괄 선택 시 <kbd>Space</kbd>)</span></li>
           <li><kbd>v</kbd><span>보기 방식 순환 (상세 분할 ↔ 전체 표 ↔ 변동 피드)</span></li>
           <li><kbd>b</kbd><span>일괄 선택 모드 전환 (<kbd>Shift</kbd> + 클릭으로 범위 선택)</span></li>
           <li><kbd>r</kbd><span>최신 대시보드 데이터 새로고침</span></li>
@@ -842,7 +866,7 @@
   <div id="compare-tray" class="compare-tray hidden" role="region" aria-label="상품 비교함">
     <div class="compare-tray-info">
       <span class="compare-tray-title">비교함 <strong id="compare-tray-count" class="tabular-nums">0/4</strong></span>
-      <span id="compare-tray-names" class="compare-tray-names"></span>
+      <div id="compare-tray-names" class="compare-tray-names"></div>
     </div>
     <div class="compare-tray-actions">
       <button id="compare-tray-clear-btn" type="button" class="btn-inline">비우기</button>
