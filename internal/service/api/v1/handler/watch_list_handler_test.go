@@ -183,10 +183,12 @@ func TestWatchListHandler_LookupProductHandler(t *testing.T) {
 			},
 		},
 		{
-			name:           "실패: task_id 누락 (400)",
-			taskIDParam:    "",
-			reqBody:        WatchListInputRequest{Input: "1001472412"},
-			lookupFn:       func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) { return samplePreview(), nil },
+			name:        "실패: task_id 누락 (400)",
+			taskIDParam: "",
+			reqBody:     WatchListInputRequest{Input: "1001472412"},
+			lookupFn: func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+				return samplePreview(), nil
+			},
 			expectedStatus: http.StatusBadRequest,
 			expectedErrMsg: "task_id는 필수 항목입니다",
 		},
@@ -199,18 +201,22 @@ func TestWatchListHandler_LookupProductHandler(t *testing.T) {
 			expectedErrMsg: "상품 즉시 조회 기능이 활성화되지 않았습니다",
 		},
 		{
-			name:           "실패: 잘못된 JSON 본문 (400)",
-			taskIDParam:    "KURLY",
-			reqBody:        `{bad-json`,
-			lookupFn:       func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) { return samplePreview(), nil },
+			name:        "실패: 잘못된 JSON 본문 (400)",
+			taskIDParam: "KURLY",
+			reqBody:     `{bad-json`,
+			lookupFn: func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+				return samplePreview(), nil
+			},
 			expectedStatus: http.StatusBadRequest,
 			expectedErrMsg: "요청 본문 형식이 올바르지 않습니다",
 		},
 		{
-			name:           "실패: input 누락/공백 (400)",
-			taskIDParam:    "KURLY",
-			reqBody:        WatchListInputRequest{Input: "   "},
-			lookupFn:       func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) { return samplePreview(), nil },
+			name:        "실패: input 누락/공백 (400)",
+			taskIDParam: "KURLY",
+			reqBody:     WatchListInputRequest{Input: "   "},
+			lookupFn: func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+				return samplePreview(), nil
+			},
 			expectedStatus: http.StatusBadRequest,
 			expectedErrMsg: "상품 코드 또는 마켓컬리 상품 URL을 입력해주세요",
 		},
@@ -312,10 +318,12 @@ func TestWatchListHandler_AddProductHandler(t *testing.T) {
 			expectedStatus: http.StatusCreated,
 		},
 		{
-			name:           "실패: task_id 누락 (400)",
-			taskIDParam:    "",
-			reqBody:        WatchListInputRequest{Input: "1001472412"},
-			lookupFn:       func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) { return samplePreview(), nil },
+			name:        "실패: task_id 누락 (400)",
+			taskIDParam: "",
+			reqBody:     WatchListInputRequest{Input: "1001472412"},
+			lookupFn: func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+				return samplePreview(), nil
+			},
 			expectedStatus: http.StatusBadRequest,
 			expectedErrMsg: "task_id는 필수 항목입니다",
 		},
@@ -328,18 +336,22 @@ func TestWatchListHandler_AddProductHandler(t *testing.T) {
 			expectedErrMsg: "상품 즉시 조회 기능이 활성화되지 않았습니다",
 		},
 		{
-			name:           "실패: 잘못된 JSON 본문 (400)",
-			taskIDParam:    "KURLY",
-			reqBody:        `{bad-json`,
-			lookupFn:       func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) { return samplePreview(), nil },
+			name:        "실패: 잘못된 JSON 본문 (400)",
+			taskIDParam: "KURLY",
+			reqBody:     `{bad-json`,
+			lookupFn: func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+				return samplePreview(), nil
+			},
 			expectedStatus: http.StatusBadRequest,
 			expectedErrMsg: "요청 본문 형식이 올바르지 않습니다",
 		},
 		{
-			name:           "실패: input 누락 (400)",
-			taskIDParam:    "KURLY",
-			reqBody:        WatchListInputRequest{Input: ""},
-			lookupFn:       func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) { return samplePreview(), nil },
+			name:        "실패: input 누락 (400)",
+			taskIDParam: "KURLY",
+			reqBody:     WatchListInputRequest{Input: ""},
+			lookupFn: func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+				return samplePreview(), nil
+			},
 			expectedStatus: http.StatusBadRequest,
 			expectedErrMsg: "상품 코드 또는 마켓컬리 상품 URL을 입력해주세요",
 		},
@@ -854,4 +866,251 @@ func TestWatchListHandler_RunCollectionHandler(t *testing.T) {
 			assertHTTPError(t, err, tt.expectedStatus, tt.expectedErrMsg)
 		})
 	}
+}
+
+type stubSnapshotRecorder struct {
+	recordFn func(ctx context.Context, taskID contract.TaskID, item contract.ProductSnapshotInput, recordedAt time.Time) (*contract.PriceSnapshotRecordResult, error)
+}
+
+func (s *stubSnapshotRecorder) RecordProductSnapshot(ctx context.Context, taskID contract.TaskID, item contract.ProductSnapshotInput, recordedAt time.Time) (*contract.PriceSnapshotRecordResult, error) {
+	if s.recordFn != nil {
+		return s.recordFn(ctx, taskID, item, recordedAt)
+	}
+	return &contract.PriceSnapshotRecordResult{ProductID: item.ProductID, Updated: true, Reason: contract.PriceRecordReasonChange}, nil
+}
+
+type stubTaskStatusProvider struct {
+	status *contract.TaskExecutionStatus
+}
+
+func (s *stubTaskStatusProvider) GetTaskExecutionStatus(_ contract.TaskID, _ contract.TaskCommandID) *contract.TaskExecutionStatus {
+	return s.status
+}
+
+func TestWatchListHandler_RefreshProductHandler(t *testing.T) {
+	t.Parallel()
+
+	fixedNow := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+
+	t.Run("성공: 단건 실시간 확인 및 DB 반영", func(t *testing.T) {
+		t.Parallel()
+
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, func(_ context.Context, taskID contract.TaskID, raw string) (*contract.ProductPreview, error) {
+			assert.Equal(t, contract.TaskID("KURLY"), taskID)
+			assert.Equal(t, "1001472412", raw)
+			return samplePreview(), nil
+		}, nil)
+		h.nowFunc = func() time.Time { return fixedNow }
+		h.SetSnapshotRecorder(&stubSnapshotRecorder{
+			recordFn: func(_ context.Context, taskID contract.TaskID, item contract.ProductSnapshotInput, recordedAt time.Time) (*contract.PriceSnapshotRecordResult, error) {
+				assert.Equal(t, contract.TaskID("KURLY"), taskID)
+				assert.Equal(t, "1001472412", item.ProductID)
+				assert.Equal(t, 1980, item.EffectivePrice)
+				assert.Equal(t, fixedNow, recordedAt)
+				return &contract.PriceSnapshotRecordResult{ProductID: item.ProductID, Updated: true, Reason: contract.PriceRecordReasonChange}, nil
+			},
+		})
+
+		rec, c := newJSONContext(t, http.MethodPost, "/api/v1/watch-list/KURLY/products/1001472412/refresh", nil)
+		c.SetParamNames("task_id", "product_id")
+		c.SetParamValues("kurly", "1001472412")
+
+		err := h.RefreshProductHandler(c)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp struct {
+			ResultCode int `json:"result_code"`
+			Data       struct {
+				ProductID string                     `json:"product_id"`
+				Updated   bool                       `json:"updated"`
+				Reason    contract.PriceRecordReason `json:"reason"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, 0, resp.ResultCode)
+		assert.Equal(t, "1001472412", resp.Data.ProductID)
+		assert.True(t, resp.Data.Updated)
+		assert.Equal(t, contract.PriceRecordReasonChange, resp.Data.Reason)
+	})
+
+	t.Run("실패: snapshotRecorder 미주입 (503)", func(t *testing.T) {
+		t.Parallel()
+
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+			return samplePreview(), nil
+		}, nil)
+		_, c := newJSONContext(t, http.MethodPost, "/api/v1/watch-list/KURLY/products/1001/refresh", nil)
+		c.SetParamNames("task_id", "product_id")
+		c.SetParamValues("KURLY", "1001")
+
+		err := h.RefreshProductHandler(c)
+		assertHTTPError(t, err, http.StatusServiceUnavailable, "단건 실시간 반영 기능이 활성화되지 않았습니다")
+	})
+
+	t.Run("실패: 저장소에 없는 상품 (404)", func(t *testing.T) {
+		t.Parallel()
+
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, func(_ context.Context, _ contract.TaskID, _ string) (*contract.ProductPreview, error) {
+			return samplePreview(), nil
+		}, nil)
+		h.SetSnapshotRecorder(&stubSnapshotRecorder{
+			recordFn: func(_ context.Context, _ contract.TaskID, _ contract.ProductSnapshotInput, _ time.Time) (*contract.PriceSnapshotRecordResult, error) {
+				return nil, contract.ErrPriceHistoryProductNotFound
+			},
+		})
+		_, c := newJSONContext(t, http.MethodPost, "/api/v1/watch-list/KURLY/products/9999/refresh", nil)
+		c.SetParamNames("task_id", "product_id")
+		c.SetParamValues("KURLY", "9999")
+
+		err := h.RefreshProductHandler(c)
+		assertHTTPError(t, err, http.StatusNotFound, "이력 저장소에서 해당 상품을 찾을 수 없습니다")
+	})
+}
+
+func TestWatchListHandler_GetCollectionStatusHandler(t *testing.T) {
+	t.Parallel()
+
+	t.Run("성공: 수집 진행·실패 상태 반환", func(t *testing.T) {
+		t.Parallel()
+
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
+		h.SetTaskStatusProvider(&stubTaskStatusProvider{
+			status: &contract.TaskExecutionStatus{
+				TaskID:       "KURLY",
+				CommandID:    "WatchProductPrice",
+				Running:      false,
+				Status:       contract.TaskRunStatusPartialFailure,
+				TotalCount:   10,
+				SuccessCount: 8,
+				FailCount:    2,
+				FailedItems:  []string{"상품A", "상품B"},
+			},
+		})
+
+		rec, c := newJSONContext(t, http.MethodGet, "/api/v1/watch-list/KURLY/status", nil)
+		c.SetParamNames("task_id")
+		c.SetParamValues("kurly")
+
+		err := h.GetCollectionStatusHandler(c)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp struct {
+			ResultCode int                          `json:"result_code"`
+			Data       contract.TaskExecutionStatus `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, contract.TaskRunStatusPartialFailure, resp.Data.Status)
+		assert.Equal(t, 8, resp.Data.SuccessCount)
+		assert.Equal(t, 2, resp.Data.FailCount)
+		assert.Equal(t, []string{"상품A", "상품B"}, resp.Data.FailedItems)
+	})
+
+	t.Run("성공: 이미 실행 중인 경우 RunCollectionHandler 중복 제출 방지", func(t *testing.T) {
+		t.Parallel()
+
+		stubExec := &stubTaskExecutor{}
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, stubExec)
+		h.SetTaskStatusProvider(&stubTaskStatusProvider{
+			status: &contract.TaskExecutionStatus{
+				TaskID:    "KURLY",
+				CommandID: "WatchProductPrice",
+				Running:   true,
+				Status:    contract.TaskRunStatusRunning,
+			},
+		})
+
+		rec, c := newJSONContext(t, http.MethodPost, "/api/v1/watch-list/KURLY/run", nil)
+		c.SetParamNames("task_id")
+		c.SetParamValues("KURLY")
+
+		err := h.RunCollectionHandler(c)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusAccepted, rec.Code)
+		assert.Empty(t, stubExec.submitted)
+		assert.Contains(t, rec.Body.String(), `"already_running":true`)
+	})
+}
+
+type stubProductPreferenceStore struct {
+	updateFn func(ctx context.Context, taskID contract.TaskID, productID string, update contract.ProductPreferencesUpdate, now time.Time) (*contract.ProductPreferences, error)
+}
+
+func (s *stubProductPreferenceStore) UpdateProductPreferences(
+	ctx context.Context,
+	taskID contract.TaskID,
+	productID string,
+	update contract.ProductPreferencesUpdate,
+	now time.Time,
+) (*contract.ProductPreferences, error) {
+	if s.updateFn != nil {
+		return s.updateFn(ctx, taskID, productID, update, now)
+	}
+	return &contract.ProductPreferences{ProductID: productID}, nil
+}
+
+func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
+	t.Parallel()
+
+	t.Run("성공: 목표가 및 태그 저장", func(t *testing.T) {
+		t.Parallel()
+
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
+		h.SetProductPreferenceStore(&stubProductPreferenceStore{
+			updateFn: func(_ context.Context, taskID contract.TaskID, productID string, update contract.ProductPreferencesUpdate, _ time.Time) (*contract.ProductPreferences, error) {
+				assert.Equal(t, contract.TaskID("KURLY"), taskID)
+				assert.Equal(t, "1001", productID)
+				require.NotNil(t, update.TargetPrice)
+				assert.Equal(t, 12000, *update.TargetPrice)
+				require.NotNil(t, update.Tags)
+				assert.Equal(t, []string{"유제품", "간식"}, *update.Tags)
+				return &contract.ProductPreferences{
+					ProductID:   productID,
+					TargetPrice: 12000,
+					Tags:        []string{"유제품", "간식"},
+				}, nil
+			},
+		})
+
+		rec, c := newJSONContext(t, http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001/preferences", map[string]any{
+			"target_price": 12000,
+			"tags":         []string{"유제품", "간식"},
+		})
+		c.SetParamNames("task_id", "product_id")
+		c.SetParamValues("kurly", "1001")
+
+		err := h.UpdateProductPreferencesHandler(c)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), `"target_price":12000`)
+	})
+
+	t.Run("실패: target_price와 tags 모두 누락 (400)", func(t *testing.T) {
+		t.Parallel()
+
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
+		h.SetProductPreferenceStore(&stubProductPreferenceStore{})
+
+		_, c := newJSONContext(t, http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001/preferences", map[string]any{})
+		c.SetParamNames("task_id", "product_id")
+		c.SetParamValues("KURLY", "1001")
+
+		err := h.UpdateProductPreferencesHandler(c)
+		assertHTTPError(t, err, http.StatusBadRequest, "target_price 또는 tags 중 하나 이상을 입력해주세요")
+	})
+
+	t.Run("실패: prefStore 미주입 (503)", func(t *testing.T) {
+		t.Parallel()
+
+		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
+		_, c := newJSONContext(t, http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001/preferences", map[string]any{
+			"target_price": 1000,
+		})
+		c.SetParamNames("task_id", "product_id")
+		c.SetParamValues("KURLY", "1001")
+
+		err := h.UpdateProductPreferencesHandler(c)
+		assertHTTPError(t, err, http.StatusServiceUnavailable, "상품 사용자 설정 저장 기능이 활성화되지 않았습니다")
+	})
 }

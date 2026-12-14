@@ -23,11 +23,6 @@ coverage.out
 *.tmp
 *.temp
 
-# 테스트 파일
-*_test.go
-integration_test.go
-testdata/
-
 # 빌드 결과물
 *.exe
 notify-server
@@ -35,11 +30,13 @@ notify-server.exe
 dist/
 build/
 
-# 설정 파일 (secrets 제외)
+# 설정 파일 (운영 설정 파일만 프로덕션 이미지용으로 허용)
 notify-server.json
 *.csv
 *.local.json
 *.dev.json
+secrets/*
+!secrets/notify-server.운영.json
 
 # 스크립트
 *.sh

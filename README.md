@@ -43,9 +43,11 @@
 
 ### 가격 추이 웹 대시보드
 
-- **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`)에 상품별 정가·할인가·실구매가·할인율·판매 상태 이력을 누적 저장하고, 기간별(`7일`~`전체`) 계단형 그래프로 조회
+- **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`)에 상품별 정가·할인가·실구매가·할인율·판매 상태 이력을 누적 저장하고, 기간별(`7일`~`전체`) 계단형 그래프·드래그 구간 확대·판매 종료 구간 음영 및 다중 상품(`2~4개`) 가격 비교 지원
+- **3종 보기 및 24시간 브리핑**: 좌측 목록+우측 상세(`상세`), 전체 컬럼 정렬·Sticky 열(`표`), 날짜별 변동 타임라인(`피드`) 보기 전환과 최근 24시간 가격 변동·목표가 도달 브리핑 칩 제공
 - **실제 변동 시각 기반 정렬 및 표시**: 가격·할인율·판매 상태(`is_unavailable`) 변동 시에만 갱신되는 `last_changed_at`을 일별 기준점(`heartbeat`)과 분리 추적하여 `'최근 변동순'` 정렬과 상품 카드·상세 헤더에 최근 변동 일시를 정확하게 표시 (기존 DB 자동 마이그레이션·백필 지원)
-- **감시 대상 관리**: 웹 대시보드(`/dashboard/kurly`)에서 마켓컬리 URL/상품코드 즉시 검증 후 신규 등록, 감시 중지/재개 토글, 제거(이력 보관/완전 삭제 선택), 즉시 가격 수집 실행 및 다크/라이트 테마 전환 지원
+- **감시 대상 및 개인화 관리**: 웹 대시보드(`/dashboard/kurly`)에서 단건·일괄 등록(URL/코드, CSV/TXT), 단건·일괄 실시간 가격 갱신, 감시 중지/재개(실행 취소 지원), 제거(이력 보관/완전 삭제 선택), 상품별 목표 구매가·커스텀 태그·즐겨찾기, 다중 선택 일괄 작업, 즉시 수집 실행 및 실패 항목 재확인 지원
+- **데이터 내보내기 및 백업**: 상품 목록·변동 이력·비교 요약 CSV 내보내기, 차트 PNG 저장, 즐겨찾기·목표가·태그·화면 설정 JSON 백업/복원 및 다크/라이트 테마·키보드 단축키 지원
 - **단일 바이너리 내장**: `go:embed` + Chart.js v4 로컬 번들로 별도 프론트엔드 서버나 외부 CDN 없이 동작
 - **세션 인증 보호**: 아이디·비밀번호(`bcrypt` 해시 지원) 기반 `HttpOnly; SameSite=Strict` 서명 쿠키 인증 및 아이디 저장 기능
 
@@ -93,10 +95,26 @@ graph TD
 
 ### 전제 조건
 
-- Docker & Docker Compose
+- Docker
 - Go 1.24+ (로컬 개발 시)
 - Telegram 봇 토큰 ([@BotFather](https://t.me/botfather)에서 발급)
 - Telegram Chat ID ([@userinfobot](https://t.me/userinfobot)에서 확인)
+
+### 저장소 클론 및 비밀 설정 준비
+
+`secrets/` 디렉터리는 환경별 설정 파일(`notify-server.개발.json`, `notify-server.운영.json`)을 관리하는 비공개 Git 서브모듈(`.gitmodules`)입니다.
+
+```bash
+# 서브모듈을 포함해 클론
+git clone --recurse-submodules https://github.com/DarkKaiser/notify-server.git
+
+# 이미 클론한 경우 서브모듈 초기화
+git submodule update --init --recursive
+```
+
+> **서브모듈 접근 권한이 없는 새 환경**:
+> - **Docker 빌드**: [설정 가이드](#설정-가이드)를 참고해 `secrets/notify-server.운영.json` 파일을 직접 배치한 뒤 `docker build`를 실행하세요. (`Dockerfile`이 해당 파일을 이미지에 복사합니다.)
+> - **로컬 실행**: `secrets/notify-server.개발.json` 대신 프로젝트 루트에 `notify-server.json`을 배치해도 동일하게 로드됩니다.
 
 ### Docker로 실행
 
@@ -241,7 +259,9 @@ go run ./cmd/notify-server
 | `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원) | 대시보드 사용 시      |
 | `notify_api.applications`       | 외부 알림 API 접근 허용 애플리케이션 목록                  | 외부 알림 API 사용 시 |
 
-> **대시보드 계정 보안 팁**: `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다. 또한 `NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD` 환경변수로도 주입할 수 있습니다.
+> **대시보드 계정 보안 및 환경변수 오버라이드**:
+> - `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다.
+> - 모든 JSON 설정 키는 `NOTIFY_` 접두사와 이중 언더스코어(`__`) 계층 구분자를 사용한 환경변수로 덮어쓸 수 있습니다. (예: `NOTIFY_HTTP_RETRY__MAX_RETRIES`, `NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD`)
 
 자세한 Task 설정은 [TASKS.md](docs/TASKS.md)를 참조하세요.
 
@@ -331,9 +351,12 @@ curl -X POST "https://api.darkkaiser.com/api/v1/notifications?app_key=your-secre
 | `/api/v1/price-history/:task_id/products/:product_id` | GET   | 특정 상품의 상세 정보·기간 통계·시계열 가격 변동 이력 조회        | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/lookup`                 | POST   | 마켓컬리 상품 URL/코드 즉시 검증 및 미리보기(상품명·가격·이미지)  | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products`               | POST   | 마켓컬리 상품 즉시 검증 후 감시 대상 등록 및 초기 이력 기록       | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products/:product_id/refresh` | POST | 특정 상품 실시간 가격 확인 및 DB 이력 즉시 반영                 | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | PATCH  | 특정 상품 감시 중지(`false`) / 감시 재개(`true`) 토글             | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/products/:product_id/preferences` | PATCH | 상품별 목표 구매가(`target_price`) 및 커스텀 태그(`tags`) 저장 | 예 (세션 쿠키) |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제)     | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/run`                    | POST   | 가격 수집 작업 즉시 백그라운드 실행                               | 예 (세션 쿠키)   |
+| `/api/v1/watch-list/:task_id/status`                 | GET    | 가격 수집 작업 실행 여부 및 최근 완료 결과·실패 항목 조회         | 예 (세션 쿠키)   |
 
 ## 개발 가이드
 
@@ -378,7 +401,7 @@ notify-server/
 │   └── validation/            # CORS Origin 및 파일/디렉터리 경로 검증
 ├── data/                      # 런타임 데이터 (스냅샷 JSON, kurly_price_history.db, Git 제외)
 ├── logs/                      # 로그 파일 저장소 (Git 제외)
-├── secrets/                   # 환경별 설정 파일 서브모듈 (개발/운영 JSON, Git 제외)
+├── secrets/                   # 환경별 설정 파일 비공개 Git 서브모듈 (개발/운영 JSON)
 ├── Makefile                   # 코드 생성·린트·테스트·빌드 자동화 타겟
 └── Dockerfile                 # 멀티스테이지 Docker 빌드 설정 (CGO_ENABLED=0)
 ```

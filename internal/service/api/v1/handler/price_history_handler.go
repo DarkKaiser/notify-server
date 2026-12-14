@@ -42,7 +42,7 @@ func NewPriceHistoryHandler(reader contract.PriceHistoryReader) *PriceHistoryHan
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param q query string false "상품명 또는 상품 코드 검색어"
 // @Param status query string false "상태 필터 (watched, all, on_sale, lowest, unavailable, unwatched)" default(watched)
-// @Param sort query string false "정렬 기준 (discount_rate: 할인율 높은순, updated_at: 최근 가격·상태 변동순, price_asc: 가격 낮은순, price_desc: 가격 높은순, name: 이름순)" default(discount_rate)
+// @Param sort query string false "정렬 기준 (discount_rate: 할인율 높은순, updated_at: 최근 가격·상태 변동순, price_asc: 가격 낮은순, price_desc: 가격 높은순, name: 이름순, price_drop: 가격 하락폭 큰순, lowest_gap: 최저가 근접순)" default(discount_rate)
 // @Success 200 {object} response.DataResponse{data=contract.ProductListResult} "요약 통계 및 상품 목록"
 // @Failure 400 {object} response.ErrorResponse "잘못된 쿼리 파라미터"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
@@ -69,7 +69,7 @@ func (h *PriceHistoryHandler) ListProductsHandler(c echo.Context) error {
 	}
 	sortBy := contract.ProductSortBy(sortParam)
 	if !isValidProductSortBy(sortBy) {
-		return httputil.NewBadRequestError("유효하지 않은 sort 파라미터입니다 (discount_rate, updated_at, price_asc, price_desc, name)")
+		return httputil.NewBadRequestError("유효하지 않은 sort 파라미터입니다 (discount_rate, updated_at, price_asc, price_desc, name, price_drop, lowest_gap)")
 	}
 
 	result, err := h.reader.ListProducts(c.Request().Context(), contract.ProductListFilter{
@@ -182,7 +182,9 @@ func isValidProductSortBy(sortBy contract.ProductSortBy) bool {
 		contract.ProductSortUpdatedAt,
 		contract.ProductSortPriceAsc,
 		contract.ProductSortPriceDesc,
-		contract.ProductSortName:
+		contract.ProductSortName,
+		contract.ProductSortPriceDrop,
+		contract.ProductSortLowestGap:
 		return true
 	default:
 		return false

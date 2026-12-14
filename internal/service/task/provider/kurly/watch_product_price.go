@@ -310,6 +310,7 @@ fetchLoop:
 	// 추출 실패 또는 비활성화로 인해 비어있는 데이터(nil)를 걸러내고,
 	// 정상 처리된 유효 상품만 추려내면서 동시에 이번 작업의 성공 및 실패 건수를 집계합니다.
 	var succeededCount, failedCount int
+	var failedItems []string
 	var validProducts = make([]*product, 0, len(currentSnapshot.Products))
 	for _, p := range currentSnapshot.Products {
 		if p != nil {
@@ -317,12 +318,18 @@ fetchLoop:
 
 			if p.FetchFailedCount > 0 {
 				failedCount++
+				label := p.Name
+				if label == "" {
+					label = "#" + strconv.Itoa(p.ID)
+				}
+				failedItems = append(failedItems, label)
 			} else {
 				succeededCount++
 			}
 		}
 	}
 	currentSnapshot.Products = validProducts
+	t.SetExecutionStats(succeededCount+failedCount, succeededCount, failedCount, failedItems)
 
 	t.Log(component, applog.InfoLevel, "상품 정보 수집 종료: 전체 수집 작업 완료", nil, applog.Fields{
 		"total_count":     len(records) + len(duplicateRecords),

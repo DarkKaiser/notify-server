@@ -871,8 +871,91 @@ func TestService_EventLoop_PanicRecovery(t *testing.T) {
 		t.Fatal("패닉 복구 이후 이벤트 루프가 정상 동작하지 않음")
 	}
 
+	// 정상 Task의 handleTaskDone이 이벤트 루프에서 처리될 시간을 확보한 뒤,
 	// Teardown 시 handleStop 패닉 방지를 위해 의도적으로 삽입한 nil 값을 제거합니다.
+	require.Eventually(t, func() bool {
+		st := srvCtx.Service.GetTaskExecutionStatus("NORMAL_AFTER_PANIC2", "NORMAL_CMD2")
+		return !st.Running && st.Status == contract.TaskRunStatusSuccess
+	}, 3*time.Second, 10*time.Millisecond)
+
 	srvCtx.Service.runningMu.Lock()
 	delete(srvCtx.Service.tasks, panicInstanceID)
 	srvCtx.Service.runningMu.Unlock()
+}
+
+type outcomeTestTask struct {
+	*testutil.StubTask
+	outcome provider.ExecutionOutcome
+}
+
+func (o *outcomeTestTask) ExecutionOutcome() provider.ExecutionOutcome {
+	return o.outcome
+}
+
+func TestService_GetTaskExecutionStatus(t *testing.T) {
+	t.Parallel()
+
+	startedC := make(chan struct{})
+	releaseC := make(chan struct{})
+
+	provider.RegisterForTest("STATUS_TASK", &provider.TaskConfig{
+		Commands: []*provider.TaskCommandConfig{
+			{
+				ID:            "STATUS_CMD",
+				AllowMultiple: false,
+				NewSnapshot:   func() interface{} { return &struct{}{} },
+			},
+		},
+		NewTask: func(p provider.NewTaskParams) (provider.Task, error) {
+			st := testutil.NewStubTask(p.Request.TaskID, p.Request.CommandID, p.InstanceID)
+			st.RunFunc = func(_ context.Context, _ contract.NotificationSender) {
+				close(startedC)
+				<-releaseC
+			}
+			return &outcomeTestTask{
+				StubTask: st,
+				outcome: provider.ExecutionOutcome{
+					TotalCount:   5,
+					SuccessCount: 4,
+					FailCount:    1,
+					FailedItems:  []string{"실패상품"},
+				},
+			}, nil
+		},
+	})
+
+	srvCtx := setupTestContext(t, true)
+	defer srvCtx.Teardown()
+
+	// 1. 실행 전 기본 상태는 idle
+	idle := srvCtx.Service.GetTaskExecutionStatus("STATUS_TASK", "STATUS_CMD")
+	require.NotNil(t, idle)
+	require.False(t, idle.Running)
+	require.Equal(t, contract.TaskRunStatusIdle, idle.Status)
+
+	// 2. 실행 중 상태는 running
+	require.NoError(t, srvCtx.Service.Submit(srvCtx.Context, &contract.TaskSubmitRequest{
+		TaskID:     "STATUS_TASK",
+		CommandID:  "STATUS_CMD",
+		NotifierID: "tester",
+		RunBy:      contract.TaskRunByScheduler,
+	}))
+	<-startedC
+
+	running := srvCtx.Service.GetTaskExecutionStatus("STATUS_TASK", "STATUS_CMD")
+	require.True(t, running.Running)
+	require.Equal(t, contract.TaskRunStatusRunning, running.Status)
+
+	// 3. 완료 후 부분 실패 상태 및 통계 반영 확인
+	close(releaseC)
+	require.Eventually(t, func() bool {
+		st := srvCtx.Service.GetTaskExecutionStatus("STATUS_TASK", "STATUS_CMD")
+		return !st.Running && st.Status == contract.TaskRunStatusPartialFailure
+	}, 3*time.Second, 20*time.Millisecond)
+
+	done := srvCtx.Service.GetTaskExecutionStatus("STATUS_TASK", "STATUS_CMD")
+	require.Equal(t, 5, done.TotalCount)
+	require.Equal(t, 4, done.SuccessCount)
+	require.Equal(t, 1, done.FailCount)
+	require.Equal(t, []string{"실패상품"}, done.FailedItems)
 }

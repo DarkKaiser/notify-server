@@ -28,13 +28,22 @@ type WatchListToggleRequest struct {
 	Enabled *bool `json:"enabled" example:"false"`
 }
 
+// ProductPreferencesRequest 상품별 목표 구매가 및 태그 설정 변경 요청 본문입니다.
+type ProductPreferencesRequest struct {
+	TargetPrice *int      `json:"target_price,omitempty" example:"12900"`
+	Tags        *[]string `json:"tags,omitempty" example:"유제품,자주구매"`
+}
+
 // WatchListHandler 웹 대시보드에서 감시 대상 상품을 조회·등록·중지·재개·제거하고 즉시 수집을 트리거하는 핸들러입니다.
 type WatchListHandler struct {
-	appConfig    *config.AppConfig
-	store        contract.WatchListStore
-	lookupFunc   contract.ProductLookupFunc
-	taskExecutor contract.TaskExecutor
-	nowFunc      func() time.Time
+	appConfig        *config.AppConfig
+	store            contract.WatchListStore
+	prefStore        contract.ProductPreferenceStore
+	snapshotRecorder contract.PriceSnapshotRecorder
+	lookupFunc       contract.ProductLookupFunc
+	taskExecutor     contract.TaskExecutor
+	statusProvider   contract.TaskStatusProvider
+	nowFunc          func() time.Time
 }
 
 // NewWatchListHandler WatchListHandler 인스턴스를 생성합니다.
@@ -48,13 +57,38 @@ func NewWatchListHandler(
 		panic("WatchListStore는 필수입니다")
 	}
 
-	return &WatchListHandler{
+	h := &WatchListHandler{
 		appConfig:    appConfig,
 		store:        store,
 		lookupFunc:   lookupFunc,
 		taskExecutor: taskExecutor,
 		nowFunc:      time.Now,
 	}
+	if sr, ok := store.(contract.PriceSnapshotRecorder); ok {
+		h.snapshotRecorder = sr
+	}
+	if ps, ok := store.(contract.ProductPreferenceStore); ok {
+		h.prefStore = ps
+	}
+	if sp, ok := taskExecutor.(contract.TaskStatusProvider); ok {
+		h.statusProvider = sp
+	}
+	return h
+}
+
+// SetProductPreferenceStore 상품별 사용자 설정 저장소를 주입합니다.
+func (h *WatchListHandler) SetProductPreferenceStore(prefStore contract.ProductPreferenceStore) {
+	h.prefStore = prefStore
+}
+
+// SetSnapshotRecorder 단건 실시간 확인 결과를 저장할 PriceSnapshotRecorder를 주입합니다.
+func (h *WatchListHandler) SetSnapshotRecorder(recorder contract.PriceSnapshotRecorder) {
+	h.snapshotRecorder = recorder
+}
+
+// SetTaskStatusProvider 수집 작업 실행 상태를 조회할 TaskStatusProvider를 주입합니다.
+func (h *WatchListHandler) SetTaskStatusProvider(provider contract.TaskStatusProvider) {
+	h.statusProvider = provider
 }
 
 // LookupProductHandler godoc
@@ -346,6 +380,20 @@ func (h *WatchListHandler) RunCollectionHandler(c echo.Context) error {
 		return httputil.NewBadRequestError("지원하지 않는 수집 대상 Task입니다")
 	}
 
+	if h.statusProvider != nil {
+		if st := h.statusProvider.GetTaskExecutionStatus(taskID, commandID); st != nil && st.Running {
+			return c.JSON(http.StatusAccepted, response.DataResponse{
+				ResultCode: 0,
+				Message:    "가격 수집 작업이 이미 진행 중입니다. 완료되면 대시보드에 자동 반영됩니다.",
+				Data: map[string]any{
+					"task_id":         taskID,
+					"command_id":      commandID,
+					"already_running": true,
+				},
+			})
+		}
+	}
+
 	err := h.taskExecutor.Submit(c.Request().Context(), &contract.TaskSubmitRequest{
 		TaskID:        taskID,
 		CommandID:     commandID,
@@ -375,6 +423,196 @@ func (h *WatchListHandler) RunCollectionHandler(c echo.Context) error {
 			"task_id":    taskID,
 			"command_id": commandID,
 		},
+	})
+}
+
+// RefreshProductHandler godoc
+// @Summary 단건 상품 실시간 가격 확인 및 DB 즉시 반영
+// @Description 특정 상품을 즉시 스크래핑하여 가격·판매 상태 변동을 DB 이력에 반영합니다. (세션 쿠키 인증 필요)
+// @Tags Watch List
+// @Produce json
+// @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
+// @Param product_id path string true "상품 코드" example(1001472412)
+// @Success 200 {object} response.DataResponse "실시간 확인 및 DB 반영 결과"
+// @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 상품 조회 실패"
+// @Failure 401 {object} response.ErrorResponse "인증 필요"
+// @Failure 404 {object} response.ErrorResponse "존재하지 않는 상품"
+// @Failure 503 {object} response.ErrorResponse "기능 비활성화"
+// @Router /api/v1/watch-list/{task_id}/products/{product_id}/refresh [post]
+func (h *WatchListHandler) RefreshProductHandler(c echo.Context) error {
+	taskID := contract.TaskID(strings.ToUpper(strings.TrimSpace(c.Param("task_id"))))
+	productID := strings.TrimSpace(c.Param("product_id"))
+	if taskID == "" || productID == "" {
+		return httputil.NewBadRequestError("task_id와 product_id는 필수 항목입니다")
+	}
+
+	if h.lookupFunc == nil || h.snapshotRecorder == nil {
+		return httputil.NewServiceUnavailableError("단건 실시간 반영 기능이 활성화되지 않았습니다")
+	}
+
+	ctx := c.Request().Context()
+	preview, err := h.lookupFunc(ctx, taskID, productID)
+	if err != nil {
+		if apperrors.Is(err, apperrors.InvalidInput) {
+			return httputil.NewBadRequestError(err.Error())
+		}
+
+		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
+			"task_id":    taskID,
+			"product_id": productID,
+			"error":      err,
+		}).Warn("단건 실시간 가격 확인 실패")
+
+		return httputil.NewBadRequestError("상품 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요")
+	}
+
+	result, err := h.snapshotRecorder.RecordProductSnapshot(ctx, taskID, contract.ProductSnapshotInput{
+		ProductID:       preview.ProductID,
+		Name:            preview.Name,
+		URL:             preview.URL,
+		ImageURL:        preview.ImageURL,
+		Price:           preview.Price,
+		DiscountedPrice: preview.DiscountedPrice,
+		EffectivePrice:  preview.EffectivePrice,
+		DiscountRate:    preview.DiscountRate,
+		IsUnavailable:   preview.IsUnavailable,
+	}, h.nowFunc().UTC())
+	if err != nil {
+		if errors.Is(err, contract.ErrPriceHistoryProductNotFound) {
+			return httputil.NewNotFoundError("이력 저장소에서 해당 상품을 찾을 수 없습니다")
+		}
+		if apperrors.Is(err, apperrors.InvalidInput) {
+			return httputil.NewBadRequestError(err.Error())
+		}
+
+		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
+			"task_id":    taskID,
+			"product_id": productID,
+			"error":      err,
+		}).Error("단건 실시간 가격 DB 반영 실패")
+
+		return httputil.NewInternalServerError("실시간 가격을 저장하는 중 오류가 발생했습니다")
+	}
+
+	applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
+		"task_id":    taskID,
+		"product_id": result.ProductID,
+		"updated":    result.Updated,
+		"reason":     result.Reason,
+	}).Info("대시보드에서 단건 실시간 가격 DB 반영 완료")
+
+	return c.JSON(http.StatusOK, response.DataResponse{
+		ResultCode: 0,
+		Message:    "성공",
+		Data: map[string]any{
+			"product_id": result.ProductID,
+			"updated":    result.Updated,
+			"reason":     result.Reason,
+			"preview":    preview,
+		},
+	})
+}
+
+// GetCollectionStatusHandler godoc
+// @Summary 가격 수집 작업 진행·실패 상태 조회
+// @Description 지정한 Task의 현재 수집 실행 여부와 최근 완료 결과(성공·실패 건수, 오류 사유)를 반환합니다. (세션 쿠키 인증 필요)
+// @Tags Watch List
+// @Produce json
+// @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
+// @Success 200 {object} response.DataResponse{data=contract.TaskExecutionStatus} "수집 실행 상태"
+// @Failure 400 {object} response.ErrorResponse "지원하지 않는 Task ID"
+// @Failure 401 {object} response.ErrorResponse "인증 필요"
+// @Router /api/v1/watch-list/{task_id}/status [get]
+func (h *WatchListHandler) GetCollectionStatusHandler(c echo.Context) error {
+	taskID := contract.TaskID(strings.ToUpper(strings.TrimSpace(c.Param("task_id"))))
+	if taskID == "" {
+		return httputil.NewBadRequestError("task_id는 필수 항목입니다")
+	}
+
+	commandID, _, ok := h.resolveRunTarget(taskID)
+	if !ok {
+		return httputil.NewBadRequestError("지원하지 않는 수집 대상 Task입니다")
+	}
+
+	var status *contract.TaskExecutionStatus
+	if h.statusProvider != nil {
+		status = h.statusProvider.GetTaskExecutionStatus(taskID, commandID)
+	}
+	if status == nil {
+		status = &contract.TaskExecutionStatus{
+			TaskID:    taskID,
+			CommandID: commandID,
+			Running:   false,
+			Status:    contract.TaskRunStatusIdle,
+		}
+	}
+
+	return c.JSON(http.StatusOK, response.DataResponse{
+		ResultCode: 0,
+		Message:    "성공",
+		Data:       status,
+	})
+}
+
+// UpdateProductPreferencesHandler godoc
+// @Summary 상품별 목표 구매가 및 태그 설정 변경
+// @Description 특정 상품의 목표 구매가(`target_price`)와 커스텀 분류 태그(`tags`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)
+// @Tags Watch List
+// @Accept json
+// @Produce json
+// @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
+// @Param product_id path string true "상품 코드" example(1001472412)
+// @Param request body ProductPreferencesRequest true "목표 구매가 또는 커스텀 태그 설정"
+// @Success 200 {object} response.DataResponse{data=contract.ProductPreferences} "저장된 상품 사용자 설정"
+// @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 유효성 검증 실패"
+// @Failure 401 {object} response.ErrorResponse "인증 필요"
+// @Failure 404 {object} response.ErrorResponse "존재하지 않는 상품"
+// @Failure 503 {object} response.ErrorResponse "설정 저장 기능 비활성화"
+// @Router /api/v1/watch-list/{task_id}/products/{product_id}/preferences [patch]
+func (h *WatchListHandler) UpdateProductPreferencesHandler(c echo.Context) error {
+	taskID := contract.TaskID(strings.ToUpper(strings.TrimSpace(c.Param("task_id"))))
+	productID := strings.TrimSpace(c.Param("product_id"))
+	if taskID == "" || productID == "" {
+		return httputil.NewBadRequestError("task_id와 product_id는 필수 항목입니다")
+	}
+
+	if h.prefStore == nil {
+		return httputil.NewServiceUnavailableError("상품 사용자 설정 저장 기능이 활성화되지 않았습니다")
+	}
+
+	req := new(ProductPreferencesRequest)
+	if err := c.Bind(req); err != nil {
+		return httputil.NewBadRequestError("요청 본문 형식이 올바르지 않습니다")
+	}
+	if req.TargetPrice == nil && req.Tags == nil {
+		return httputil.NewBadRequestError("target_price 또는 tags 중 하나 이상을 입력해주세요")
+	}
+
+	prefs, err := h.prefStore.UpdateProductPreferences(c.Request().Context(), taskID, productID, contract.ProductPreferencesUpdate{
+		TargetPrice: req.TargetPrice,
+		Tags:        req.Tags,
+	}, h.nowFunc().UTC())
+	if err != nil {
+		if errors.Is(err, contract.ErrPriceHistoryProductNotFound) {
+			return httputil.NewNotFoundError("해당 상품을 찾을 수 없습니다")
+		}
+		if apperrors.Is(err, apperrors.InvalidInput) {
+			return httputil.NewBadRequestError(err.Error())
+		}
+
+		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
+			"task_id":    taskID,
+			"product_id": productID,
+			"error":      err,
+		}).Error("상품 사용자 설정 저장 실패")
+
+		return httputil.NewInternalServerError("상품 설정 저장 중 오류가 발생했습니다")
+	}
+
+	return c.JSON(http.StatusOK, response.DataResponse{
+		ResultCode: 0,
+		Message:    "성공",
+		Data:       prefs,
 	})
 }
 

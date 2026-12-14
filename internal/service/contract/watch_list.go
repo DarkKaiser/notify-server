@@ -43,6 +43,25 @@ type ProductPreview struct {
 // ProductLookupFunc 상품 URL 또는 코드를 받아 쇼핑몰 페이지를 즉시 검증·조회하는 함수 타입입니다.
 type ProductLookupFunc func(ctx context.Context, taskID TaskID, rawProductInput string) (*ProductPreview, error)
 
+// ProductPreferencesUpdate 상품별 사용자 설정(목표 구매가, 커스텀 태그) 변경 요청입니다.
+type ProductPreferencesUpdate struct {
+	TargetPrice *int      `json:"target_price,omitempty"`
+	Tags        *[]string `json:"tags,omitempty"`
+}
+
+// ProductPreferences 저장된 상품별 목표 구매가 및 커스텀 태그 정보입니다.
+type ProductPreferences struct {
+	ProductID   string   `json:"product_id"`
+	TargetPrice int      `json:"target_price"`
+	Tags        []string `json:"tags"`
+}
+
+// ProductPreferenceStore 상품별 사용자 설정(목표 구매가, 커스텀 태그)을 영속화하는 선택적 인터페이스입니다.
+type ProductPreferenceStore interface {
+	// UpdateProductPreferences 특정 상품의 목표 구매가 또는 커스텀 태그를 갱신합니다.
+	UpdateProductPreferences(ctx context.Context, taskID TaskID, productID string, update ProductPreferencesUpdate, now time.Time) (*ProductPreferences, error)
+}
+
 // WatchListStore 감시 대상 상품 목록의 영속성 및 CSV 초기 마이그레이션을 관리하는 인터페이스입니다.
 type WatchListStore interface {
 	// HasImportedCSV 해당 Task의 최초 CSV 자동 가져오기가 이미 완료되었는지 반환합니다.

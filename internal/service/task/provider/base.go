@@ -127,6 +127,10 @@ type Base struct {
 	// startedAtMu startedAt 필드에 대한 동시 접근을 보호하는 읽기/쓰기 뮤텍스입니다.
 	startedAtMu sync.RWMutex
 
+	// outcomeMu executionOutcome 필드에 대한 동시 접근을 보호합니다.
+	outcomeMu        sync.RWMutex
+	executionOutcome ExecutionOutcome
+
 	// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 	// 비즈니스 로직 및 의존성
 	// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -157,7 +161,10 @@ type Base struct {
 }
 
 // 컴파일 타임에 인터페이스 구현 여부를 검증합니다.
-var _ Task = (*Base)(nil)
+var (
+	_ Task                     = (*Base)(nil)
+	_ ExecutionOutcomeReporter = (*Base)(nil)
+)
 
 // baseParams Base 구조체 초기화에 필요한 매개변수들을 그룹화한 구조체입니다.
 //
@@ -317,6 +324,44 @@ func (b *Base) Scraper() scraper.Scraper {
 	return b.scraper
 }
 
+// SetExecutionStats 실행 중 처리한 항목 수와 부분 실패 목록을 기록합니다.
+func (b *Base) SetExecutionStats(totalCount, successCount, failCount int, failedItems []string) {
+	b.outcomeMu.Lock()
+	defer b.outcomeMu.Unlock()
+
+	b.executionOutcome.TotalCount = totalCount
+	b.executionOutcome.SuccessCount = successCount
+	b.executionOutcome.FailCount = failCount
+	if len(failedItems) > 0 {
+		copied := make([]string, len(failedItems))
+		copy(copied, failedItems)
+		b.executionOutcome.FailedItems = copied
+	} else {
+		b.executionOutcome.FailedItems = nil
+	}
+}
+
+// ExecutionOutcome 작업 종료 후 기록된 실행 결과 메타데이터를 반환합니다.
+func (b *Base) ExecutionOutcome() ExecutionOutcome {
+	b.outcomeMu.RLock()
+	defer b.outcomeMu.RUnlock()
+
+	out := b.executionOutcome
+	if len(b.executionOutcome.FailedItems) > 0 {
+		out.FailedItems = make([]string, len(b.executionOutcome.FailedItems))
+		copy(out.FailedItems, b.executionOutcome.FailedItems)
+	}
+	return out
+}
+
+func (b *Base) setOutcomeResult(err error, canceled bool) {
+	b.outcomeMu.Lock()
+	defer b.outcomeMu.Unlock()
+
+	b.executionOutcome.Error = err
+	b.executionOutcome.Canceled = canceled
+}
+
 // Run Task의 전체 생명주기를 관리하는 메인 진입점입니다.
 //
 // 이 메서드는 Task 인터페이스의 핵심 메서드로서, Service 레이어에서 호출되어
@@ -341,6 +386,7 @@ func (b *Base) Run(ctx context.Context, notificationSender contract.Notification
 	// 이는 스케줄러가 Task를 큐에 넣었지만, 실행 전에 사용자가 취소한 경우 등에 해당합니다.
 	// 조기 종료(Early Exit)를 통해 불필요한 리소스 사용을 방지합니다.
 	if b.IsCanceled() {
+		b.setOutcomeResult(nil, true)
 		b.Log(component, applog.InfoLevel, "작업 실행 중단: 컨텍스트 취소 (시작 전)", nil, nil)
 		return
 	}
@@ -378,9 +424,12 @@ func (b *Base) Run(ctx context.Context, notificationSender contract.Notification
 	//   2. 사용자에게 에러 알림을 전송하여 작업 실패를 인지할 수 있도록 함
 	defer func() {
 		if r := recover(); r != nil {
+			panicErr := newErrRuntimePanic(r, b.id, b.commandID)
+			b.setOutcomeResult(panicErr, b.IsCanceled())
+
 			// 1단계: 패닉 정보를 즉시 로그에 기록합니다.
 			// 로깅은 가장 안전한 작업이므로 최우선으로 수행하여 패닉 원인을 보존합니다.
-			b.Log(component, applog.ErrorLevel, "작업 실행 중단: 런타임 패닉 발생", newErrRuntimePanic(r, b.id, b.commandID), applog.Fields{
+			b.Log(component, applog.ErrorLevel, "작업 실행 중단: 런타임 패닉 발생", panicErr, applog.Fields{
 				"panic": r,
 			})
 
@@ -437,6 +486,7 @@ func (b *Base) Run(ctx context.Context, notificationSender contract.Notification
 	// 검증 실패 시 에러를 반환하며, 이 경우 비즈니스 로직을 실행하지 않고 종료합니다.
 	previousSnapshot, err := b.prepareExecution(ctx, notificationSender)
 	if err != nil {
+		b.setOutcomeResult(err, b.IsCanceled())
 		return
 	}
 
@@ -448,6 +498,7 @@ func (b *Base) Run(ctx context.Context, notificationSender contract.Notification
 	// Storage Load 등의 준비 작업은 완료되었지만, 무거운 비즈니스 로직(execute)을
 	// 실행하기 전에 취소 상태를 확인하여 불필요한 CPU/네트워크 리소스 사용을 방지합니다.
 	if b.IsCanceled() {
+		b.setOutcomeResult(nil, true)
 		b.Log(component, applog.InfoLevel, "작업 실행 중단: 컨텍스트 취소 (준비 완료 후)", nil, nil)
 		return
 	}
@@ -463,6 +514,7 @@ func (b *Base) Run(ctx context.Context, notificationSender contract.Notification
 	//   - newSnapshot: 저장할 새로운 작업 결과 데이터 (nil이면 저장 생략)
 	//   - err: 실행 중 발생한 에러 (nil이면 성공)
 	message, newSnapshot, err := b.execute(ctx, previousSnapshot, notificationSender.SupportsHTML(b.notifierID))
+	b.setOutcomeResult(err, b.IsCanceled() || errors.Is(err, context.Canceled))
 
 	// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 	// 취소 확인 #3: 비즈니스 로직 실행 완료 후, 결과 처리 직전
