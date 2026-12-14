@@ -78,8 +78,8 @@ NotifyServer에 내장된 마켓컬리(`KURLY`) 상품 가격 추이 웹 대시�
 - **즉시 전체 수집 및 상태 모니터링**: 백그라운드 전체 수집 실행(가격 변동 시에만 텔레그램 알림 발송) 및 진행 상태·실패 항목 확인
 
 ### 4. 개인화 설정 · 내보내기 · 백업
-- 상품별 목표 구매가(`target_price`)와 커스텀 태그(`tags`)를 DB에 영속 저장
-- 즐겨찾기, 다크/라이트 테마, 키보드 단축키 지원
+- 상품별 목표 구매가(`target_price`), 커스텀 태그(`tags`), 즐겨찾기(`is_pinned`)를 DB에 영속 저장
+- 다크/라이트 테마, 키보드 단축키 지원
 - 상품 목록·변동 이력·비교 요약 CSV 내보내기, 차트 PNG 저장, 화면/개인화 설정 JSON 백업·복원
 
 ---
@@ -92,7 +92,7 @@ Pure Go SQLite(`modernc.org/sqlite`, `CGO_ENABLED=0`)를 사용하며 기본 경
 
 | 테이블 | 역할 |
 | ------ | ---- |
-| `products` | 상품별 최신 가격, 역대 최저/최고가, 목표가(`target_price`), 태그(`tags`), 실제 변동 시각(`last_changed_at`) 등 요약 정보 |
+| `products` | 상품별 최신 가격, 역대 최저/최고가, 목표가(`target_price`), 태그(`tags`), 즐겨찾기(`is_pinned`), 실제 변동 시각(`last_changed_at`) 등 요약 정보 |
 | `price_history` | 시계열 가격 변동 이력 포인트 (`initial`, `change`, `heartbeat`) |
 | `watch_list` | SQLite 기준 감시 대상 목록 (`enabled` 포함) |
 | `watch_list_meta` | 초기 CSV 자동 이관 완료 여부(`imported_from_csv`) 멱등성 플래그 |
@@ -105,7 +105,7 @@ Pure Go SQLite(`modernc.org/sqlite`, `CGO_ENABLED=0`)를 사용하며 기본 경
 | `change` | 정가·할인가·실구매가·할인율·판매 상태(`is_unavailable`) 중 하나라도 변동될 때마다 기록 |
 | `heartbeat` | 변동이 없더라도 KST(UTC+9) 기준 날짜가 바뀌면 하루 1회 기준점 기록 (차트 연속성 유지) |
 
-- **`last_changed_at` 분리 추적**: `products.last_changed_at`은 실제 변동(`change`) 시에만 갱신되어 일별 기준점(`heartbeat`)이나 최초 등록(`initial`)에 덮어씌워지지 않습니다. 기존 DB는 서버 기동 시 `last_changed_at` 백필 및 `target_price`·`tags` 컬럼 추가 마이그레이션이 자동 수행됩니다.
+- **`last_changed_at` 분리 추적**: `products.last_changed_at`은 실제 변동(`change`) 시에만 갱신되어 일별 기준점(`heartbeat`)이나 최초 등록(`initial`)에 덮어씌워지지 않습니다. 기존 DB는 서버 기동 시 `last_changed_at` 백필 및 `target_price`·`tags`·`is_pinned` 컬럼 추가 마이그레이션이 자동 수행됩니다.
 - **CSV 초기 1회 자동 이관**: 서버 기동 시 `watch_list_file` CSV의 감시 목록을 `watch_list` 테이블로 최초 1회 이관합니다. 완료 이후에는 SQLite가 기준 원본이 되며, 재시작 시 CSV를 다시 읽어 삭제한 상품이 복원되는 일을 방지합니다.
 
 ---
@@ -125,7 +125,7 @@ Pure Go SQLite(`modernc.org/sqlite`, `CGO_ENABLED=0`)를 사용하며 기본 경
 | 감시 관리 | POST | `/api/v1/watch-list/:task_id/products` | 새 감시 상품 등록 및 초기 이력 기록 |
 | 감시 관리 | POST | `/api/v1/watch-list/:task_id/products/:product_id/refresh` | 단건 실시간 가격 확인 및 DB 즉시 반영 |
 | 감시 관리 | PATCH | `/api/v1/watch-list/:task_id/products/:product_id` | 감시 중지(`false`) / 재개(`true`) 토글 |
-| 감시 관리 | PATCH | `/api/v1/watch-list/:task_id/products/:product_id/preferences` | 목표 구매가(`target_price`) 및 태그(`tags`) 저장 |
+| 감시 관리 | PATCH | `/api/v1/watch-list/:task_id/products/:product_id/preferences` | 목표 구매가(`target_price`), 태그(`tags`), 즐겨찾기(`is_pinned`) 저장 |
 | 감시 관리 | DELETE | `/api/v1/watch-list/:task_id/products/:product_id` | 감시 대상 제거 (`delete_history=true` 시 이력 삭제) |
 | 수집 제어 | POST | `/api/v1/watch-list/:task_id/run` | 백그라운드 전체 수집 즉시 실행 |
 | 수집 제어 | GET | `/api/v1/watch-list/:task_id/status` | 수집 실행 여부 및 최근 완료 결과·실패 항목 조회 |

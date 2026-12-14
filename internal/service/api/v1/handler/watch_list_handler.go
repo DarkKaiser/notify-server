@@ -594,14 +594,14 @@ func (h *WatchListHandler) GetCollectionStatusHandler(c echo.Context) error {
 }
 
 // UpdateProductPreferencesHandler godoc
-// @Summary 상품별 목표 구매가 및 태그 설정 변경
-// @Description 특정 상품의 목표 구매가(`target_price`)와 커스텀 분류 태그(`tags`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)
+// @Summary 상품별 목표 구매가·태그·즐겨찾기 설정 변경
+// @Description 특정 상품의 목표 구매가(`target_price`), 커스텀 분류 태그(`tags`), 즐겨찾기 고정 여부(`is_pinned`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)
 // @Tags Watch List
 // @Accept json
 // @Produce json
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param product_id path string true "상품 코드" example(1001472412)
-// @Param request body ProductPreferencesRequest true "목표 구매가 또는 커스텀 태그 설정"
+// @Param request body ProductPreferencesRequest true "목표 구매가, 커스텀 태그 또는 즐겨찾기 설정"
 // @Success 200 {object} response.DataResponse{data=contract.ProductPreferences} "저장된 상품 사용자 설정"
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 유효성 검증 실패"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
