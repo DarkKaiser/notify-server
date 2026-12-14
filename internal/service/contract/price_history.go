@@ -56,6 +56,8 @@ const (
 	ProductSortPriceAsc     ProductSortBy = "price_asc"
 	ProductSortPriceDesc    ProductSortBy = "price_desc"
 	ProductSortName         ProductSortBy = "name"
+	ProductSortPriceDrop    ProductSortBy = "price_drop"
+	ProductSortLowestGap    ProductSortBy = "lowest_gap"
 )
 
 // ProductSnapshotInput 수집 완료 시 이력 저장소에 전달하는 개별 상품 스냅샷입니다.
@@ -112,6 +114,8 @@ type ProductSummary struct {
 	IsWatched          bool       `json:"is_watched"`
 	InWatchList        bool       `json:"in_watch_list"`
 	IsLowestNow        bool       `json:"is_lowest_now"`
+	TargetPrice        int        `json:"target_price,omitempty"`
+	Tags               []string   `json:"tags,omitempty"`
 	LastChangedAt      *time.Time `json:"last_changed_at,omitempty"`
 	LastRecordedAt     time.Time  `json:"last_recorded_at"`
 	LastCheckedAt      time.Time  `json:"last_checked_at"`
@@ -162,6 +166,19 @@ type ProductHistoryResult struct {
 type PriceHistoryRecorder interface {
 	// RecordBatch 수집 사이클에서 확보한 상품 스냅샷 목록을 원자적 배치로 기록합니다.
 	RecordBatch(ctx context.Context, taskID TaskID, items []ProductSnapshotInput, recordedAt time.Time) error
+}
+
+// PriceSnapshotRecordResult 단건 상품 가격 스냅샷 저장 결과입니다.
+type PriceSnapshotRecordResult struct {
+	ProductID string            `json:"product_id"`
+	Updated   bool              `json:"updated"`
+	Reason    PriceRecordReason `json:"reason,omitempty"`
+}
+
+// PriceSnapshotRecorder 단건 상품의 실시간 가격 확인 결과를 이력 저장소에 즉시 반영하는 선택적 인터페이스입니다.
+type PriceSnapshotRecorder interface {
+	// RecordProductSnapshot 기존 상품의 최신 스냅샷을 감시 상태(is_watched) 변경 없이 즉시 기록합니다.
+	RecordProductSnapshot(ctx context.Context, taskID TaskID, item ProductSnapshotInput, recordedAt time.Time) (*PriceSnapshotRecordResult, error)
 }
 
 // PriceHistoryReader 대시보드 및 조회 API에서 가격 이력을 읽어오는 읽기 인터페이스입니다.

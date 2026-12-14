@@ -685,4 +685,56 @@ func TestRegisterDashboardRoutes_WatchListCRUDAndRun(t *testing.T) {
 	assert.Equal(t, contract.TaskCommandID("WatchProductPrice"), stubExec.submitted[0].CommandID)
 	assert.Equal(t, contract.NotifierID("kurly-tg"), stubExec.submitted[0].NotifierID)
 	assert.Equal(t, contract.TaskRunByScheduler, stubExec.submitted[0].RunBy)
+
+	// 9. 수집 상태 조회 (GET /status)
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/watch-list/KURLY/status", nil)
+	req.AddCookie(sessionCookie)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"status":"idle"`)
+
+	// 10. 단건 실시간 확인 및 DB 반영 (POST /products/:product_id/refresh)
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/watch-list/KURLY/products/1001472412/refresh", nil)
+	req.AddCookie(sessionCookie)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusNotFound, rec.Code) // 위에서 7번 단계로 완전 삭제되었으므로 404
+
+	// 다시 등록 후 단건 실시간 반영 성공 검증
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/watch-list/KURLY/products", bytes.NewReader(body))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.AddCookie(sessionCookie)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusCreated, rec.Code)
+
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/watch-list/KURLY/products/1001472412/refresh", nil)
+	req.AddCookie(sessionCookie)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"product_id":"1001472412"`)
+
+	// 11. 상품별 목표 구매가 및 커스텀 태그 저장 (PATCH /products/:product_id/preferences)
+	prefBody, _ := json.Marshal(map[string]any{
+		"target_price": 1800,
+		"tags":         []string{"소스", "자주구매"},
+	})
+	req = httptest.NewRequest(http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001472412/preferences", bytes.NewReader(prefBody))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.AddCookie(sessionCookie)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"target_price":1800`)
+	assert.Contains(t, rec.Body.String(), `"자주구매"`)
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/price-history/KURLY/products?status=watched", nil)
+	req.AddCookie(sessionCookie)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"target_price":1800`)
+	assert.Contains(t, rec.Body.String(), `"소스"`)
 }

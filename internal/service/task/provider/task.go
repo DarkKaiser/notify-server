@@ -42,6 +42,21 @@ type Task interface {
 	Run(ctx context.Context, notificationSender contract.NotificationSender)
 }
 
+// ExecutionOutcome 개별 Task 실행 종료 후 집계된 결과 메타데이터입니다.
+type ExecutionOutcome struct {
+	TotalCount   int
+	SuccessCount int
+	FailCount    int
+	FailedItems  []string
+	Error        error
+	Canceled     bool
+}
+
+// ExecutionOutcomeReporter 실행 결과를 Service 레이어에 보고하는 선택적 인터페이스입니다.
+type ExecutionOutcomeReporter interface {
+	ExecutionOutcome() ExecutionOutcome
+}
+
 // ExecuteFunc Task의 핵심 비즈니스 로직을 수행하는 함수 타입입니다.
 //
 // 이 함수는 가능한 한 순수 함수(Pure Function)에 가깝게 구현되어야 합니다.

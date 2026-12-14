@@ -143,3 +143,66 @@ func TestStore_ImageURLPersistenceAndPreservation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://product-image.kurly.com/sample/5001.jpg", res.Product.ImageURL)
 }
+
+func TestStore_ProductPreferences_UpdateAndPreservation(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	taskID := contract.TaskID("KURLY")
+	t0 := time.Date(2026, 4, 3, 10, 0, 0, 0, kstLocation)
+
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{
+			ProductID:       "7001",
+			Name:            "서울우유 1L",
+			URL:             "https://www.kurly.com/goods/7001",
+			Price:           3200,
+			DiscountedPrice: 2900,
+			EffectivePrice:  2900,
+			DiscountRate:    9,
+		},
+	}, t0))
+
+	target := 2700
+	tags := []string{" #유제품 ", "자주구매", "유제품", ""}
+	prefs, err := store.UpdateProductPreferences(ctx, taskID, "7001", contract.ProductPreferencesUpdate{
+		TargetPrice: &target,
+		Tags:        &tags,
+	}, t0.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 2700, prefs.TargetPrice)
+	assert.Equal(t, []string{"유제품", "자주구매"}, prefs.Tags)
+
+	// 이후 수집 배치가 돌더라도 target_price와 tags가 보존되어야 함
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{
+			ProductID:       "7001",
+			Name:            "서울우유 1L",
+			URL:             "https://www.kurly.com/goods/7001",
+			Price:           3200,
+			DiscountedPrice: 2600,
+			EffectivePrice:  2600,
+			DiscountRate:    18,
+		},
+	}, t0.Add(2*time.Minute)))
+
+	listRes, err := store.ListProducts(ctx, contract.ProductListFilter{TaskID: taskID})
+	require.NoError(t, err)
+	require.Len(t, listRes.Products, 1)
+	assert.Equal(t, 2700, listRes.Products[0].TargetPrice)
+	assert.Equal(t, []string{"유제품", "자주구매"}, listRes.Products[0].Tags)
+
+	// 부분 업데이트(목표가만 0으로 해제 시 태그 유지)
+	zero := 0
+	prefs, err = store.UpdateProductPreferences(ctx, taskID, "7001", contract.ProductPreferencesUpdate{
+		TargetPrice: &zero,
+	}, t0.Add(3*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, 0, prefs.TargetPrice)
+	assert.Equal(t, []string{"유제품", "자주구매"}, prefs.Tags)
+
+	// 존재하지 않는 상품 -> ErrPriceHistoryProductNotFound
+	_, err = store.UpdateProductPreferences(ctx, taskID, "999999", contract.ProductPreferencesUpdate{
+		TargetPrice: &target,
+	}, t0)
+	assert.True(t, errors.Is(err, contract.ErrPriceHistoryProductNotFound))
+}

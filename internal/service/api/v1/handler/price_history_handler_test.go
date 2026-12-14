@@ -140,6 +140,24 @@ func TestPriceHistoryHandler_ListProductsHandler(t *testing.T) {
 			},
 		},
 		{
+			name:           "성공: 명시적 sort 파라미터 전달 (price_drop, lowest_gap)",
+			taskIDParam:    "KURLY",
+			queryString:    "?sort=price_drop",
+			expectedStatus: http.StatusOK,
+			verifyFilter: func(t *testing.T, got contract.ProductListFilter) {
+				assert.Equal(t, contract.ProductSortPriceDrop, got.SortBy)
+			},
+		},
+		{
+			name:           "성공: 명시적 sort 파라미터 전달 (lowest_gap)",
+			taskIDParam:    "KURLY",
+			queryString:    "?sort=lowest_gap",
+			expectedStatus: http.StatusOK,
+			verifyFilter: func(t *testing.T, got contract.ProductListFilter) {
+				assert.Equal(t, contract.ProductSortLowestGap, got.SortBy)
+			},
+		},
+		{
 			name:           "성공: 명시적 status 파라미터 전달 (unwatched)",
 			taskIDParam:    "KURLY",
 			queryString:    "?status=unwatched",

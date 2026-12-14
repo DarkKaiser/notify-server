@@ -3,17 +3,22 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
 	"github.com/darkkaiser/notify-server/internal/service/contract"
 )
 
-// 컴파일 타임에 WatchListStore 인터페이스 구현 여부를 검증합니다.
-var _ contract.WatchListStore = (*Store)(nil)
+// 컴파일 타임에 WatchListStore 및 ProductPreferenceStore 인터페이스 구현 여부를 검증합니다.
+var (
+	_ contract.WatchListStore         = (*Store)(nil)
+	_ contract.ProductPreferenceStore = (*Store)(nil)
+)
 
 // HasImportedCSV 해당 Task의 최초 CSV 자동 가져오기가 이미 완료되었는지 반환합니다.
 func (s *Store) HasImportedCSV(ctx context.Context, taskID contract.TaskID) (bool, error) {
@@ -555,4 +560,118 @@ func (s *Store) RemoveWatchItem(ctx context.Context, taskID contract.TaskID, pro
 	}
 
 	return nil
+}
+
+const (
+	maxProductTagsCount  = 10
+	maxProductTagRunes   = 24
+	maxTargetPriceAmount = 100_000_000
+)
+
+// UpdateProductPreferences 특정 상품의 목표 구매가 또는 커스텀 태그를 갱신합니다.
+func (s *Store) UpdateProductPreferences(
+	ctx context.Context,
+	taskID contract.TaskID,
+	productID string,
+	update contract.ProductPreferencesUpdate,
+	now time.Time,
+) (*contract.ProductPreferences, error) {
+	productID = strings.TrimSpace(productID)
+	if strings.TrimSpace(string(taskID)) == "" || productID == "" {
+		return nil, apperrors.New(apperrors.InvalidInput, "taskID와 productID는 필수입니다")
+	}
+	if update.TargetPrice == nil && update.Tags == nil {
+		return nil, apperrors.New(apperrors.InvalidInput, "target_price 또는 tags 중 하나 이상을 입력해주세요")
+	}
+	if update.TargetPrice != nil && (*update.TargetPrice < 0 || *update.TargetPrice > maxTargetPriceAmount) {
+		return nil, apperrors.New(apperrors.InvalidInput, "목표 구매가는 0원 이상 1억원 이하로 입력해주세요")
+	}
+
+	var normalizedTags []string
+	if update.Tags != nil {
+		normalizedTags = normalizeTagSlice(*update.Tags)
+		if len(normalizedTags) > maxProductTagsCount {
+			return nil, apperrors.New(apperrors.InvalidInput, fmt.Sprintf("태그는 최대 %d개까지 등록할 수 있습니다", maxProductTagsCount))
+		}
+		for _, tag := range normalizedTags {
+			if utf8.RuneCountInString(tag) > maxProductTagRunes {
+				return nil, apperrors.New(apperrors.InvalidInput, fmt.Sprintf("각 태그는 최대 %d자까지 입력할 수 있습니다", maxProductTagRunes))
+			}
+		}
+	}
+
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	nowUnix := now.Unix()
+
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 변경 트랜잭션 시작 실패")
+	}
+	defer func() {
+		_ = tx.Rollback()
+	}()
+
+	var (
+		curTargetPrice int
+		curTagsRaw     string
+	)
+	err = tx.QueryRowContext(ctx, `
+		SELECT target_price, tags
+		FROM products
+		WHERE task_id = ? AND product_id = ?
+	`, string(taskID), productID).Scan(&curTargetPrice, &curTagsRaw)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, contract.ErrPriceHistoryProductNotFound
+		}
+		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 조회 실패")
+	}
+
+	nextTargetPrice := curTargetPrice
+	if update.TargetPrice != nil {
+		nextTargetPrice = *update.TargetPrice
+	}
+
+	nextTags := parseTagsColumn(curTagsRaw)
+	if update.Tags != nil {
+		nextTags = normalizedTags
+	}
+
+	var tagsEncoded string
+	if len(nextTags) > 0 {
+		rawBytes, err := json.Marshal(nextTags)
+		if err != nil {
+			return nil, apperrors.Wrap(err, apperrors.System, "태그 직렬화 실패")
+		}
+		tagsEncoded = string(rawBytes)
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE products
+		SET target_price = ?, tags = ?, updated_at = ?
+		WHERE task_id = ? AND product_id = ?
+	`, nextTargetPrice, tagsEncoded, nowUnix, string(taskID), productID); err != nil {
+		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 저장 실패")
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 변경 트랜잭션 커밋 실패")
+	}
+
+	if nextTags == nil {
+		nextTags = []string{}
+	}
+
+	return &contract.ProductPreferences{
+		ProductID:   productID,
+		TargetPrice: nextTargetPrice,
+		Tags:        nextTags,
+	}, nil
 }

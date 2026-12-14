@@ -129,7 +129,10 @@ func registerWatchListRoutes(v1Group *echo.Group, watchListHandler *handler.Watc
 	watchGroup := v1Group.Group("/watch-list", authMiddleware)
 	watchGroup.POST("/:task_id/lookup", watchListHandler.LookupProductHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
 	watchGroup.POST("/:task_id/products", watchListHandler.AddProductHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
+	watchGroup.POST("/:task_id/products/:product_id/refresh", watchListHandler.RefreshProductHandler)
 	watchGroup.PATCH("/:task_id/products/:product_id", watchListHandler.ToggleProductHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
+	watchGroup.PATCH("/:task_id/products/:product_id/preferences", watchListHandler.UpdateProductPreferencesHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
 	watchGroup.DELETE("/:task_id/products/:product_id", watchListHandler.RemoveProductHandler)
 	watchGroup.POST("/:task_id/run", watchListHandler.RunCollectionHandler)
+	watchGroup.GET("/:task_id/status", watchListHandler.GetCollectionStatusHandler)
 }

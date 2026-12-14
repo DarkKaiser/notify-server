@@ -69,7 +69,14 @@ type Service struct {
 
 	running   bool
 	runningMu sync.Mutex
+
+	// statusMu executionStatuses 맵에 대한 동시 접근을 보호합니다.
+	statusMu          sync.RWMutex
+	executionStatuses map[string]contract.TaskExecutionStatus
 }
+
+// 컴파일 타임에 TaskStatusProvider 인터페이스 구현 여부를 검증합니다.
+var _ contract.TaskStatusProvider = (*Service)(nil)
 
 // NewService Task 서비스를 생성합니다.
 func NewService(appConfig *config.AppConfig, idGenerator contract.IDGenerator, taskResultStore contract.TaskResultStore) *Service {
@@ -97,6 +104,8 @@ func NewService(appConfig *config.AppConfig, idGenerator contract.IDGenerator, t
 
 		running:   false,
 		runningMu: sync.Mutex{},
+
+		executionStatuses: make(map[string]contract.TaskExecutionStatus),
 	}
 }
 
@@ -312,6 +321,7 @@ func (s *Service) handleTaskDone(instanceID contract.TaskInstanceID) {
 		}).Debug("Task 완료 성공: 작업 정상 종료")
 
 		delete(s.tasks, instanceID)
+		s.recordTaskFinished(task)
 	} else {
 		applog.WithComponentAndFields(component, applog.Fields{
 			"instance_id":        instanceID,
@@ -583,6 +593,7 @@ func (s *Service) registerAndRunTask(serviceStopCtx context.Context, req *contra
 
 	// 단일 스레드 안전성 보장: 락 없이 맵에 원자적으로 등록합니다.
 	s.tasks[instanceID] = task
+	s.recordTaskStarted(req.TaskID, req.CommandID)
 
 	// =====================================================================
 	// [단계 4] Task 실행
@@ -700,5 +711,100 @@ func (s *Service) Cancel(instanceID contract.TaskInstanceID) (err error) {
 
 	default:
 		return ErrCancelQueueFull
+	}
+}
+
+func taskStatusKey(taskID contract.TaskID, commandID contract.TaskCommandID) string {
+	return string(taskID) + ":" + string(commandID)
+}
+
+func (s *Service) recordTaskStarted(taskID contract.TaskID, commandID contract.TaskCommandID) {
+	now := time.Now().UTC()
+
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+
+	if s.executionStatuses == nil {
+		s.executionStatuses = make(map[string]contract.TaskExecutionStatus)
+	}
+	s.executionStatuses[taskStatusKey(taskID, commandID)] = contract.TaskExecutionStatus{
+		TaskID:    taskID,
+		CommandID: commandID,
+		Running:   true,
+		Status:    contract.TaskRunStatusRunning,
+		StartedAt: &now,
+	}
+}
+
+func (s *Service) recordTaskFinished(t provider.Task) {
+	now := time.Now().UTC()
+	key := taskStatusKey(t.ID(), t.CommandID())
+
+	s.statusMu.Lock()
+	defer s.statusMu.Unlock()
+
+	if s.executionStatuses == nil {
+		s.executionStatuses = make(map[string]contract.TaskExecutionStatus)
+	}
+
+	prev := s.executionStatuses[key]
+	next := contract.TaskExecutionStatus{
+		TaskID:     t.ID(),
+		CommandID:  t.CommandID(),
+		Running:    false,
+		StartedAt:  prev.StartedAt,
+		FinishedAt: &now,
+	}
+
+	if reporter, ok := t.(provider.ExecutionOutcomeReporter); ok {
+		outcome := reporter.ExecutionOutcome()
+		next.TotalCount = outcome.TotalCount
+		next.SuccessCount = outcome.SuccessCount
+		next.FailCount = outcome.FailCount
+		if len(outcome.FailedItems) > 10 {
+			next.FailedItems = outcome.FailedItems[:10]
+		} else {
+			next.FailedItems = outcome.FailedItems
+		}
+
+		switch {
+		case outcome.Canceled || t.IsCanceled():
+			next.Status = contract.TaskRunStatusCanceled
+		case outcome.Error != nil:
+			next.Status = contract.TaskRunStatusFailed
+			next.ErrorMessage = outcome.Error.Error()
+		case outcome.FailCount > 0:
+			next.Status = contract.TaskRunStatusPartialFailure
+		default:
+			next.Status = contract.TaskRunStatusSuccess
+		}
+	} else if t.IsCanceled() {
+		next.Status = contract.TaskRunStatusCanceled
+	} else {
+		next.Status = contract.TaskRunStatusSuccess
+	}
+
+	s.executionStatuses[key] = next
+}
+
+// GetTaskExecutionStatus 지정한 Task/Command의 현재 실행 상태와 최근 완료 결과를 반환합니다.
+func (s *Service) GetTaskExecutionStatus(taskID contract.TaskID, commandID contract.TaskCommandID) *contract.TaskExecutionStatus {
+	s.statusMu.RLock()
+	defer s.statusMu.RUnlock()
+
+	if st, exists := s.executionStatuses[taskStatusKey(taskID, commandID)]; exists {
+		copied := st
+		if len(st.FailedItems) > 0 {
+			copied.FailedItems = make([]string, len(st.FailedItems))
+			copy(copied.FailedItems, st.FailedItems)
+		}
+		return &copied
+	}
+
+	return &contract.TaskExecutionStatus{
+		TaskID:    taskID,
+		CommandID: commandID,
+		Running:   false,
+		Status:    contract.TaskRunStatusIdle,
 	}
 }

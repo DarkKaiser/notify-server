@@ -523,3 +523,116 @@ func TestStore_MigrateLastChangedAt_BackfillsFromPriceHistory(t *testing.T) {
 	require.NotNil(t, hist.Product.LastChangedAt)
 	assert.Equal(t, tChange2, hist.Product.LastChangedAt.Unix())
 }
+
+func TestStore_ListProducts_PriceDropAndLowestGapSort(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	taskID := contract.TaskID("KURLY")
+	t1 := time.Date(2026, 2, 1, 10, 0, 0, 0, kstLocation)
+	t2 := time.Date(2026, 2, 2, 10, 0, 0, 0, kstLocation)
+
+	// 초기 스냅샷: P1(10000, lowest=8000), P2(10000, lowest=5000), P3(10000, lowest=10000)
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{ProductID: "P1", Name: "소폭하락 상품", Price: 10000, EffectivePrice: 10000, LowestPrice: 8000, LowestPriceAt: t1.Add(-24 * time.Hour)},
+		{ProductID: "P2", Name: "대폭하락 상품", Price: 10000, EffectivePrice: 10000, LowestPrice: 5000, LowestPriceAt: t1.Add(-24 * time.Hour)},
+		{ProductID: "P3", Name: "변동없음 최저가 상품", Price: 10000, EffectivePrice: 10000, LowestPrice: 10000, LowestPriceAt: t1},
+	}, t1))
+
+	// 변동: P1은 1000원 하락(9000, lowest 8000 대비 +12.5%), P2는 3000원 하락(7000, lowest 5000 대비 +40%), P3는 유지(10000, lowest 10000 대비 0%)
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{ProductID: "P1", Name: "소폭하락 상품", Price: 10000, DiscountedPrice: 9000, EffectivePrice: 9000, DiscountRate: 10},
+		{ProductID: "P2", Name: "대폭하락 상품", Price: 10000, DiscountedPrice: 7000, EffectivePrice: 7000, DiscountRate: 30},
+		{ProductID: "P3", Name: "변동없음 최저가 상품", Price: 10000, EffectivePrice: 10000},
+	}, t2))
+
+	dropRes, err := store.ListProducts(ctx, contract.ProductListFilter{
+		TaskID: taskID,
+		Status: contract.ProductStatusWatched,
+		SortBy: contract.ProductSortPriceDrop,
+	})
+	require.NoError(t, err)
+	require.Len(t, dropRes.Products, 3)
+	assert.Equal(t, "P2", dropRes.Products[0].ProductID)
+	assert.Equal(t, "P1", dropRes.Products[1].ProductID)
+	assert.Equal(t, "P3", dropRes.Products[2].ProductID)
+
+	gapRes, err := store.ListProducts(ctx, contract.ProductListFilter{
+		TaskID: taskID,
+		Status: contract.ProductStatusWatched,
+		SortBy: contract.ProductSortLowestGap,
+	})
+	require.NoError(t, err)
+	require.Len(t, gapRes.Products, 3)
+	assert.Equal(t, "P3", gapRes.Products[0].ProductID) // 0%
+	assert.Equal(t, "P1", gapRes.Products[1].ProductID) // +12.5%
+	assert.Equal(t, "P2", gapRes.Products[2].ProductID) // +40%
+}
+
+func TestStore_RecordProductSnapshot(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	taskID := contract.TaskID("KURLY")
+	t1 := time.Date(2026, 3, 1, 10, 0, 0, 0, kstLocation)
+	t2 := time.Date(2026, 3, 1, 14, 0, 0, 0, kstLocation)
+	t3 := time.Date(2026, 3, 1, 16, 0, 0, 0, kstLocation)
+
+	// 1. 존재하지 않는 상품은 ErrPriceHistoryProductNotFound 반환
+	_, err := store.RecordProductSnapshot(ctx, taskID, contract.ProductSnapshotInput{
+		ProductID:      "9999",
+		Price:          10000,
+		EffectivePrice: 10000,
+	}, t1)
+	require.ErrorIs(t, err, contract.ErrPriceHistoryProductNotFound)
+
+	// 2. 기존 상품 등록 후 감시 중지(is_watched=0) 상태로 전환
+	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
+		{
+			ProductID:      "1001",
+			Name:           "유기농 달걀 10구",
+			URL:            "https://www.kurly.com/goods/1001",
+			Price:          6000,
+			EffectivePrice: 6000,
+		},
+	}, t1))
+	require.NoError(t, store.RecordBatch(ctx, taskID, nil, t1))
+
+	// 3. 동일 날 변동 없이 단건 스냅샷 반영 -> Updated=false, last_checked_at만 갱신, is_watched=0 유지
+	resNoChange, err := store.RecordProductSnapshot(ctx, taskID, contract.ProductSnapshotInput{
+		ProductID:      "1001",
+		Name:           "유기농 달걀 10구",
+		URL:            "https://www.kurly.com/goods/1001",
+		Price:          6000,
+		EffectivePrice: 6000,
+	}, t2)
+	require.NoError(t, err)
+	assert.False(t, resNoChange.Updated)
+	assert.Empty(t, resNoChange.Reason)
+
+	hist, err := store.GetProductHistory(ctx, contract.PriceHistoryQuery{TaskID: taskID, ProductID: "1001"})
+	require.NoError(t, err)
+	assert.False(t, hist.Product.IsWatched)
+	assert.Equal(t, t2.Unix(), hist.Product.LastCheckedAt.Unix())
+	assert.Len(t, hist.History, 1)
+
+	// 4. 가격 하락 반영 -> Updated=true, Reason='change', lowest_price 갱신, is_watched=0 그대로 보존
+	resChange, err := store.RecordProductSnapshot(ctx, taskID, contract.ProductSnapshotInput{
+		ProductID:       "1001",
+		Name:            "유기농 달걀 10구",
+		URL:             "https://www.kurly.com/goods/1001",
+		Price:           6000,
+		DiscountedPrice: 4800,
+		EffectivePrice:  4800,
+		DiscountRate:    20,
+	}, t3)
+	require.NoError(t, err)
+	assert.True(t, resChange.Updated)
+	assert.Equal(t, contract.PriceRecordReasonChange, resChange.Reason)
+
+	hist, err = store.GetProductHistory(ctx, contract.PriceHistoryQuery{TaskID: taskID, ProductID: "1001"})
+	require.NoError(t, err)
+	assert.False(t, hist.Product.IsWatched)
+	assert.Equal(t, 4800, hist.Product.EffectivePrice)
+	assert.Equal(t, 4800, hist.Product.LowestPrice)
+	require.Len(t, hist.History, 2)
+	assert.Equal(t, contract.PriceRecordReasonChange, hist.History[1].Reason)
+}

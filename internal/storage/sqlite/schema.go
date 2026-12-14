@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS products (
 	highest_price_at     INTEGER NOT NULL DEFAULT 0,
 	is_unavailable       INTEGER NOT NULL DEFAULT 0,
 	is_watched           INTEGER NOT NULL DEFAULT 1,
+	target_price         INTEGER NOT NULL DEFAULT 0,
+	tags                 TEXT    NOT NULL DEFAULT '',
 	last_changed_at      INTEGER NOT NULL DEFAULT 0,
 	last_recorded_at     INTEGER NOT NULL DEFAULT 0,
 	last_checked_at      INTEGER NOT NULL DEFAULT 0,
@@ -74,6 +76,10 @@ func initSchema(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 
+	if err := migrateProductPreferences(ctx, db); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -118,6 +124,32 @@ func migrateLastChangedAt(ctx context.Context, db *sql.DB) error {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("last_changed_at 마이그레이션 커밋 실패: %w", err)
+	}
+
+	return nil
+}
+
+// migrateProductPreferences 기존 DB의 products 테이블에 target_price, tags 컬럼이 없으면 추가합니다.
+func migrateProductPreferences(ctx context.Context, db *sql.DB) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{name: "target_price", ddl: "ALTER TABLE products ADD COLUMN target_price INTEGER NOT NULL DEFAULT 0"},
+		{name: "tags", ddl: "ALTER TABLE products ADD COLUMN tags TEXT NOT NULL DEFAULT ''"},
+	}
+
+	for _, col := range columns {
+		exists, err := hasTableColumn(ctx, db, "products", col.name)
+		if err != nil {
+			return fmt.Errorf("products.%s 컬럼 확인 실패: %w", col.name, err)
+		}
+		if exists {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, col.ddl); err != nil {
+			return fmt.Errorf("products.%s 컬럼 추가 실패: %w", col.name, err)
+		}
 	}
 
 	return nil

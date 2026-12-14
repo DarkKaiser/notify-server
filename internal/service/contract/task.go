@@ -1,6 +1,42 @@
 package contract
 
-import "context"
+import (
+	"context"
+	"time"
+)
+
+// TaskRunStatus 작업의 현재 실행 상태를 나타냅니다.
+type TaskRunStatus string
+
+const (
+	TaskRunStatusIdle           TaskRunStatus = "idle"
+	TaskRunStatusRunning        TaskRunStatus = "running"
+	TaskRunStatusSuccess        TaskRunStatus = "success"
+	TaskRunStatusPartialFailure TaskRunStatus = "partial_failure"
+	TaskRunStatusFailed         TaskRunStatus = "failed"
+	TaskRunStatusCanceled       TaskRunStatus = "canceled"
+)
+
+// TaskExecutionStatus 대시보드 등에 노출되는 Task의 현재 실행 여부 및 최근 완료 결과 요약입니다.
+type TaskExecutionStatus struct {
+	TaskID       TaskID        `json:"task_id"`
+	CommandID    TaskCommandID `json:"command_id"`
+	Running      bool          `json:"running"`
+	Status       TaskRunStatus `json:"status"`
+	StartedAt    *time.Time    `json:"started_at,omitempty"`
+	FinishedAt   *time.Time    `json:"finished_at,omitempty"`
+	TotalCount   int           `json:"total_count"`
+	SuccessCount int           `json:"success_count"`
+	FailCount    int           `json:"fail_count"`
+	FailedItems  []string      `json:"failed_items,omitempty"`
+	ErrorMessage string        `json:"error_message,omitempty"`
+}
+
+// TaskStatusProvider Task의 현재 실행 상태와 최근 완료 결과를 조회하는 선택적 인터페이스입니다.
+type TaskStatusProvider interface {
+	// GetTaskExecutionStatus 지정한 Task/Command의 현재 및 최근 실행 상태를 반환합니다.
+	GetTaskExecutionStatus(taskID TaskID, commandID TaskCommandID) *TaskExecutionStatus
+}
 
 // TaskSubmitter 새로운 작업을 시스템에 등록하는 인터페이스입니다.
 type TaskSubmitter interface {
