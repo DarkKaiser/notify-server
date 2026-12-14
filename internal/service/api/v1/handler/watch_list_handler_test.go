@@ -1086,7 +1086,7 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"target_price":12000`)
 	})
 
-	t.Run("실패: target_price와 tags 모두 누락 (400)", func(t *testing.T) {
+	t.Run("실패: target_price, tags, is_pinned 모두 누락 (400)", func(t *testing.T) {
 		t.Parallel()
 
 		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
@@ -1097,7 +1097,7 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 		c.SetParamValues("KURLY", "1001")
 
 		err := h.UpdateProductPreferencesHandler(c)
-		assertHTTPError(t, err, http.StatusBadRequest, "target_price 또는 tags 중 하나 이상을 입력해주세요")
+		assertHTTPError(t, err, http.StatusBadRequest, "target_price, tags, is_pinned 중 하나 이상을 입력해주세요")
 	})
 
 	t.Run("실패: prefStore 미주입 (503)", func(t *testing.T) {

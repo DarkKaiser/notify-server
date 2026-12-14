@@ -4,7 +4,12 @@
     {
       "label": "go generate",
       "type": "shell",
-      "command": "go generate ./...",
+      "command": "go generate ./...; swag init -g cmd/notify-server/main.go",
+      "options": {
+        "shell": {
+          "executable": "powershell.exe"
+        }
+      },
       "problemMatcher": [],
       "group": {
         "kind": "build",
@@ -20,7 +25,12 @@
     {
       "label": "build (with generate)",
       "type": "shell",
-      "command": "go generate ./... && go build -o notify-server ./cmd/notify-server",
+      "command": "go generate ./...; swag init -g cmd/notify-server/main.go; go build -o notify-server ./cmd/notify-server",
+      "options": {
+        "shell": {
+          "executable": "powershell.exe"
+        }
+      },
       "problemMatcher": ["$go"],
       "group": {
         "kind": "build",
@@ -36,7 +46,12 @@
     {
       "label": "test (with generate)",
       "type": "shell",
-      "command": "go generate ./... && go test ./... -v",
+      "command": "go generate ./...; swag init -g cmd/notify-server/main.go; go test ./... -v",
+      "options": {
+        "shell": {
+          "executable": "powershell.exe"
+        }
+      },
       "problemMatcher": ["$go"],
       "group": {
         "kind": "test",

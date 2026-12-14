@@ -25,15 +25,16 @@
 
 ## 주요 기능
 
-### 알림 시스템
+### 알림 시스템 & 텔레그램 봇 제어
 
-- 텔레그램 봇 연동 (확장 가능한 구조)
-- REST API를 통한 외부 애플리케이션 연동
+- **텔레그램 봇 연동**: Long Polling 기반 양방향 통신(알림 발송 + 원격 작업 실행·취소) 및 확장 가능한 Notifier 팩토리 구조
+- **텔레그램 원격 명령어**: `notifier.usable: true`인 모든 Task Command가 `/{task}_{command}` 형식으로 자동 등록되며, `/help` 목록 조회 및 `/cancel_{instanceID}` 작업 취소 지원
+- **외부 애플리케이션 연동**: App Key 기반 REST API 및 공식 Go 클라이언트 SDK(`pkg/notify`) 제공
 
 ### 스케줄링
 
-- Cron 표현식 기반 작업 스케줄링
-- 정기적인 자동 실행
+- `robfig/cron` v3 기반 **6필드** Cron 표현식 작업 스케줄링
+- 정기 자동 실행, 수동 실행(텔레그램 봇 / 웹 대시보드), 작업 인스턴스별 취소 지원
 
 ### 웹 스크래핑 & 외부 연동
 
@@ -43,13 +44,12 @@
 
 ### 가격 추이 웹 대시보드
 
-- **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`)에 상품별 정가·할인가·실구매가·할인율·판매 상태 이력을 누적 저장하고, 기간별(`7일`~`전체`) 계단형 그래프·드래그 구간 확대·판매 종료 구간 음영 및 다중 상품(`2~4개`) 가격 비교 지원
-- **3종 보기 및 24시간 브리핑**: 좌측 목록+우측 상세(`상세`), 전체 컬럼 정렬·Sticky 열(`표`), 날짜별 변동 타임라인(`피드`) 보기 전환과 최근 24시간 가격 변동·목표가 도달 브리핑 칩 제공
-- **실제 변동 시각 기반 정렬 및 표시**: 가격·할인율·판매 상태(`is_unavailable`) 변동 시에만 갱신되는 `last_changed_at`을 일별 기준점(`heartbeat`)과 분리 추적하여 `'최근 변동순'` 정렬과 상품 카드·상세 헤더에 최근 변동 일시를 정확하게 표시 (기존 DB 자동 마이그레이션·백필 지원)
-- **감시 대상 및 개인화 관리**: 웹 대시보드(`/dashboard/kurly`)에서 단건·일괄 등록(URL/코드, CSV/TXT), 단건·일괄 실시간 가격 갱신, 감시 중지/재개(실행 취소 지원), 제거(이력 보관/완전 삭제 선택), 상품별 목표 구매가·커스텀 태그·즐겨찾기, 다중 선택 일괄 작업, 즉시 수집 실행 및 실패 항목 재확인 지원
-- **데이터 내보내기 및 백업**: 상품 목록·변동 이력·비교 요약 CSV 내보내기, 차트 PNG 저장, 즐겨찾기·목표가·태그·화면 설정 JSON 백업/복원 및 다크/라이트 테마·키보드 단축키 지원
-- **단일 바이너리 내장**: `go:embed` + Chart.js v4 로컬 번들로 별도 프론트엔드 서버나 외부 CDN 없이 동작
-- **세션 인증 보호**: 아이디·비밀번호(`bcrypt` 해시 지원) 기반 `HttpOnly; SameSite=Strict` 서명 쿠키 인증 및 아이디 저장 기능
+- **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`) 기반 계단형 가격 추이 그래프(`7d`~`all`), 드래그 확대, 판매 종료 음영, 다중 상품(`2~4개`) 비교 및 `상세`/`표`/`피드` 3종 보기 제공
+- **실제 변동 시각 분리 추적**: 일별 기준점(`heartbeat`)과 실제 가격·상태 변동(`change`)을 분리 추적(`last_changed_at`)해 최근 변동순 정렬과 변동 일시를 정확하게 표시
+- **감시 대상 관리 및 즉시 수집**: 웹 대시보드(`/dashboard/kurly`)에서 단건·일괄 상품 등록, 단건·일괄 실시간 가격 갱신, 감시 중지/재개/제거, 목표 구매가·커스텀 태그·즐겨찾기 설정, 백그라운드 즉시 수집 실행 및 CSV/PNG/JSON 내보내기 지원
+- **단일 바이너리 내장 & 세션 인증**: `go:embed` + Chart.js v4.4.8 로컬 번들로 별도 프론트엔드 서버 없이 동작하며, `bcrypt` 지원 로그인 및 7일 유효 HMAC-SHA256 `HttpOnly; SameSite=Strict` 세션 쿠키로 보호
+
+자세한 대시보드 기능과 SQLite 저장 정책은 [DASHBOARD.md](docs/DASHBOARD.md)를 참조하세요.
 
 ### 모니터링
 
@@ -60,7 +60,7 @@
 
 ```mermaid
 graph TD
-    User[User / External App] -->|HTTP Request| API[Notify API]
+    User[User / External App] -->|HTTP Request / pkg/notify| API[Notify API]
     Browser[Web Browser] -->|"/dashboard/kurly & Session Cookie"| API
     Scheduler[Task Scheduler] -->|Trigger| TaskService
 
@@ -71,25 +71,30 @@ graph TD
         TaskService -->|Execute| Tasks["Tasks (Scraping, etc.)"]
         Tasks -->|Price History & WatchList| SQLite
         Tasks -->|Result| NotificationService
-        NotificationService -->|Push| Telegram[Telegram Bot]
+        NotificationService -->|Submit / Cancel| TaskService
+        NotificationService -->|Push / Long Polling| Telegram[Telegram Bot]
     end
 
-    Telegram -->|Message| UserDevice[User Device]
+    Telegram -->|Alert Message| UserDevice[User Device]
+    UserDevice -->|"/help, /task_cmd, /cancel_id"| Telegram
 ```
 
 ## 기술 스택
 
-| 카테고리      | 기술                               | 버전        |
-| ------------- | ---------------------------------- | ----------- |
-| 언어          | Go                                 | 1.24+       |
-| 웹 프레임워크 | Echo                               | v4.15+      |
-| 데이터베이스  | SQLite (`modernc.org/sqlite`, CGO 0) | v1.37+      |
-| 대시보드 UI   | `go:embed` + Chart.js (로컬 번들)  | v4.4.8      |
-| 스케줄러      | Cron (`robfig/cron`)               | v3          |
-| 문서화        | Swagger (Swaggo)                   | v1.16+      |
-| 컨테이너      | Docker                             | Alpine 3.20 |
-| CI/CD         | Jenkins                            | Latest      |
-| 코드 품질     | golangci-lint                      | v1.62+      |
+| 카테고리      | 기술                                    | 버전        |
+| ------------- | --------------------------------------- | ----------- |
+| 언어          | Go                                      | 1.24+       |
+| 웹 프레임워크 | Echo                                    | v4.15+      |
+| 설정 관리     | koanf (`JSON` + `NOTIFY_` 환경변수)     | v2.3+       |
+| 데이터베이스  | SQLite (`modernc.org/sqlite`, CGO 0)    | v1.37+      |
+| 대시보드 UI   | `go:embed` + Chart.js (로컬 번들)       | v4.4.8      |
+| 스크래핑      | goquery / `gjson`                       | v1.11+      |
+| 메신저 연동   | `go-telegram-bot-api`                   | v5.5+       |
+| 스케줄러      | Cron (`robfig/cron`)                    | v3          |
+| 로깅          | Logrus + Lumberjack (로테이션)          | v1.9+       |
+| 문서화        | Swagger (Swaggo)                        | v1.16+      |
+| 컨테이너      | Docker                                  | Alpine 3.20 |
+| CI/CD         | Jenkins                                 | Latest      |
 
 ## 시작하기
 
@@ -113,8 +118,8 @@ git submodule update --init --recursive
 ```
 
 > **서브모듈 접근 권한이 없는 새 환경**:
-> - **Docker 빌드**: [설정 가이드](#설정-가이드)를 참고해 `secrets/notify-server.운영.json` 파일을 직접 배치한 뒤 `docker build`를 실행하세요. (`Dockerfile`이 해당 파일을 이미지에 복사합니다.)
-> - **로컬 실행**: `secrets/notify-server.개발.json` 대신 프로젝트 루트에 `notify-server.json`을 배치해도 동일하게 로드됩니다.
+> - **Docker 빌드**: [설정 가이드](#설정-가이드) 및 [`notify-server.example.json`](notify-server.example.json)을 참고해 `secrets/notify-server.운영.json` 파일을 직접 배치한 뒤 `docker build`를 실행하세요. (`Dockerfile`이 해당 파일을 이미지에 복사합니다.)
+> - **로컬 실행**: `secrets/notify-server.개발.json` 대신 [`notify-server.example.json`](notify-server.example.json)을 프로젝트 루트의 `notify-server.json`으로 복사해 수정해도 동일하게 로드됩니다.
 
 ### Docker로 실행
 
@@ -259,8 +264,9 @@ go run ./cmd/notify-server
 | `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원) | 대시보드 사용 시      |
 | `notify_api.applications`       | 외부 알림 API 접근 허용 애플리케이션 목록                  | 외부 알림 API 사용 시 |
 
-> **대시보드 계정 보안 및 환경변수 오버라이드**:
-> - `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다.
+> **대시보드 계정 보안, 키 생성 및 환경변수 오버라이드**:
+> - `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다. (예: `htpasswd -bnBC 10 "" "your-password" | tr -d ':\n'`)
+> - `notify_api.applications[].app_key`는 충분한 엔트로피의 랜덤 문자열 사용을 권장합니다. (예: `openssl rand -hex 32`)
 > - 모든 JSON 설정 키는 `NOTIFY_` 접두사와 이중 언더스코어(`__`) 계층 구분자를 사용한 환경변수로 덮어쓸 수 있습니다. (예: `NOTIFY_HTTP_RETRY__MAX_RETRIES`, `NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD`)
 
 자세한 Task 설정은 [TASKS.md](docs/TASKS.md)를 참조하세요.
@@ -272,7 +278,40 @@ NotifyServer는 용도에 따라 두 가지 인증 방식을 분리해 사용합
 - **외부 알림 전송 API (`/api/v1/notifications`)**: App Key 기반 인증 (`X-Application-Id` + `X-App-Key` 헤더 권장, 레거시 Body `application_id` 및 `app_key` 쿼리 파라미터 지원)
 - **웹 대시보드 API (`/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me`)**: 아이디·비밀번호 로그인(`POST /api/v1/auth/login`)으로 발급되는 HMAC-SHA256 서명 `HttpOnly; SameSite=Strict` 세션 쿠키(`notify_dashboard_session`, 7일 유효) 인증
 
-![인증 플로우](docs/auth-flow.png)
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as 외부 애플리케이션
+    participant Browser as 웹 브라우저
+    participant API as NotifyServer API
+    participant Config as notify-server.json
+    participant Notifier as 알림 서비스 (Telegram)
+
+    rect rgb(240, 248, 255)
+        Note over App,Notifier: 1. 외부 알림 발송 API (App Key 인증)
+        App->>API: POST /api/v1/notifications<br/>(X-Application-Id, X-App-Key 헤더 + JSON 본문)
+        API->>Config: notify_api.applications 조회 및 검증
+        alt 미등록 앱 또는 App Key 불일치
+            API-->>App: 401 Unauthorized
+        else 인증 성공 및 application_id 일치
+            API->>Notifier: 알림 메시지 비동기 큐 등록 및 발송
+            API-->>App: 200 OK
+        end
+    end
+
+    rect rgb(245, 250, 245)
+        Note over Browser,Config: 2. 웹 대시보드 API (세션 쿠키 인증)
+        Browser->>API: POST /api/v1/auth/login (username, password)
+        API->>Config: notify_api.dashboard 검증 (평문 또는 bcrypt)
+        alt 인증 실패
+            API-->>Browser: 401 Unauthorized
+        else 인증 성공
+            API-->>Browser: 200 OK + Set-Cookie: notify_dashboard_session (HttpOnly, 7일)
+            Browser->>API: GET /api/v1/price-history/* 또는 /api/v1/watch-list/* (Cookie)
+            API-->>Browser: 200 OK (대시보드 데이터)
+        end
+    end
+```
 
 **외부 알림 API 인증 단계**:
 
@@ -326,12 +365,43 @@ curl -X POST "https://api.darkkaiser.com/api/v1/notifications?app_key=your-secre
   }'
 ```
 
+**Go 클라이언트 SDK (`pkg/notify`) 사용 예시**:
+
+외부 Go 프로젝트에서는 `pkg/notify` 패키지를 임포트해 헤더 인증과 타임아웃 처리가 내장된 클라이언트를 바로 사용할 수 있습니다.
+
+```go
+package main
+
+import (
+	"context"
+	"log"
+
+	"github.com/darkkaiser/notify-server/pkg/notify"
+)
+
+func main() {
+	client, err := notify.NewClient(&notify.Config{
+		URL:           "https://api.darkkaiser.com/api/v1/notifications",
+		AppKey:        "your-secret-key-here",
+		ApplicationID: "my-app",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ctx := context.Background()
+	_ = client.Notify(ctx, "배포가 완료되었습니다.")
+	_ = client.NotifyError(ctx, "배치 작업 중 오류가 발생했습니다.")
+}
+```
+
 ## API 문서
 
 서버 실행 후 웹 대시보드와 Swagger UI를 확인할 수 있습니다.
 
-- **웹 대시보드 (마켓컬리)**: `https://api.darkkaiser.com/dashboard/kurly` (`/`·`/dashboard` 접근 시 자동 리다이렉트)
-- **Swagger UI**: `https://api.darkkaiser.com/swagger/index.html`
+- **웹 대시보드 (마켓컬리)**: `https://api.darkkaiser.com/dashboard/kurly` (`/`·`/dashboard` 접근 시 자동 리다이렉트, 상세 가이드: [DASHBOARD.md](docs/DASHBOARD.md))
+- **Task 및 텔레그램 명령어 가이드**: [TASKS.md](docs/TASKS.md)
+- **Swagger UI**: `https://api.darkkaiser.com/swagger/index.html` (로컬: `http://localhost:2443/swagger/index.html`)
 - **Health Check**: `https://api.darkkaiser.com/health`
 - **Version Info**: `https://api.darkkaiser.com/version`
 
@@ -341,7 +411,7 @@ curl -X POST "https://api.darkkaiser.com/api/v1/notifications?app_key=your-secre
 | ---------------------------------------------------- | ------ | ----------------------------------------------------------------- | ---------------- |
 | `/dashboard/kurly`                                   | GET    | 마켓컬리 가격 추이 웹 대시보드 UI (`/`·`/dashboard` 리다이렉트)   | 페이지 내 로그인 |
 | `/health`                                            | GET    | 서버 상태 확인 (uptime, 의존성 상태)                              | 아니오           |
-| `/version`                                           | GET    | 빌드 정보 확인 (Git 커밋, 빌드 날짜, Go 버전)                     | 아니오           |
+| `/version`                                           | GET    | 빌드 정보 확인 (애플리케이션 버전, 빌드 날짜, 빌드 번호, Go 버전) | 아니오           |
 | `/api/v1/notifications`                              | POST   | 알림 메시지 게시 (권장)                                           | 예 (App Key)     |
 | `/api/v1/notice/message`                             | POST   | 알림 메시지 전송 (레거시, 하위 호환성 유지)                       | 예 (App Key)     |
 | `/api/v1/auth/login`                                 | POST   | 대시보드 로그인 (`HttpOnly` 서명 세션 쿠키 발급, 7일 유효)        | 아니오           |
@@ -353,10 +423,15 @@ curl -X POST "https://api.darkkaiser.com/api/v1/notifications?app_key=your-secre
 | `/api/v1/watch-list/:task_id/products`               | POST   | 마켓컬리 상품 즉시 검증 후 감시 대상 등록 및 초기 이력 기록       | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products/:product_id/refresh` | POST | 특정 상품 실시간 가격 확인 및 DB 이력 즉시 반영                 | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | PATCH  | 특정 상품 감시 중지(`false`) / 감시 재개(`true`) 토글             | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/products/:product_id/preferences` | PATCH | 상품별 목표 구매가(`target_price`) 및 커스텀 태그(`tags`) 저장 | 예 (세션 쿠키) |
+| `/api/v1/watch-list/:task_id/products/:product_id/preferences` | PATCH | 상품별 목표 구매가(`target_price`), 커스텀 태그(`tags`), 즐겨찾기(`is_pinned`) 저장 | 예 (세션 쿠키) |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제)     | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/run`                    | POST   | 가격 수집 작업 즉시 백그라운드 실행                               | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/status`                 | GET    | 가격 수집 작업 실행 여부 및 최근 완료 결과·실패 항목 조회         | 예 (세션 쿠키)   |
+
+> **HTTP 보호 정책 및 공통 제한**:
+> - **Rate Limit**: IP당 초당 20회, 버스트 40회 (초과 시 `429 Too Many Requests` 및 `Retry-After: 1` 반환)
+> - **요청 본문 제한**: 최대 `128KB` (초과 시 `413 Request Entity Too Large`)
+> - **서버 타임아웃**: Read `30s` / ReadHeader `10s` / Write `65s` / Idle `120s`
 
 ## 개발 가이드
 
@@ -367,11 +442,12 @@ notify-server/
 ├── cmd/                       # 애플리케이션 진입점
 │   └── notify-server/
 │       └── main.go
-├── docs/                      # 문서 (TASKS.md, Swagger 등)
+├── docs/                      # 문서 (TASKS.md, DASHBOARD.md, Swagger 등)
 ├── internal/                  # 내부 패키지 (외부 노출 X)
 │   ├── config/                # 환경설정 로드·검증·마스킹
 │   ├── pkg/                   # 내부 공통 패키지
 │   │   ├── errors/            # 타입 기반 애플리케이션 에러 처리
+│   │   ├── idgen/             # 고유 식별자 생성 유틸리티
 │   │   ├── mark/              # 마크다운·HTML 텍스트 유틸리티
 │   │   ├── validator/         # 구조체 유효성 검증 및 한국어 메시지 번역
 │   │   └── version/           # 빌드 메타데이터(Git 커밋, 빌드 일시 등)
@@ -396,7 +472,7 @@ notify-server/
 │   ├── cronx/                 # 6필드 Cron 표현식 파서·검증기 (robfig/cron v3)
 │   ├── log/                   # 구조화 로깅 유틸리티 (컴포넌트별 로그, 로테이션)
 │   ├── maputil/               # 맵 유틸리티
-│   ├── notify/                # 알림 클라이언트 공용 유틸리티
+│   ├── notify/                # 외부 Go 앱용 Notify API HTTP 클라이언트 SDK
 │   ├── strutil/               # 문자열·키워드 매처 및 민감 정보 마스킹 유틸리티
 │   └── validation/            # CORS Origin 및 파일/디렉터리 경로 검증
 ├── data/                      # 런타임 데이터 (스냅샷 JSON, kurly_price_history.db, Git 제외)
@@ -412,7 +488,11 @@ notify-server/
 
 - **구조화된 로그**: 모든 로그는 `component` 필드를 포함하여 출처를 명확히 식별할 수 있습니다.
 - **민감 정보 마스킹**: `bot_token`, `app_key`, 대시보드 `password` 등 민감한 정보는 로그 및 설정 출력 시 자동으로 마스킹(`***`) 처리됩니다.
+- **로그 출력 및 로테이션 정책**:
+  - **개발 모드 (`debug: true`)**: 콘솔(`stdout`) + `logs/notify-server.log` 동시 출력 (`TRACE` 레벨, 50MB / 최대 5개 / 1일 보관)
+  - **운영 모드 (`debug: false`)**: 파일 전용 출력 (`INFO` 레벨, 콘솔 출력 비활성화) — `logs/notify-server.log` (전체), `logs/notify-server.critical.log` (오류 격리), `logs/notify-server.verbose.log` (상세), 각 10MB / 최대 20개 / 30일 보관
 - **로그 레벨**:
+  - `TRACE`: 개발 환경 기본 상세 추적
   - `DEBUG`: 개발 및 디버깅용 상세 정보
   - `INFO`: 주요 이벤트 및 정상 작동 확인
   - `WARN`: 잠재적 문제, 재시도, 클라이언트 에러
@@ -423,7 +503,7 @@ notify-server/
 
 `notify-server`는 `internal/pkg/errors` 패키지를 사용하여 일관된 타입 기반 에러 처리를 지원합니다.
 
-- **에러 타입(`ErrorType`)**: `InvalidInput`, `NotFound`, `Unauthorized`, `Forbidden`, `Conflict`, `ExecutionFailed`, `ParsingFailed`, `Internal`, `System` 등 명확한 유형으로 에러를 분류합니다.
+- **에러 타입(`ErrorType`)**: `Unknown`, `Internal`, `System`, `Unauthorized`, `Forbidden`, `InvalidInput`, `Conflict`, `NotFound`, `ExecutionFailed`, `ParsingFailed`, `Timeout`, `Unavailable` 등 명확한 유형으로 에러를 분류합니다.
 - **에러 생성 및 래핑**: `apperrors.New`, `apperrors.Wrap`으로 원인 에러와 컨텍스트 메시지를 누적합니다.
 - **에러 판별**: `apperrors.Is`로 에러 타입을 안전하게 판별하고, `apperrors.RootCause`로 최상위 원인 에러를 추적합니다.
 
@@ -540,13 +620,15 @@ docker run -d --name notify-server \
 
 ### 로그 확인
 
-| 명령어                                 | 설명            |
-| -------------------------------------- | --------------- |
-| `docker logs notify-server`            | 전체 로그       |
-| `docker logs -f notify-server`         | 실시간 로그     |
-| `docker logs --tail 100 notify-server` | 최근 100줄      |
-| `docker logs -t notify-server`         | 타임스탬프 포함 |
-| `docker logs --since 1h notify-server` | 최근 1시간      |
+운영 모드(`debug: false`)에서는 런타임 로그가 콘솔이 아닌 `logs/` 디렉터리 파일에만 기록되므로, 호스트 마운트 경로(`/usr/local/docker/notify-server/logs/`)의 로그 파일을 확인해야 합니다. (`docker logs`에는 컨테이너 시작 스크립트와 초기 배너만 출력됩니다.)
+
+| 명령어                                                              | 설명                            |
+| ------------------------------------------------------------------- | ------------------------------- |
+| `tail -f /usr/local/docker/notify-server/logs/notify-server.log`    | 운영 런타임 실시간 로그         |
+| `tail -n 100 /usr/local/docker/notify-server/logs/notify-server.critical.log` | 최근 중요 오류 로그(100줄) |
+| `tail -f /usr/local/docker/notify-server/logs/notify-server.verbose.log` | 상세 추적 실시간 로그      |
+| `docker logs notify-server`                                         | 컨테이너 부트스트랩/표준 출력   |
+| `docker logs -f notify-server`                                      | 컨테이너 표준 출력 실시간 확인  |
 
 ## Contributing
 

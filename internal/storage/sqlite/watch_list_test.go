@@ -164,15 +164,18 @@ func TestStore_ProductPreferences_UpdateAndPreservation(t *testing.T) {
 
 	target := 2700
 	tags := []string{" #유제품 ", "자주구매", "유제품", ""}
+	pinned := true
 	prefs, err := store.UpdateProductPreferences(ctx, taskID, "7001", contract.ProductPreferencesUpdate{
 		TargetPrice: &target,
 		Tags:        &tags,
+		IsPinned:    &pinned,
 	}, t0.Add(time.Minute))
 	require.NoError(t, err)
 	assert.Equal(t, 2700, prefs.TargetPrice)
 	assert.Equal(t, []string{"유제품", "자주구매"}, prefs.Tags)
+	assert.True(t, prefs.IsPinned)
 
-	// 이후 수집 배치가 돌더라도 target_price와 tags가 보존되어야 함
+	// 이후 수집 배치가 돌더라도 target_price, tags, is_pinned가 보존되어야 함
 	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
 		{
 			ProductID:       "7001",
@@ -190,8 +193,14 @@ func TestStore_ProductPreferences_UpdateAndPreservation(t *testing.T) {
 	require.Len(t, listRes.Products, 1)
 	assert.Equal(t, 2700, listRes.Products[0].TargetPrice)
 	assert.Equal(t, []string{"유제품", "자주구매"}, listRes.Products[0].Tags)
+	assert.True(t, listRes.Products[0].IsPinned)
 
-	// 부분 업데이트(목표가만 0으로 해제 시 태그 유지)
+	// 태그 통합 검색 (#유제품 또는 유제품 모두 매칭되어야 함)
+	tagSearchRes, err := store.ListProducts(ctx, contract.ProductListFilter{TaskID: taskID, Query: "#유제품"})
+	require.NoError(t, err)
+	assert.Len(t, tagSearchRes.Products, 1)
+
+	// 부분 업데이트(목표가만 0으로 해제 시 태그·즐겨찾기 유지)
 	zero := 0
 	prefs, err = store.UpdateProductPreferences(ctx, taskID, "7001", contract.ProductPreferencesUpdate{
 		TargetPrice: &zero,
@@ -199,6 +208,15 @@ func TestStore_ProductPreferences_UpdateAndPreservation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 0, prefs.TargetPrice)
 	assert.Equal(t, []string{"유제품", "자주구매"}, prefs.Tags)
+	assert.True(t, prefs.IsPinned)
+
+	// 즐겨찾기만 해제
+	unpinned := false
+	prefs, err = store.UpdateProductPreferences(ctx, taskID, "7001", contract.ProductPreferencesUpdate{
+		IsPinned: &unpinned,
+	}, t0.Add(4*time.Minute))
+	require.NoError(t, err)
+	assert.False(t, prefs.IsPinned)
 
 	// 존재하지 않는 상품 -> ErrPriceHistoryProductNotFound
 	_, err = store.UpdateProductPreferences(ctx, taskID, "999999", contract.ProductPreferencesUpdate{
