@@ -28,10 +28,11 @@ type WatchListToggleRequest struct {
 	Enabled *bool `json:"enabled" example:"false"`
 }
 
-// ProductPreferencesRequest 상품별 목표 구매가 및 태그 설정 변경 요청 본문입니다.
+// ProductPreferencesRequest 상품별 목표 구매가, 커스텀 태그 및 즐겨찾기 설정 변경 요청 본문입니다.
 type ProductPreferencesRequest struct {
 	TargetPrice *int      `json:"target_price,omitempty" example:"12900"`
 	Tags        *[]string `json:"tags,omitempty" example:"유제품,자주구매"`
+	IsPinned    *bool     `json:"is_pinned,omitempty" example:"true"`
 }
 
 // AddProductResponse 감시 대상 상품 등록 응답 데이터입니다.
@@ -624,13 +625,14 @@ func (h *WatchListHandler) UpdateProductPreferencesHandler(c echo.Context) error
 	if err := c.Bind(req); err != nil {
 		return httputil.NewBadRequestError("요청 본문 형식이 올바르지 않습니다")
 	}
-	if req.TargetPrice == nil && req.Tags == nil {
-		return httputil.NewBadRequestError("target_price 또는 tags 중 하나 이상을 입력해주세요")
+	if req.TargetPrice == nil && req.Tags == nil && req.IsPinned == nil {
+		return httputil.NewBadRequestError("target_price, tags, is_pinned 중 하나 이상을 입력해주세요")
 	}
 
 	prefs, err := h.prefStore.UpdateProductPreferences(c.Request().Context(), taskID, productID, contract.ProductPreferencesUpdate{
 		TargetPrice: req.TargetPrice,
 		Tags:        req.Tags,
+		IsPinned:    req.IsPinned,
 	}, h.nowFunc().UTC())
 	if err != nil {
 		if errors.Is(err, contract.ErrPriceHistoryProductNotFound) {

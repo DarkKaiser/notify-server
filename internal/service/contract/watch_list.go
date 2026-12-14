@@ -43,17 +43,19 @@ type ProductPreview struct {
 // ProductLookupFunc 상품 URL 또는 코드를 받아 쇼핑몰 페이지를 즉시 검증·조회하는 함수 타입입니다.
 type ProductLookupFunc func(ctx context.Context, taskID TaskID, rawProductInput string) (*ProductPreview, error)
 
-// ProductPreferencesUpdate 상품별 사용자 설정(목표 구매가, 커스텀 태그) 변경 요청입니다.
+// ProductPreferencesUpdate 상품별 사용자 설정(목표 구매가, 커스텀 태그, 즐겨찾기) 변경 요청입니다.
 type ProductPreferencesUpdate struct {
 	TargetPrice *int      `json:"target_price,omitempty"`
 	Tags        *[]string `json:"tags,omitempty"`
+	IsPinned    *bool     `json:"is_pinned,omitempty"`
 }
 
-// ProductPreferences 저장된 상품별 목표 구매가 및 커스텀 태그 정보입니다.
+// ProductPreferences 저장된 상품별 목표 구매가, 커스텀 태그 및 즐겨찾기 정보입니다.
 type ProductPreferences struct {
 	ProductID   string   `json:"product_id" example:"1001472412"` // 쇼핑몰 상품 코드
 	TargetPrice int      `json:"target_price" example:"4500"`     // 목표 구매가 (원, 미설정 시 0)
 	Tags        []string `json:"tags" example:"유제품,자주구매"`         // 커스텀 분류 태그 목록
+	IsPinned    bool     `json:"is_pinned" example:"true"`        // 즐겨찾기 고정 여부
 }
 
 // ProductPreferenceStore 상품별 사용자 설정(목표 구매가, 커스텀 태그)을 영속화하는 선택적 인터페이스입니다.

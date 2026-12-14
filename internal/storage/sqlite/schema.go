@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS products (
 	is_watched           INTEGER NOT NULL DEFAULT 1,
 	target_price         INTEGER NOT NULL DEFAULT 0,
 	tags                 TEXT    NOT NULL DEFAULT '',
+	is_pinned            INTEGER NOT NULL DEFAULT 0,
 	last_changed_at      INTEGER NOT NULL DEFAULT 0,
 	last_recorded_at     INTEGER NOT NULL DEFAULT 0,
 	last_checked_at      INTEGER NOT NULL DEFAULT 0,
@@ -129,7 +130,7 @@ func migrateLastChangedAt(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-// migrateProductPreferences 기존 DB의 products 테이블에 target_price, tags 컬럼이 없으면 추가합니다.
+// migrateProductPreferences 기존 DB의 products 테이블에 target_price, tags, is_pinned 컬럼이 없으면 추가합니다.
 func migrateProductPreferences(ctx context.Context, db *sql.DB) error {
 	columns := []struct {
 		name string
@@ -137,6 +138,7 @@ func migrateProductPreferences(ctx context.Context, db *sql.DB) error {
 	}{
 		{name: "target_price", ddl: "ALTER TABLE products ADD COLUMN target_price INTEGER NOT NULL DEFAULT 0"},
 		{name: "tags", ddl: "ALTER TABLE products ADD COLUMN tags TEXT NOT NULL DEFAULT ''"},
+		{name: "is_pinned", ddl: "ALTER TABLE products ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0"},
 	}
 
 	for _, col := range columns {

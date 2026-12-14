@@ -97,9 +97,17 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 	}
 
 	if q := strings.TrimSpace(filter.Query); q != "" {
-		escaped := "%" + strings.ToLower(q) + "%"
-		whereClauses = append(whereClauses, "(LOWER(p.name) LIKE ? OR LOWER(p.product_id) LIKE ?)")
-		args = append(args, escaped, escaped)
+		lowerQ := strings.ToLower(q)
+		escaped := "%" + lowerQ + "%"
+		tagQ := strings.TrimSpace(strings.TrimPrefix(lowerQ, "#"))
+		if tagQ != "" {
+			escapedTag := "%" + tagQ + "%"
+			whereClauses = append(whereClauses, "(LOWER(p.name) LIKE ? OR LOWER(p.product_id) LIKE ? OR LOWER(p.tags) LIKE ?)")
+			args = append(args, escaped, escaped, escapedTag)
+		} else {
+			whereClauses = append(whereClauses, "(LOWER(p.name) LIKE ? OR LOWER(p.product_id) LIKE ?)")
+			args = append(args, escaped, escaped)
+		}
 	}
 
 	var orderBy string
@@ -131,7 +139,7 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.target_price, p.tags,
+			p.target_price, p.tags, p.is_pinned,
 			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
@@ -179,7 +187,7 @@ func (s *Store) GetProductHistory(ctx context.Context, query contract.PriceHisto
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.target_price, p.tags,
+			p.target_price, p.tags, p.is_pinned,
 			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
@@ -292,6 +300,7 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 		isWatchedInt     int
 		inWatchListInt   int
 		tagsRaw          string
+		isPinnedInt      int
 		lastChangedUnix  int64
 		lastRecordedUnix int64
 		lastCheckedUnix  int64
@@ -304,7 +313,7 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 		&p.LowestPrice, &lowestAtUnix,
 		&p.HighestPrice, &highestAtUnix,
 		&isUnavailableInt, &isWatchedInt, &inWatchListInt,
-		&p.TargetPrice, &tagsRaw,
+		&p.TargetPrice, &tagsRaw, &isPinnedInt,
 		&lastChangedUnix, &lastRecordedUnix, &lastCheckedUnix,
 	); err != nil {
 		return contract.ProductSummary{}, err
@@ -315,6 +324,7 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 	p.IsWatched = isWatchedInt != 0
 	p.InWatchList = inWatchListInt != 0
 	p.Tags = parseTagsColumn(tagsRaw)
+	p.IsPinned = isPinnedInt != 0
 
 	if prevEffective.Valid {
 		v := int(prevEffective.Int64)

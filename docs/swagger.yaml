@@ -122,6 +122,10 @@ definitions:
     type: object
   contract.ProductPreferences:
     properties:
+      is_pinned:
+        description: 즐겨찾기 고정 여부
+        example: true
+        type: boolean
       product_id:
         description: 쇼핑몰 상품 코드
         example: "1001472412"
@@ -218,6 +222,10 @@ definitions:
         type: boolean
       is_lowest_now:
         description: 현재가가 역대 최저가와 동일한지 여부
+        example: false
+        type: boolean
+      is_pinned:
+        description: 사용자 설정 즐겨찾기 고정 여부
         example: false
         type: boolean
       is_unavailable:
@@ -404,6 +412,9 @@ definitions:
     type: object
   handler.ProductPreferencesRequest:
     properties:
+      is_pinned:
+        example: true
+        type: boolean
       tags:
         example:
         - 유제품

@@ -116,6 +116,7 @@ type ProductSummary struct {
 	IsLowestNow        bool       `json:"is_lowest_now" example:"false"`                                // 현재가가 역대 최저가와 동일한지 여부
 	TargetPrice        int        `json:"target_price,omitempty" example:"4500"`                        // 사용자 설정 목표 구매가 (원, 미설정 시 0)
 	Tags               []string   `json:"tags,omitempty" example:"유제품,자주구매"`                            // 사용자 설정 커스텀 태그 목록
+	IsPinned           bool       `json:"is_pinned,omitempty" example:"false"`                          // 사용자 설정 즐겨찾기 고정 여부
 	LastChangedAt      *time.Time `json:"last_changed_at,omitempty" example:"2026-04-01T00:15:00Z"`     // 마지막 실제 가격/상태 변동 시각 (UTC)
 	LastRecordedAt     time.Time  `json:"last_recorded_at" example:"2026-04-01T00:15:00Z"`              // 마지막 이력 기록 시각 (UTC)
 	LastCheckedAt      time.Time  `json:"last_checked_at" example:"2026-04-01T09:00:00Z"`               // 마지막 수집 확인 시각 (UTC)

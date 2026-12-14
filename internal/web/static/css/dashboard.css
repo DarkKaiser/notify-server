@@ -131,7 +131,10 @@ body.is-overlay-open {
 .table-sort-btn:focus-visible,
 .table-code-copy-btn:focus-visible,
 .products-table tbody tr:focus-visible,
+.history-table tbody tr[data-recorded-at]:focus-visible,
 .feed-card:focus-visible,
+.search-clear-btn:focus-visible,
+.scroll-top-btn:focus-visible,
 .modal-close:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
@@ -330,6 +333,7 @@ body.is-overlay-open {
 /* 로그인 오버레이 */
 .login-overlay {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -640,6 +644,7 @@ body.is-overlay-open {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 260px);
+  height: calc(100dvh - 260px);
   min-height: 480px;
   position: sticky;
   top: 20px;
@@ -649,6 +654,7 @@ body.is-overlay-open {
 
 .sidebar-panel.is-stuck {
   height: calc(100vh - 40px);
+  height: calc(100dvh - 40px);
 }
 
 .workspace.is-table-view {
@@ -661,6 +667,7 @@ body.is-overlay-open {
   height: auto;
   min-height: 460px;
   max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   overflow: clip;
 }
 
@@ -957,15 +964,48 @@ body.is-overlay-open {
   font-weight: 500;
 }
 
+.search-box {
+  position: relative;
+}
+
 .search-box input {
   width: 100%;
-  padding: 9px 12px;
+  padding: 9px 32px 9px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   color: var(--text-primary);
   font-size: 13px;
   outline: none;
+}
+
+.search-box input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.search-clear-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .search-box input:focus {
@@ -2479,11 +2519,18 @@ body.is-overlay-open {
 
 .range-tabs {
   display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   padding: 3px;
   gap: 2px;
+}
+
+.range-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .range-btn {
@@ -2494,6 +2541,8 @@ body.is-overlay-open {
   border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -2510,6 +2559,12 @@ body.is-overlay-open {
   position: relative;
   height: 360px;
   width: 100%;
+}
+
+#price-chart {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .chart-empty-overlay {
@@ -2544,11 +2599,18 @@ body.is-overlay-open {
 .history-filter-tabs {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   border-radius: 6px;
   padding: 2px;
   gap: 2px;
+}
+
+.history-filter-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .history-filter-btn {
@@ -2559,6 +2621,8 @@ body.is-overlay-open {
   padding: 4px 8px;
   font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -2757,6 +2821,7 @@ td.list-empty-msg {
   width: 100%;
   max-width: 500px;
   max-height: 90vh;
+  max-height: 90dvh;
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
@@ -3344,9 +3409,17 @@ body.has-compare-tray .toast-container {
   }
   .sidebar-panel {
     position: relative;
+    top: 0;
     height: auto;
     min-height: 0;
     max-height: none;
+  }
+  .sidebar-controls,
+  .sidebar-panel.is-bulk-open .sidebar-controls,
+  .workspace.is-table-view .sidebar-controls,
+  .workspace.is-table-view .sidebar-panel.is-bulk-open .sidebar-controls {
+    max-height: none;
+    overflow-y: visible;
   }
   .product-list {
     max-height: 360px;
@@ -3358,10 +3431,10 @@ body.has-compare-tray .toast-container {
     max-height: none;
   }
   .workspace.is-table-view .sidebar-panel {
-    position: sticky;
-    top: 12px;
+    position: static;
+    top: 0;
     min-height: 0;
-    max-height: calc(100vh - 24px);
+    max-height: none;
   }
   .mobile-detail-nav {
     display: flex;
@@ -3401,6 +3474,13 @@ body.has-compare-tray .toast-container {
   .chart-container {
     height: 280px;
   }
+  .workspace.is-table-view.is-drawer-open .detail-panel {
+    width: 100vw;
+    padding: 14px 12px 24px;
+  }
+  .workspace.is-table-view.is-drawer-open .metric-grid {
+    grid-template-columns: 1fr;
+  }
   .collect-popover,
   .collect-popover.is-align-right {
     position: fixed;
@@ -3409,7 +3489,26 @@ body.has-compare-tray .toast-container {
     top: 84px;
     width: auto;
     max-height: 70vh;
+    max-height: 70dvh;
     overflow-y: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .btn-pin-sm {
+    opacity: 0.78;
+    min-width: 28px;
+    min-height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-inline {
+    min-height: 28px;
+  }
+  .detail-tag-remove {
+    min-width: 22px;
+    min-height: 22px;
   }
 }
 
@@ -3594,4 +3693,139 @@ body.has-compare-tray .toast-container {
   border-color: var(--red);
   color: var(--red);
   background: var(--red-soft);
+}
+
+/* 역대 가격대 위치 게이지 */
+.price-position-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.price-position-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.price-position-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.price-position-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.price-position-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.price-position-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--emerald), var(--brand));
+}
+
+.price-position-target-marker {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  background: var(--blue);
+  border-radius: 1px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.price-position-thumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 3px solid var(--brand);
+  box-shadow: var(--shadow-sm);
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+
+.price-position-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* 비교 모달 내 상품 빠른 추가 */
+.compare-quick-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-quick-add-select {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 맨 위로 이동 플로팅 버튼 */
+.scroll-top-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  z-index: 740;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.scroll-top-btn:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+  transform: translateY(-2px);
+}
+
+body.has-compare-tray .scroll-top-btn {
+  bottom: 84px;
+}
+
+@media (max-width: 600px) {
+  .scroll-top-btn {
+    right: 14px;
+    bottom: 14px;
+  }
+  body.has-compare-tray .scroll-top-btn {
+    bottom: 78px;
+  }
 }

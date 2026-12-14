@@ -154,7 +154,8 @@
         <div id="list-loading-bar" class="detail-loading-bar hidden" aria-hidden="true"></div>
         <div class="sidebar-controls">
           <div class="search-box">
-            <input id="search-input" type="search" placeholder="상품명, 상품코드 또는 컬리 URL 검색 (/)" aria-label="상품 검색" />
+            <input id="search-input" type="search" placeholder="상품명, 상품코드, #태그 또는 컬리 URL 검색 (/)" aria-label="상품 검색" />
+            <button id="search-clear-btn" type="button" class="search-clear-btn hidden" aria-label="검색어 지우기" title="검색어 지우기">&times;</button>
           </div>
 
           <div class="filter-chips" role="tablist" aria-label="상태 필터">
@@ -380,6 +381,7 @@
             </div>
             <div class="detail-header-actions">
               <button id="live-check-btn" type="button" class="btn btn-outline" title="마켓컬리에서 이 상품의 현재 가격과 판매 상태를 즉시 조회해 DB에 반영합니다">실시간 갱신</button>
+              <button id="detail-compare-btn" type="button" class="btn btn-outline" title="비교함에 담기/빼기">+ 비교함</button>
               <button id="toggle-watch-btn" type="button" class="btn btn-outline hidden">감시 중지</button>
               <button id="readd-watch-btn" type="button" class="btn btn-primary hidden">다시 감시 등록</button>
               <a id="detail-url" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
@@ -439,6 +441,23 @@
                 <strong id="metric-period-avg" class="metric-value">-</strong>
               </div>
               <span id="metric-change-count" class="metric-sub">-</span>
+            </div>
+          </div>
+
+          <!-- 역대 가격대 위치 게이지 -->
+          <div id="price-position-card" class="price-position-card hidden" aria-label="역대 가격대 위치">
+            <div class="price-position-header">
+              <span class="price-position-title">역대 가격대 위치</span>
+              <span id="price-position-summary" class="price-position-summary tabular-nums"></span>
+            </div>
+            <div class="price-position-track">
+              <div id="price-position-fill" class="price-position-fill"></div>
+              <div id="price-position-target-marker" class="price-position-target-marker hidden" title="목표 구매가"></div>
+              <div id="price-position-thumb" class="price-position-thumb"></div>
+            </div>
+            <div class="price-position-labels tabular-nums">
+              <span id="price-position-min">-</span>
+              <span id="price-position-max">-</span>
             </div>
           </div>
 
@@ -704,6 +723,13 @@
           </div>
         </div>
 
+        <div id="compare-quick-add-row" class="compare-quick-add-row hidden">
+          <select id="compare-quick-add-select" class="sort-select compare-quick-add-select" aria-label="비교할 상품 추가">
+            <option value="">+ 비교할 상품 추가...</option>
+          </select>
+          <button id="compare-quick-add-btn" type="button" class="btn btn-outline btn-xs" disabled>추가</button>
+        </div>
+
         <div id="compare-loading" class="list-empty-msg hidden">비교 데이터를 불러오는 중입니다...</div>
         <div id="compare-error" class="login-error compare-error-box hidden" role="alert">
           <span id="compare-error-msg"></span>
@@ -823,6 +849,9 @@
       <button id="compare-tray-open-btn" type="button" class="btn btn-primary btn-xs" disabled>비교하기</button>
     </div>
   </div>
+
+  <!-- 맨 위로 이동 플로팅 버튼 -->
+  <button id="scroll-top-btn" type="button" class="scroll-top-btn hidden" title="맨 위로 이동" aria-label="맨 위로 이동">↑</button>
 
   <!-- 토스트 알림 컨테이너 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>

@@ -1385,6 +1385,11 @@ const docTemplate = `{
         "contract.ProductPreferences": {
             "type": "object",
             "properties": {
+                "is_pinned": {
+                    "description": "즐겨찾기 고정 여부",
+                    "type": "boolean",
+                    "example": true
+                },
                 "product_id": {
                     "description": "쇼핑몰 상품 코드",
                     "type": "string",
@@ -1508,6 +1513,11 @@ const docTemplate = `{
                 },
                 "is_lowest_now": {
                     "description": "현재가가 역대 최저가와 동일한지 여부",
+                    "type": "boolean",
+                    "example": false
+                },
+                "is_pinned": {
+                    "description": "사용자 설정 즐겨찾기 고정 여부",
                     "type": "boolean",
                     "example": false
                 },
@@ -1754,6 +1764,10 @@ const docTemplate = `{
         "handler.ProductPreferencesRequest": {
             "type": "object",
             "properties": {
+                "is_pinned": {
+                    "type": "boolean",
+                    "example": true
+                },
                 "tags": {
                     "type": "array",
                     "items": {
