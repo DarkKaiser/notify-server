@@ -134,6 +134,7 @@ body.is-overlay-open {
 .quick-chip:focus-visible,
 .view-switch-btn:focus-visible,
 .range-btn:focus-visible,
+.line-mode-btn:focus-visible,
 .history-filter-btn:focus-visible,
 .product-item:focus-visible,
 .table-sort-btn:focus-visible,
@@ -163,6 +164,7 @@ body.is-overlay-open {
 .products-table tbody tr:focus-visible,
 .history-table tbody tr[data-recorded-at]:focus-visible,
 .range-tabs .range-btn:focus-visible,
+.chart-line-mode-toggle .line-mode-btn:focus-visible,
 .history-filter-tabs .history-filter-btn:focus-visible,
 .kpi-grid .kpi-card:focus-visible {
   outline: 2px solid var(--brand);
@@ -3194,6 +3196,41 @@ body.has-bulk-bar .product-feed-wrap {
   color: #ffffff;
 }
 
+.chart-line-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.line-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.line-mode-btn:hover {
+  color: var(--text-primary);
+}
+
+.line-mode-btn.active {
+  background: var(--bg-surface);
+  color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}
+
 .chart-container {
   position: relative;
   height: 360px;
@@ -4255,6 +4292,7 @@ body.has-bulk-bar .toast-container {
   .chip,
   .quick-chip,
   .range-btn,
+  .line-mode-btn,
   .history-filter-btn {
     min-height: 34px;
     padding-left: 10px;
