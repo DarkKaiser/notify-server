@@ -286,7 +286,6 @@
             </div>
           </div>
           <div class="bulk-bar-actions">
-            <button id="bulk-compare-btn" type="button" class="btn btn-primary btn-xs" disabled title="2~4개 상품을 선택해 가격 추이를 나란히 비교합니다">비교</button>
             <button id="bulk-prefs-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품의 태그를 일괄 설정합니다">태그</button>
             <button id="bulk-refresh-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
             <button id="bulk-export-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV</button>
@@ -381,7 +380,6 @@
             </div>
             <div class="detail-header-actions">
               <button id="live-check-btn" type="button" class="btn btn-outline" title="마켓컬리에서 이 상품의 현재 가격과 판매 상태를 즉시 조회해 DB에 반영합니다">실시간 갱신</button>
-              <button id="detail-compare-btn" type="button" class="btn btn-outline" title="비교함에 담기/빼기">+ 비교함</button>
               <button id="toggle-watch-btn" type="button" class="btn btn-outline hidden">감시 중지</button>
               <button id="readd-watch-btn" type="button" class="btn btn-primary hidden">다시 감시 등록</button>
               <a id="detail-url" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
@@ -707,78 +705,6 @@
     </div>
   </div>
 
-  <!-- 다중 상품 가격 추이 비교 모달 -->
-  <div id="compare-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
-    <div class="modal-card modal-card-lg">
-      <div class="modal-header">
-        <h2 id="compare-modal-title">상품 가격 추이 비교</h2>
-        <button type="button" class="modal-close" data-close-modal="compare-modal" aria-label="닫기">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="compare-toolbar">
-          <div class="range-tabs" role="tablist" aria-label="비교 기간">
-            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="7d">7일</button>
-            <button type="button" class="compare-range-btn active" role="tab" aria-selected="true" data-compare-range="30d">30일</button>
-            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="90d">90일</button>
-            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="180d">6개월</button>
-            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="1y">1년</button>
-            <button type="button" class="compare-range-btn" role="tab" aria-selected="false" data-compare-range="all">전체</button>
-          </div>
-          <div class="compare-toolbar-right">
-            <div class="view-switch" role="group" aria-label="비교 기준">
-              <button id="compare-mode-price" type="button" class="view-switch-btn active" aria-pressed="true" data-compare-mode="price">실구매가 (원)</button>
-              <button id="compare-mode-pct" type="button" class="view-switch-btn" aria-pressed="false" data-compare-mode="pct">변동률 (%)</button>
-            </div>
-            <button id="export-compare-csv-btn" type="button" class="btn btn-outline btn-xs" title="비교 요약 표를 CSV 파일로 저장합니다">CSV</button>
-            <button id="export-compare-png-btn" type="button" class="btn btn-outline btn-xs" title="비교 차트를 PNG 이미지로 저장합니다">PNG</button>
-          </div>
-        </div>
-
-        <div id="compare-quick-add-row" class="compare-quick-add-row hidden">
-          <input id="compare-quick-add-input" type="search" list="compare-quick-add-list" class="sort-select compare-quick-add-select" placeholder="+ 비교할 상품명 또는 코드 검색..." aria-label="비교할 상품 검색 추가" autocomplete="off" />
-          <datalist id="compare-quick-add-list"></datalist>
-          <button id="compare-quick-add-btn" type="button" class="btn btn-outline btn-xs" disabled>추가</button>
-        </div>
-
-        <div id="compare-loading" class="list-empty-msg hidden">비교 데이터를 불러오는 중입니다...</div>
-        <div id="compare-error" class="login-error compare-error-box hidden" role="alert">
-          <span id="compare-error-msg"></span>
-          <button id="retry-compare-btn" type="button" class="btn btn-outline btn-xs">다시 시도</button>
-        </div>
-
-        <div id="compare-content" class="compare-content">
-          <p id="compare-mode-hint" class="compare-mode-hint hidden">선택한 기간 내 첫 유효 실구매가(0%)를 기준으로 가격 등락률을 비교합니다.</p>
-          <div class="compare-chart-container">
-            <canvas id="compare-chart" role="img" aria-label="다중 상품 가격 추이 비교 차트"></canvas>
-            <div id="compare-chart-empty-overlay" class="chart-empty-overlay hidden">
-              선택한 기간에 표시할 유효 가격 데이터가 없습니다.
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table class="history-table compare-table">
-              <thead>
-                <tr>
-                  <th>상품명</th>
-                  <th class="num">현재가</th>
-                  <th class="num">할인율</th>
-                  <th class="num">역대 최저가</th>
-                  <th class="num">최저가 격차</th>
-                  <th class="num">기간 평균가</th>
-                  <th class="num">변동 횟수</th>
-                  <th class="col-check">제외</th>
-                </tr>
-              </thead>
-              <tbody id="compare-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-primary" data-close-modal="compare-modal">닫기</button>
-      </div>
-    </div>
-  </div>
-
   <!-- 단축키 안내 모달 -->
   <div id="shortcut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcut-modal-title">
     <div class="modal-card modal-card-sm">
@@ -831,18 +757,6 @@
         <button type="button" class="btn btn-ghost" data-close-modal="bulk-prefs-modal">취소</button>
         <button id="confirm-bulk-prefs-btn" type="button" class="btn btn-primary" disabled>일괄 적용</button>
       </div>
-    </div>
-  </div>
-
-  <!-- 플로팅 비교함 트레이 -->
-  <div id="compare-tray" class="compare-tray hidden" role="region" aria-label="상품 비교함">
-    <div class="compare-tray-info">
-      <span class="compare-tray-title">비교함 <strong id="compare-tray-count" class="tabular-nums">0/4</strong></span>
-      <div id="compare-tray-names" class="compare-tray-names"></div>
-    </div>
-    <div class="compare-tray-actions">
-      <button id="compare-tray-clear-btn" type="button" class="btn-inline">비우기</button>
-      <button id="compare-tray-open-btn" type="button" class="btn btn-primary btn-xs" disabled>비교하기</button>
     </div>
   </div>
 
