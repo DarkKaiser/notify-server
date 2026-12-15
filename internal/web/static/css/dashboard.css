@@ -893,6 +893,23 @@ body.is-overlay-open {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.workspace.is-table-view.is-drawer-open .chart-toolbar-actions {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.workspace.is-table-view.is-drawer-open .chart-tool-buttons {
+  margin-left: auto;
+}
+
+.workspace.is-table-view.is-drawer-open .history-actions {
+  width: 100%;
+}
+
+.workspace.is-table-view.is-drawer-open #export-history-btn {
+  margin-left: auto;
+}
+
 .drawer-bar {
   display: flex;
   align-items: center;
@@ -1281,6 +1298,10 @@ body.is-overlay-open {
 }
 
 .view-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -1290,6 +1311,12 @@ body.is-overlay-open {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.view-switch-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .view-switch-btn:hover {
@@ -1303,6 +1330,7 @@ body.is-overlay-open {
 
 /* 蹂닿린 諛⑹떇 ??諛? 紐⑤뱶? 臾닿??섍쾶 ?꾩튂 怨좎젙 */
 .view-tabs-bar {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1312,6 +1340,7 @@ body.is-overlay-open {
 }
 
 .view-tabs {
+  flex-shrink: 0;
   background: var(--bg-surface);
   border-radius: 8px;
   padding: 3px;
@@ -1320,8 +1349,8 @@ body.is-overlay-open {
 }
 
 .view-tabs .view-switch-btn {
-  min-width: 56px;
-  padding: 6px 14px;
+  min-width: 72px;
+  padding: 6px 12px;
   font-size: 13px;
   border-radius: 6px;
 }
@@ -1329,6 +1358,7 @@ body.is-overlay-open {
 .view-tabs-actions {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   flex-wrap: wrap;
   margin-left: auto;
@@ -1685,8 +1715,17 @@ body.is-overlay-open {
 }
 
 .table-code-copy-btn .copy-hint {
-  font-size: 11px;
-  opacity: 0.45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.62;
+  transition: opacity 0.12s ease;
+}
+
+.table-code-copy-btn .copy-hint-icon {
+  width: 12px;
+  height: 12px;
+  display: block;
 }
 
 .table-code-copy-btn:hover .copy-hint {
@@ -2490,9 +2529,18 @@ body.is-overlay-open {
 }
 
 .detail-code-copy-btn .copy-hint {
-  font-size: 12px;
-  opacity: 0.55;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.68;
   line-height: 1;
+  transition: opacity 0.12s ease;
+}
+
+.detail-code-copy-btn .copy-hint-icon {
+  width: 13px;
+  height: 13px;
+  display: block;
 }
 
 .detail-code-copy-btn:hover .copy-hint {
@@ -2610,11 +2658,21 @@ body.is-overlay-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
   height: 26px;
-  font-size: 20px;
   margin-top: 0;
-  transform: translateY(-1px);
-  opacity: 0.7;
+  opacity: 0.72;
+}
+
+.pin-star-icon {
+  width: 19px;
+  height: 19px;
+  display: block;
+  fill: none;
+}
+
+.btn-pin.active .pin-star-icon {
+  fill: currentColor;
 }
 
 .btn-pin-sm {
@@ -2720,6 +2778,7 @@ body.is-overlay-open {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .chart-tool-buttons {
@@ -2727,6 +2786,7 @@ body.is-overlay-open {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .section-title {
@@ -2818,6 +2878,11 @@ body.is-overlay-open {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  margin-left: auto;
+}
+
+#export-history-btn {
+  margin-left: auto;
 }
 
 .history-filter-tabs {
@@ -3703,6 +3768,11 @@ body.has-bulk-bar .toast-container {
   .briefing-bar {
     padding: 8px 10px;
     gap: 6px;
+  }
+  .view-tabs .view-switch-btn {
+    min-width: 0;
+    padding: 6px 10px;
+    font-size: 12px;
   }
   .chart-container {
     height: 280px;
