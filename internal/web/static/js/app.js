@@ -1309,6 +1309,12 @@
       els.briefingBar.inert = isLocked;
       els.briefingBar.classList.toggle('is-locked', isLocked);
     }
+    // 보기 방식 탭 바는 사이드바 밖으로 분리되었으므로 별도로 잠금 처리합니다.
+    const viewTabsBar = document.querySelector('.view-tabs-bar');
+    if (viewTabsBar) {
+      viewTabsBar.inert = isLocked;
+      viewTabsBar.classList.toggle('is-locked', isLocked);
+    }
     if (els.bulkModeBtn) els.bulkModeBtn.disabled = isLocked;
     if (els.openAddModalBtn) els.openAddModalBtn.disabled = isLocked;
     if (els.settingsMenuBtn) els.settingsMenuBtn.disabled = isLocked;
@@ -5023,10 +5029,24 @@
       });
     }
 
+    // 보기 방식 전환 시 짧은 페이드 인 효과를 재생합니다.
+    let viewFadeTimer = null;
+    const playViewFade = () => {
+      if (!els.workspace) return;
+      els.workspace.classList.remove('is-view-fading');
+      void els.workspace.offsetWidth; // 애니메이션 재시작을 위한 강제 리플로우
+      els.workspace.classList.add('is-view-fading');
+      clearTimeout(viewFadeTimer);
+      viewFadeTimer = setTimeout(() => els.workspace.classList.remove('is-view-fading'), 260);
+    };
+
     const setViewMode = (view) => {
       if (!VALID_VIEWS.has(view) || state.view === view) return;
+      // 모드 전환 후에도 페이지(윈도우) 스크롤 위치를 그대로 유지합니다.
+      const savedScrollY = window.scrollY;
       setTouchChartZoom(false);
       state.view = view;
+      playViewFade();
       updateFilterUI();
       renderProductsView();
       updateDrawerNav();
@@ -5035,7 +5055,7 @@
       syncUrlState('push');
       if (view === 'split') {
         if (state.selectedProductId) {
-          selectProduct(state.selectedProductId, { historyMode: 'none', scrollOnMobile: true });
+          selectProduct(state.selectedProductId, { historyMode: 'none' });
         } else {
           const visible = getVisibleProducts();
           if (visible.length > 0) {
@@ -5044,6 +5064,11 @@
         }
       }
       scrollSelectedIntoView();
+      // 목록 내부 스크롤(scrollIntoView)이 창 스크롤까지 움직이지 않도록 저장해 둔 위치로 복원합니다.
+      window.scrollTo(0, savedScrollY);
+      requestAnimationFrame(() => {
+        if (window.scrollY !== savedScrollY) window.scrollTo(0, savedScrollY);
+      });
     };
     if (els.viewSplitBtn) els.viewSplitBtn.addEventListener('click', () => setViewMode('split'));
     if (els.viewTableBtn) els.viewTableBtn.addEventListener('click', () => setViewMode('table'));

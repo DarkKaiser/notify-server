@@ -167,6 +167,20 @@
       <div id="briefing-chips" class="briefing-chips"></div>
     </section>
 
+    <!-- 보기 방식 탭 바: 모드(상세/표/피드)와 무관하게 항상 같은 위치에 고정 -->
+    <div class="view-tabs-bar" aria-label="목록 보기 방식 및 목록 도구">
+      <div class="view-switch view-tabs" role="group" aria-label="목록 보기 방식">
+        <button id="view-split-btn" type="button" class="view-switch-btn active" data-view="split" aria-pressed="true" title="좌측 목록 + 우측 상세 차트 보기 (v: 보기 방식 순환)">상세</button>
+        <button id="view-table-btn" type="button" class="view-switch-btn" data-view="table" aria-pressed="false" title="넓은 화면용 전체 상품 표 보기 (v: 보기 방식 순환)">표</button>
+        <button id="view-feed-btn" type="button" class="view-switch-btn" data-view="feed" aria-pressed="false" title="최근 가격 변동 타임라인(Diff 피드) 보기 (v: 보기 방식 순환)">피드</button>
+      </div>
+      <div class="view-tabs-actions">
+        <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">컴팩트</button>
+        <button id="bulk-mode-btn" type="button" class="btn-inline" aria-pressed="false" title="여러 상품을 선택해 일괄 감시 중지·재개·제거합니다">일괄 선택</button>
+        <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV 내보내기</button>
+      </div>
+    </div>
+
     <!-- 메인 2컬럼 컨텐츠 -->
     <main class="workspace">
       <!-- 좌측 / 전체 표 상품 목록 -->
@@ -218,18 +232,8 @@
                 <button id="client-sort-badge" type="button" class="btn-inline active hidden" title="클릭하면 표 헤더 정렬을 기본 정렬로 되돌립니다"></button>
                 <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">초기화</button>
               </div>
-              <div class="view-switch" role="group" aria-label="목록 보기 방식">
-                <button id="view-split-btn" type="button" class="view-switch-btn active" data-view="split" title="좌측 목록 + 우측 상세 차트 보기">상세</button>
-                <button id="view-table-btn" type="button" class="view-switch-btn" data-view="table" title="넓은 화면용 전체 상품 표 보기">표</button>
-                <button id="view-feed-btn" type="button" class="view-switch-btn" data-view="feed" title="최근 가격 변동 타임라인(Diff 피드) 보기">피드</button>
-              </div>
             </div>
             <div class="list-toolbar-right">
-              <div class="list-toolbar-right-group">
-                <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">컴팩트</button>
-                <button id="bulk-mode-btn" type="button" class="btn-inline" aria-pressed="false" title="여러 상품을 선택해 일괄 감시 중지·재개·제거합니다">일괄 선택</button>
-                <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV 내보내기</button>
-              </div>
               <select id="sort-select" class="sort-select" aria-label="정렬 기준">
                 <option value="discount_rate">할인율 높은순</option>
                 <option value="price_drop">가격 하락폭 큰순</option>
