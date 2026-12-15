@@ -165,7 +165,6 @@
     <section id="briefing-bar" class="briefing-bar hidden" aria-label="최근 24시간 변동 요약">
       <span class="briefing-title">최근 24시간 브리핑</span>
       <div id="briefing-chips" class="briefing-chips"></div>
-      <button id="briefing-feed-btn" type="button" class="btn-inline briefing-feed-btn" title="최근 가격 변동 타임라인(Diff 피드) 보기로 전환합니다">변동 피드 보기 ↗</button>
     </section>
 
     <!-- 메인 2컬럼 컨텐츠 -->
@@ -217,7 +216,7 @@
               <div class="list-toolbar-left-group">
                 <span id="product-count-label" class="count-label">0개 상품</span>
                 <button id="client-sort-badge" type="button" class="btn-inline active hidden" title="클릭하면 표 헤더 정렬을 기본 정렬로 되돌립니다"></button>
-                <button id="reset-filters-btn" type="button" class="btn-inline hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">초기화</button>
+                <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">초기화</button>
               </div>
               <div class="view-switch" role="group" aria-label="목록 보기 방식">
                 <button id="view-split-btn" type="button" class="view-switch-btn active" data-view="split" title="좌측 목록 + 우측 상세 차트 보기">상세</button>
@@ -228,7 +227,7 @@
             <div class="list-toolbar-right">
               <div class="list-toolbar-right-group">
                 <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">컴팩트</button>
-                <button id="bulk-mode-btn" type="button" class="btn-inline" aria-pressed="false" title="여러 상품을 선택해 일괄 감시 중지·재개·제거합니다">선택</button>
+                <button id="bulk-mode-btn" type="button" class="btn-inline" aria-pressed="false" title="여러 상품을 선택해 일괄 감시 중지·재개·제거합니다">일괄 선택</button>
                 <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV 내보내기</button>
               </div>
               <select id="sort-select" class="sort-select" aria-label="정렬 기준">
@@ -281,7 +280,7 @@
           <div class="bulk-bar-actions">
             <button id="bulk-refresh-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
             <button id="bulk-export-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV 내보내기</button>
-            <button id="bulk-pause-btn" type="button" class="btn btn-outline btn-xs" disabled>감시 중지</button>
+            <button id="bulk-pause-btn" type="button" class="btn btn-warn btn-xs" disabled>감시 중지</button>
             <button id="bulk-resume-btn" type="button" class="btn btn-emerald btn-xs" disabled>감시 재개</button>
             <button id="bulk-remove-btn" type="button" class="btn btn-danger-outline btn-xs" disabled>제거</button>
           </div>
@@ -329,7 +328,7 @@
             <span class="info-banner-text">현재 검색·필터 결과에 포함되지 않은 상품이 표시되어 있습니다. 오조작에 유의하세요.</span>
             <div class="info-banner-actions">
               <button id="mismatch-first-btn" type="button" class="btn-inline hidden">목록 첫 상품 보기</button>
-              <button id="mismatch-reset-btn" type="button" class="btn-inline">필터 초기화</button>
+              <button id="mismatch-reset-btn" type="button" class="btn-inline btn-inline-blue">필터 초기화</button>
             </div>
           </div>
 
@@ -348,8 +347,11 @@
                 </div>
                 <div class="detail-submeta">
                   <span class="meta-code-group">
-                    상품코드: <strong id="detail-code" class="tabular-nums">-</strong>
-                    <button id="copy-code-btn" type="button" class="btn-icon-copy" aria-label="상품코드 복사" title="상품코드 복사"><span aria-hidden="true">⎘</span></button>
+                    상품코드:
+                    <button id="copy-code-btn" type="button" class="detail-code-copy-btn" aria-label="상품코드 복사" title="클릭하여 상품코드 복사">
+                      <strong id="detail-code" class="tabular-nums">-</strong>
+                      <span class="copy-hint" aria-hidden="true">⎘</span>
+                    </button>
                   </span>
                   <span class="dot">·</span>
                   <span>최근 변동: <span id="detail-changed" class="tabular-nums">-</span></span>
@@ -360,7 +362,7 @@
             </div>
             <div class="detail-header-actions">
               <button id="live-check-btn" type="button" class="btn btn-outline" title="마켓컬리에서 이 상품의 현재 가격과 판매 상태를 즉시 조회해 DB에 반영합니다">실시간 갱신</button>
-              <button id="toggle-watch-btn" type="button" class="btn btn-outline hidden">감시 중지</button>
+              <button id="toggle-watch-btn" type="button" class="btn btn-warn hidden">감시 중지</button>
               <button id="readd-watch-btn" type="button" class="btn btn-primary hidden">다시 감시 등록</button>
               <a id="detail-url" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
                 마켓컬리에서 보기 ↗
@@ -459,9 +461,11 @@
                   <button type="button" class="range-btn" role="tab" aria-selected="false" data-range="1y">1년</button>
                   <button type="button" class="range-btn" role="tab" aria-selected="false" data-range="all">전체</button>
                 </div>
-                <button id="chart-touch-zoom-btn" type="button" class="btn btn-outline btn-xs chart-touch-zoom-btn" aria-pressed="false" title="터치 화면에서 차트를 드래그해 구간 확대합니다">구간 확대</button>
-                <button id="reset-chart-zoom-btn" type="button" class="btn btn-outline btn-xs hidden" title="차트 구간 확대를 원래 기간으로 되돌립니다 (차트 더블클릭 가능)">줌 초기화</button>
-                <button id="export-chart-png-btn" type="button" class="btn btn-outline btn-xs" title="가격 추이 차트를 PNG 이미지로 저장합니다">PNG</button>
+                <div class="chart-tool-buttons">
+                  <button id="chart-touch-zoom-btn" type="button" class="btn btn-outline btn-xs chart-touch-zoom-btn" aria-pressed="false" title="터치 화면에서 차트를 드래그해 구간 확대합니다">구간 확대</button>
+                  <button id="reset-chart-zoom-btn" type="button" class="btn btn-blue-soft btn-xs hidden" title="차트 구간 확대를 원래 기간으로 되돌립니다 (차트 더블클릭 가능)">줌 초기화</button>
+                  <button id="export-chart-png-btn" type="button" class="btn btn-outline btn-xs" title="가격 추이 차트를 PNG 이미지로 저장합니다">PNG 이미지 저장</button>
+                </div>
               </div>
             </div>
 

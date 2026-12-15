@@ -22,10 +22,14 @@
   --red-solid: #dc2626;
   --red-soft: rgba(220, 38, 38, 0.12);
   --amber: #b45309;
+  --amber-solid: #d97706;
+  --amber-solid-hover: #b45309;
   --amber-soft: rgba(180, 83, 9, 0.13);
+  --amber-border: rgba(180, 83, 9, 0.42);
   --blue: #2563eb;
   --blue-solid: #2563eb;
   --blue-soft: rgba(37, 99, 235, 0.12);
+  --blue-border: rgba(37, 99, 235, 0.42);
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
   --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
   --radius-sm: 8px;
@@ -59,10 +63,14 @@
   --red-solid: #dc2626;
   --red-soft: rgba(248, 113, 113, 0.16);
   --amber: #fbbf24;
+  --amber-solid: #d97706;
+  --amber-solid-hover: #b45309;
   --amber-soft: rgba(251, 191, 36, 0.16);
+  --amber-border: rgba(251, 191, 36, 0.42);
   --blue: #60a5fa;
   --blue-solid: #2563eb;
   --blue-soft: rgba(96, 165, 250, 0.16);
+  --blue-border: rgba(96, 165, 250, 0.42);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
   --scrollbar-thumb: rgba(148, 163, 184, 0.28);
@@ -130,6 +138,7 @@ body.is-overlay-open {
 .product-item:focus-visible,
 .table-sort-btn:focus-visible,
 .table-code-copy-btn:focus-visible,
+.detail-code-copy-btn:focus-visible,
 .products-table tbody tr:focus-visible,
 .history-table tbody tr[data-recorded-at]:focus-visible,
 .feed-card:focus-visible,
@@ -219,6 +228,27 @@ body.is-overlay-open {
   opacity: 0.92;
 }
 
+.btn-warn {
+  background-color: var(--amber-solid);
+  color: #ffffff;
+}
+
+.btn-warn:hover {
+  background-color: var(--amber-solid-hover);
+}
+
+.btn-blue-soft {
+  background-color: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+
+.btn-blue-soft:hover {
+  background-color: var(--blue-solid);
+  border-color: var(--blue-solid);
+  color: #ffffff;
+}
+
 .btn-danger {
   background-color: var(--red-solid);
   color: #ffffff;
@@ -278,10 +308,28 @@ body.is-overlay-open {
   color: var(--brand);
 }
 
-.btn-inline-warn:hover {
-  border-color: var(--amber);
-  color: var(--amber);
+.btn-inline-warn {
   background: var(--amber-soft);
+  border-color: var(--amber-border);
+  color: var(--amber);
+}
+
+.btn-inline-warn:hover {
+  border-color: var(--amber-solid);
+  background: var(--amber-solid);
+  color: #ffffff;
+}
+
+.btn-inline-blue {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+
+.btn-inline-blue:hover {
+  border-color: var(--blue-solid);
+  background: var(--blue-solid);
+  color: #ffffff;
 }
 
 .btn-inline-emerald:hover {
@@ -934,10 +982,6 @@ body.is-overlay-open {
   flex: 1 1 auto;
 }
 
-.briefing-feed-btn {
-  margin-left: auto;
-}
-
 .briefing-chip {
   display: inline-flex;
   align-items: center;
@@ -1272,6 +1316,26 @@ body.is-overlay-open {
   flex-wrap: wrap;
 }
 
+.list-toolbar-left-group,
+.list-toolbar-right-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.list-toolbar .btn-inline {
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.list-toolbar .sort-select {
+  height: 28px;
+  padding: 0 8px;
+  line-height: 1;
+}
+
 .workspace:not(.is-table-view) .list-toolbar {
   flex-direction: column;
   align-items: stretch;
@@ -1284,22 +1348,20 @@ body.is-overlay-open {
   justify-content: space-between;
 }
 
-.workspace:not(.is-table-view) .list-toolbar-left-group,
-.workspace:not(.is-table-view) .list-toolbar-right-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+.workspace:not(.is-table-view) .list-toolbar-right .btn-inline {
+  height: 26px;
+  padding: 0 7px;
+  font-size: 11px;
 }
 
-.workspace:not(.is-table-view) .list-toolbar-right .btn-inline,
 .workspace:not(.is-table-view) .list-toolbar-right .view-switch-btn {
   padding: 3px 6px;
   font-size: 11px;
 }
 
 .workspace:not(.is-table-view) .list-toolbar-right .sort-select {
-  padding: 4px 6px;
+  height: 26px;
+  padding: 0 6px;
   font-size: 11.5px;
   flex: 1 1 120px;
   max-width: none;
@@ -1718,19 +1780,29 @@ body.is-overlay-open {
   color: var(--text-primary);
 }
 
-.feed-card-footer {
+.feed-card-badges {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
   flex-wrap: wrap;
+}
+
+.feed-card-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .feed-card-actions {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 5px;
-  margin-left: auto;
+  flex-wrap: wrap;
 }
 
 /* 일괄 처리 진행률 */
@@ -2343,8 +2415,38 @@ body.is-overlay-open {
 .meta-code-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   white-space: nowrap;
+}
+
+.detail-code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.detail-code-copy-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
+  color: var(--brand);
+}
+
+.detail-code-copy-btn .copy-hint {
+  font-size: 12px;
+  opacity: 0.55;
+  line-height: 1;
+}
+
+.detail-code-copy-btn:hover .copy-hint {
+  opacity: 1;
 }
 
 .empty-icon {
@@ -2455,8 +2557,13 @@ body.is-overlay-open {
 }
 
 .btn-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
   font-size: 20px;
-  margin-top: 2px;
+  margin-top: 0;
+  transform: translateY(-1px);
   opacity: 0.7;
 }
 
@@ -2562,6 +2669,13 @@ body.is-overlay-open {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chart-tool-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -3578,6 +3692,8 @@ body.has-bulk-bar .toast-container {
   .btn-pin {
     min-width: 34px;
     min-height: 34px;
+    height: auto;
+    margin-top: -4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3585,6 +3701,19 @@ body.has-bulk-bar .toast-container {
   .btn-inline {
     min-height: 34px;
     padding: 5px 10px;
+  }
+  .list-toolbar .btn-inline,
+  .list-toolbar .sort-select,
+  .workspace:not(.is-table-view) .list-toolbar-right .btn-inline,
+  .workspace:not(.is-table-view) .list-toolbar-right .sort-select {
+    height: 34px;
+  }
+  .detail-code-copy-btn {
+    min-height: 30px;
+    padding: 4px 8px;
+  }
+  .detail-code-copy-btn .copy-hint {
+    opacity: 0.8;
   }
   .btn-icon-copy {
     min-width: 30px;
