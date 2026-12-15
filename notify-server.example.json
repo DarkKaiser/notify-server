@@ -9,7 +9,7 @@
     "telegrams": [
       {
         "id": "my-telegram",
-        "bot_token": "YOUR_TELEGRAM_BOT_TOKEN",
+        "bot_token": "123456789:YOUR_TELEGRAM_BOT_TOKEN",
         "chat_id": 123456789
       }
     ]
@@ -57,11 +57,11 @@
             "query": "뮤지컬",
             "filters": {
               "title": {
-                "included_keywords": "오페라의 유령,레미제라블",
+                "included_keywords": "오페라의 유령|레미제라블",
                 "excluded_keywords": "어린이,키즈"
               },
               "place": {
-                "included_keywords": "서울,경기",
+                "included_keywords": "서울|경기",
                 "excluded_keywords": ""
               }
             },
@@ -90,7 +90,7 @@
           "data": {
             "query": "검색할 상품명",
             "filters": {
-              "included_keywords": "필수키워드1,필수키워드2",
+              "included_keywords": "필수키워드1|동의어1,필수키워드2",
               "excluded_keywords": "중고,리퍼",
               "price_less_than": 100000
             },
@@ -116,7 +116,7 @@
             "time_spec": "0 0 8 * * 0"
           },
           "notifier": {
-            "usable": true
+            "usable": false
           },
           "default_notifier_id": "my-telegram"
         }
