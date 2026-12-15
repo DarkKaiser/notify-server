@@ -218,6 +218,14 @@
             <button type="button" class="chip" role="tab" aria-selected="false" data-status="all">전체 <span class="chip-count" data-chip-count="all">0</span></button>
           </div>
 
+          <button id="reset-filters-full-btn" type="button" class="btn-inline btn-inline-blue reset-filters-full-btn hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">
+            <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+            <span>필터 초기화</span>
+          </button>
+
           <div id="quick-filters-panel" class="quick-filters-panel" role="group" aria-label="세부 필터">
             <span class="quick-filter-label">세부 필터</span>
             <div class="quick-filters" aria-label="빠른 변동 필터">
@@ -226,20 +234,20 @@
               <button type="button" id="qf-price-down" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 하락한 상품만 보기">가격 하락 <span id="qf-count-down" class="chip-count">0</span></button>
               <button type="button" id="qf-price-up" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 상승한 상품만 보기">가격 상승 <span id="qf-count-up" class="chip-count">0</span></button>
             </div>
-          </div>
 
-          <div id="unavailable-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="판매 종료 경과 기간">
-            <span class="subfilter-label">경과:</span>
-            <button type="button" class="quick-chip active" aria-pressed="true" data-unavailable-sub="all">전체 <span id="ua-count-all" class="chip-count">0</span></button>
-            <button type="button" class="quick-chip" aria-pressed="false" data-unavailable-sub="30d" title="판매 종료 상태가 30일 이상 지속된 상품만 보기">30일+ 장기 <span id="ua-count-30d" class="chip-count">0</span></button>
-            <button type="button" id="ua-bulk-select-old-btn" class="btn-inline hidden" title="30일 이상 판매 종료된 상품을 일괄 선택 모드로 선택합니다">장기 미판매 일괄 선택</button>
-          </div>
+            <div id="unavailable-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="판매 종료 경과 기간">
+              <span class="subfilter-label">경과:</span>
+              <button type="button" class="quick-chip active" aria-pressed="true" data-unavailable-sub="all">전체 <span id="ua-count-all" class="chip-count">0</span></button>
+              <button type="button" class="quick-chip" aria-pressed="false" data-unavailable-sub="30d" title="판매 종료 상태가 30일 이상 지속된 상품만 보기">30일+ 장기 <span id="ua-count-30d" class="chip-count">0</span></button>
+              <button type="button" id="ua-bulk-select-old-btn" class="btn-inline hidden" title="30일 이상 판매 종료된 상품을 일괄 선택 모드로 선택합니다">장기 미판매 일괄 선택</button>
+            </div>
 
-          <div id="unwatched-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="감시 종료 세부 구분">
-            <span class="subfilter-label">구분:</span>
-            <button type="button" class="quick-chip active" aria-pressed="true" data-unwatched-sub="all">전체 <span id="uw-count-all" class="chip-count">0</span></button>
-            <button type="button" class="quick-chip" aria-pressed="false" data-unwatched-sub="paused" title="감시 목록에 남아 있으며 1클릭으로 재개할 수 있는 상품">감시 중지 <span id="uw-count-paused" class="chip-count">0</span></button>
-            <button type="button" class="quick-chip" aria-pressed="false" data-unwatched-sub="excluded" title="감시 목록에서 제거되었고 과거 가격 이력만 보관 중인 상품">감시 제외 <span id="uw-count-excluded" class="chip-count">0</span></button>
+            <div id="unwatched-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="감시 종료 세부 구분">
+              <span class="subfilter-label">구분:</span>
+              <button type="button" class="quick-chip active" aria-pressed="true" data-unwatched-sub="all">전체 <span id="uw-count-all" class="chip-count">0</span></button>
+              <button type="button" class="quick-chip" aria-pressed="false" data-unwatched-sub="paused" title="감시 목록에 남아 있으며 1클릭으로 재개할 수 있는 상품">감시 중지 <span id="uw-count-paused" class="chip-count">0</span></button>
+              <button type="button" class="quick-chip" aria-pressed="false" data-unwatched-sub="excluded" title="감시 목록에서 제거되었고 과거 가격 이력만 보관 중인 상품">감시 제외 <span id="uw-count-excluded" class="chip-count">0</span></button>
+            </div>
           </div>
 
           <div class="list-toolbar">
@@ -247,11 +255,18 @@
               <div class="list-toolbar-left-group">
                 <label id="toolbar-select-all-wrap" class="toolbar-select-all" title="현재 목록 전체 선택/해제">
                   <input id="toolbar-select-all" type="checkbox" aria-label="현재 목록 전체 선택" />
-                  <span class="toolbar-select-all-label">전체</span>
+                  <span class="toolbar-select-all-label">전체 선택</span>
                 </label>
+                <span class="toolbar-divider" aria-hidden="true"></span>
                 <span id="product-count-label" class="count-label">0개 상품</span>
                 <button id="client-sort-badge" type="button" class="btn-inline active hidden" title="클릭하면 표 헤더 정렬을 기본 정렬로 되돌립니다"></button>
-                <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">초기화</button>
+                <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue reset-filters-split-btn hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">
+                  <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                  </svg>
+                  <span>필터 초기화</span>
+                </button>
               </div>
             </div>
             <div class="list-toolbar-right">
@@ -471,7 +486,15 @@
                 <div class="chart-tool-buttons">
                   <button id="chart-touch-zoom-btn" type="button" class="btn btn-outline btn-xs chart-touch-zoom-btn" aria-pressed="false" title="터치 화면에서 차트를 드래그해 구간 확대합니다">구간 확대</button>
                   <button id="reset-chart-zoom-btn" type="button" class="btn btn-blue-soft btn-xs hidden" title="차트 구간 확대를 원래 기간으로 되돌립니다 (차트 더블클릭 가능)">줌 초기화</button>
-                  <button id="export-chart-png-btn" type="button" class="btn btn-outline btn-xs" title="가격 추이 차트를 PNG 이미지로 저장합니다">PNG 이미지 저장</button>
+                  <span class="toolbar-group-divider" aria-hidden="true"></span>
+                  <button id="export-chart-png-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="PNG 이미지 저장" title="가격 추이 차트를 PNG 이미지로 저장합니다">
+                    <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>PNG</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -543,7 +566,17 @@
                   <input id="show-heartbeat-toggle" type="checkbox" />
                   <span>일별 기준점 포함</span>
                 </label>
-                <button id="export-history-btn" type="button" class="btn btn-outline btn-xs" title="현재 표시된 가격 변동 이력을 CSV로 내보냅니다">CSV 내보내기</button>
+                <div class="history-export-group">
+                  <span class="toolbar-group-divider" aria-hidden="true"></span>
+                  <button id="export-history-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="CSV 내보내기" title="현재 표시된 가격 변동 이력을 CSV로 내보냅니다">
+                    <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>CSV</span>
+                  </button>
+                </div>
               </div>
             </div>
 

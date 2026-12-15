@@ -280,6 +280,32 @@ body.is-overlay-open {
   font-size: 12px;
 }
 
+.btn-export-ghost {
+  background-color: transparent;
+  border-color: var(--border-color);
+  color: var(--text-muted);
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.btn-export-ghost:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.btn-export-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.btn-inline-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
 .btn-inline {
   display: inline-flex;
   align-items: center;
@@ -901,7 +927,7 @@ body.is-overlay-open {
   width: 100%;
 }
 
-.workspace.is-table-view.is-drawer-open #export-history-btn {
+.workspace.is-table-view.is-drawer-open .history-export-group {
   margin-left: auto;
 }
 
@@ -1053,6 +1079,13 @@ body.is-overlay-open {
   padding-top: 2px;
 }
 
+.quick-filters-panel .unwatched-subfilters {
+  flex: 1 0 100%;
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px dashed var(--border-color);
+}
+
 .subfilter-label {
   font-size: 11px;
   font-weight: 600;
@@ -1121,9 +1154,33 @@ body.is-overlay-open {
   flex: 0 1 auto;
 }
 
-.workspace.is-table-view .quick-filters-panel,
-.workspace.is-table-view .unwatched-subfilters {
+.reset-filters-full-btn {
+  display: none;
+}
+
+.workspace.is-table-view .reset-filters-full-btn {
+  display: inline-flex;
+  margin-left: auto;
+  height: 28px;
+  padding: 0 10px;
+}
+
+.workspace.is-table-view .reset-filters-split-btn {
+  display: none;
+}
+
+.workspace.is-table-view .quick-filters-panel {
   flex: 1 0 100%;
+}
+
+.workspace.is-table-view .quick-filters-panel .unwatched-subfilters {
+  flex: 0 1 auto;
+  padding-top: 0;
+  margin-top: 0;
+  border-top: none;
+  padding-left: 10px;
+  margin-left: 2px;
+  border-left: 1px solid var(--border-strong);
 }
 
 .workspace.is-table-view .list-toolbar {
@@ -1418,6 +1475,8 @@ body.is-overlay-open {
 }
 
 .toolbar-select-all input[type="checkbox"] {
+  display: block;
+  flex-shrink: 0;
   width: 14px;
   height: 14px;
   margin: 0;
@@ -1427,6 +1486,19 @@ body.is-overlay-open {
 
 .toolbar-select-all-label {
   line-height: 1;
+}
+
+.toolbar-divider {
+  display: inline-block;
+  width: 1px;
+  height: 14px;
+  background: var(--border-strong);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+.toolbar-select-all.hidden + .toolbar-divider {
+  display: none;
 }
 
 .list-toolbar .btn-inline {
@@ -2125,10 +2197,13 @@ body.is-overlay-open {
   user-select: none;
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1;
   color: #f8fafc;
 }
 
 .bulk-bar-select-all input[type="checkbox"] {
+  display: block;
+  flex-shrink: 0;
   width: 15px;
   height: 15px;
   margin: 0;
@@ -2137,11 +2212,15 @@ body.is-overlay-open {
 }
 
 .bulk-bar-count {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .bulk-hidden-note {
   font-size: 11px;
+  line-height: 1;
   color: #94a3b8;
   font-weight: 500;
 }
@@ -3273,7 +3352,19 @@ body.has-bulk-bar .product-feed-wrap {
   margin-left: auto;
 }
 
-#export-history-btn {
+.toolbar-group-divider {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  background: var(--border-color);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.history-export-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
 }
 
@@ -4105,6 +4196,15 @@ body.has-bulk-bar .toast-container {
     z-index: 3;
     box-shadow: inset 0 -1px 0 var(--border-color);
   }
+  .workspace.is-table-view .quick-filters-panel .unwatched-subfilters {
+    flex: 1 0 100%;
+    padding-left: 0;
+    margin-left: 0;
+    border-left: none;
+    padding-top: 6px;
+    margin-top: 2px;
+    border-top: 1px dashed var(--border-color);
+  }
 }
 
 @media (max-width: 600px) {
@@ -4241,6 +4341,7 @@ body.has-bulk-bar .toast-container {
   .list-toolbar .btn-inline,
   .list-toolbar .sort-select,
   .view-tabs-actions .btn-inline,
+  .workspace.is-table-view .reset-filters-full-btn,
   .workspace:not(.is-table-view) .list-toolbar-right .btn-inline,
   .workspace:not(.is-table-view) .list-toolbar-right .sort-select {
     height: 34px;

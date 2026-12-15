@@ -212,6 +212,7 @@
     productCountLabel: document.getElementById('product-count-label'),
     clientSortBadge: document.getElementById('client-sort-badge'),
     resetFiltersBtn: document.getElementById('reset-filters-btn'),
+    resetFiltersFullBtn: document.getElementById('reset-filters-full-btn'),
     exportProductsBtn: document.getElementById('export-products-btn'),
     productList: document.getElementById('product-list'),
     productTableWrap: document.getElementById('product-table-wrap'),
@@ -1803,8 +1804,12 @@
       }
     }
 
+    const showReset = hasResettableFilterOrSort();
     if (els.resetFiltersBtn) {
-      els.resetFiltersBtn.classList.toggle('hidden', !hasResettableFilterOrSort());
+      els.resetFiltersBtn.classList.toggle('hidden', !showReset);
+    }
+    if (els.resetFiltersFullBtn) {
+      els.resetFiltersFullBtn.classList.toggle('hidden', !showReset);
     }
   }
 
@@ -4897,6 +4902,9 @@
     };
 
     els.resetFiltersBtn.addEventListener('click', resetFilters);
+    if (els.resetFiltersFullBtn) {
+      els.resetFiltersFullBtn.addEventListener('click', resetFilters);
+    }
     if (els.clientSortBadge) {
       els.clientSortBadge.addEventListener('click', () => {
         state.clientSort = { key: '', dir: '' };
