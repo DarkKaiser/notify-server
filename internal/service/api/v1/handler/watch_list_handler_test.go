@@ -1053,7 +1053,7 @@ func (s *stubProductPreferenceStore) UpdateProductPreferences(
 func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 	t.Parallel()
 
-	t.Run("성공: 목표가 및 태그 저장", func(t *testing.T) {
+	t.Run("성공: 태그 및 즐겨찾기 저장", func(t *testing.T) {
 		t.Parallel()
 
 		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
@@ -1061,21 +1061,21 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 			updateFn: func(_ context.Context, taskID contract.TaskID, productID string, update contract.ProductPreferencesUpdate, _ time.Time) (*contract.ProductPreferences, error) {
 				assert.Equal(t, contract.TaskID("KURLY"), taskID)
 				assert.Equal(t, "1001", productID)
-				require.NotNil(t, update.TargetPrice)
-				assert.Equal(t, 12000, *update.TargetPrice)
 				require.NotNil(t, update.Tags)
 				assert.Equal(t, []string{"유제품", "간식"}, *update.Tags)
+				require.NotNil(t, update.IsPinned)
+				assert.True(t, *update.IsPinned)
 				return &contract.ProductPreferences{
-					ProductID:   productID,
-					TargetPrice: 12000,
-					Tags:        []string{"유제품", "간식"},
+					ProductID: productID,
+					Tags:      []string{"유제품", "간식"},
+					IsPinned:  true,
 				}, nil
 			},
 		})
 
 		rec, c := newJSONContext(t, http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001/preferences", map[string]any{
-			"target_price": 12000,
-			"tags":         []string{"유제품", "간식"},
+			"tags":      []string{"유제품", "간식"},
+			"is_pinned": true,
 		})
 		c.SetParamNames("task_id", "product_id")
 		c.SetParamValues("kurly", "1001")
@@ -1083,10 +1083,10 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 		err := h.UpdateProductPreferencesHandler(c)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Contains(t, rec.Body.String(), `"target_price":12000`)
+		assert.Contains(t, rec.Body.String(), `"is_pinned":true`)
 	})
 
-	t.Run("실패: target_price, tags, is_pinned 모두 누락 (400)", func(t *testing.T) {
+	t.Run("실패: tags, is_pinned 모두 누락 (400)", func(t *testing.T) {
 		t.Parallel()
 
 		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
@@ -1097,7 +1097,7 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 		c.SetParamValues("KURLY", "1001")
 
 		err := h.UpdateProductPreferencesHandler(c)
-		assertHTTPError(t, err, http.StatusBadRequest, "target_price, tags, is_pinned 중 하나 이상을 입력해주세요")
+		assertHTTPError(t, err, http.StatusBadRequest, "tags, is_pinned 중 하나 이상을 입력해주세요")
 	})
 
 	t.Run("실패: prefStore 미주입 (503)", func(t *testing.T) {
@@ -1105,7 +1105,7 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 
 		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
 		_, c := newJSONContext(t, http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001/preferences", map[string]any{
-			"target_price": 1000,
+			"is_pinned": true,
 		})
 		c.SetParamNames("task_id", "product_id")
 		c.SetParamValues("KURLY", "1001")

@@ -563,12 +563,11 @@ func (s *Store) RemoveWatchItem(ctx context.Context, taskID contract.TaskID, pro
 }
 
 const (
-	maxProductTagsCount  = 10
-	maxProductTagRunes   = 24
-	maxTargetPriceAmount = 100_000_000
+	maxProductTagsCount = 10
+	maxProductTagRunes  = 24
 )
 
-// UpdateProductPreferences 특정 상품의 목표 구매가, 커스텀 태그 또는 즐겨찾기 상태를 갱신합니다.
+// UpdateProductPreferences 특정 상품의 커스텀 태그 또는 즐겨찾기 상태를 갱신합니다.
 func (s *Store) UpdateProductPreferences(
 	ctx context.Context,
 	taskID contract.TaskID,
@@ -580,11 +579,8 @@ func (s *Store) UpdateProductPreferences(
 	if strings.TrimSpace(string(taskID)) == "" || productID == "" {
 		return nil, apperrors.New(apperrors.InvalidInput, "taskID와 productID는 필수입니다")
 	}
-	if update.TargetPrice == nil && update.Tags == nil && update.IsPinned == nil {
-		return nil, apperrors.New(apperrors.InvalidInput, "target_price, tags, is_pinned 중 하나 이상을 입력해주세요")
-	}
-	if update.TargetPrice != nil && (*update.TargetPrice < 0 || *update.TargetPrice > maxTargetPriceAmount) {
-		return nil, apperrors.New(apperrors.InvalidInput, "목표 구매가는 0원 이상 1억원 이하로 입력해주세요")
+	if update.Tags == nil && update.IsPinned == nil {
+		return nil, apperrors.New(apperrors.InvalidInput, "tags, is_pinned 중 하나 이상을 입력해주세요")
 	}
 
 	var normalizedTags []string
@@ -619,25 +615,19 @@ func (s *Store) UpdateProductPreferences(
 	}()
 
 	var (
-		curTargetPrice int
 		curTagsRaw     string
 		curIsPinnedInt int
 	)
 	err = tx.QueryRowContext(ctx, `
-		SELECT target_price, tags, is_pinned
+		SELECT tags, is_pinned
 		FROM products
 		WHERE task_id = ? AND product_id = ?
-	`, string(taskID), productID).Scan(&curTargetPrice, &curTagsRaw, &curIsPinnedInt)
+	`, string(taskID), productID).Scan(&curTagsRaw, &curIsPinnedInt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, contract.ErrPriceHistoryProductNotFound
 		}
 		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 조회 실패")
-	}
-
-	nextTargetPrice := curTargetPrice
-	if update.TargetPrice != nil {
-		nextTargetPrice = *update.TargetPrice
 	}
 
 	nextTags := parseTagsColumn(curTagsRaw)
@@ -661,9 +651,9 @@ func (s *Store) UpdateProductPreferences(
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE products
-		SET target_price = ?, tags = ?, is_pinned = ?, updated_at = ?
+		SET tags = ?, is_pinned = ?, updated_at = ?
 		WHERE task_id = ? AND product_id = ?
-	`, nextTargetPrice, tagsEncoded, boolToInt(nextIsPinned), nowUnix, string(taskID), productID); err != nil {
+	`, tagsEncoded, boolToInt(nextIsPinned), nowUnix, string(taskID), productID); err != nil {
 		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 저장 실패")
 	}
 
@@ -676,9 +666,8 @@ func (s *Store) UpdateProductPreferences(
 	}
 
 	return &contract.ProductPreferences{
-		ProductID:   productID,
-		TargetPrice: nextTargetPrice,
-		Tags:        nextTags,
-		IsPinned:    nextIsPinned,
+		ProductID: productID,
+		Tags:      nextTags,
+		IsPinned:  nextIsPinned,
 	}, nil
 }
