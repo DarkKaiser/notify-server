@@ -2937,7 +2937,7 @@
 
         let watchBtnHtml = '';
         if (p.is_watched) {
-          watchBtnHtml = `<button type="button" class="btn-inline btn-inline-warn table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="false" title="이 상품의 가격 감시를 중지합니다">중지</button>`;
+          watchBtnHtml = `<button type="button" class="btn-inline btn-inline-warn table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="false" title="이 상품의 가격 감시를 중지합니다">감시 중지</button>`;
         } else if (p.in_watch_list) {
           watchBtnHtml = `<button type="button" class="btn-inline btn-inline-emerald table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="true" title="이 상품의 가격 감시를 재개합니다">재개</button>`;
         } else {
@@ -2978,7 +2978,7 @@
               <div class="table-actions-cell">
                 <button type="button" class="btn-pin-sm ${state.pinnedIds.has(p.product_id) ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${state.pinnedIds.has(p.product_id)}" aria-label="${escapeHtml(displayName)} 즐겨찾기 ${state.pinnedIds.has(p.product_id) ? '해제' : '고정'}" title="${state.pinnedIds.has(p.product_id) ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${state.pinnedIds.has(p.product_id) ? '★' : '☆'}</button>
                 <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
-                <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">갱신</button>
+                <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">실시간 갱신</button>
                 <span class="table-actions-divider" aria-hidden="true"></span>
                 ${watchBtnHtml}
                 ${linkHtml}
@@ -3054,7 +3054,7 @@
 
             let watchBtnHtml = '';
             if (p.is_watched) {
-              watchBtnHtml = `<button type="button" class="btn-inline btn-inline-warn table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="false">중지</button>`;
+              watchBtnHtml = `<button type="button" class="btn-inline btn-inline-warn table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="false" title="이 상품의 가격 감시를 중지합니다">감시 중지</button>`;
             } else if (p.in_watch_list) {
               watchBtnHtml = `<button type="button" class="btn-inline btn-inline-emerald table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="true">재개</button>`;
             } else {
@@ -3086,7 +3086,7 @@
                 <div class="feed-card-footer">
                   <div class="feed-card-actions">
                     <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
-                    <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}">갱신</button>
+                    <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">실시간 갱신</button>
                     ${watchBtnHtml}
                     ${linkHtml}
                   </div>
