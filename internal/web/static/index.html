@@ -194,7 +194,6 @@
         </button>
       </div>
       <div class="view-tabs-actions">
-        <button id="bulk-mode-btn" type="button" class="btn-inline" aria-pressed="false" title="여러 상품을 선택해 일괄 감시 중지·재개·제거합니다">일괄 선택</button>
         <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV 내보내기</button>
       </div>
     </div>
@@ -246,6 +245,10 @@
           <div class="list-toolbar">
             <div class="list-toolbar-left">
               <div class="list-toolbar-left-group">
+                <label id="toolbar-select-all-wrap" class="toolbar-select-all" title="현재 목록 전체 선택/해제">
+                  <input id="toolbar-select-all" type="checkbox" aria-label="현재 목록 전체 선택" />
+                  <span class="toolbar-select-all-label">전체</span>
+                </label>
                 <span id="product-count-label" class="count-label">0개 상품</span>
                 <button id="client-sort-badge" type="button" class="btn-inline active hidden" title="클릭하면 표 헤더 정렬을 기본 정렬로 되돌립니다"></button>
                 <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">초기화</button>
@@ -276,38 +279,6 @@
         </div>
 
         <div id="product-feed-wrap" class="product-feed-wrap hidden" aria-label="최근 가격 변동 타임라인"></div>
-
-        <!-- 일괄 처리 액션 바 -->
-        <div id="bulk-action-bar" class="bulk-action-bar hidden" aria-label="일괄 작업">
-          <div id="bulk-progress-wrap" class="bulk-progress-wrap hidden" aria-live="polite">
-            <div class="bulk-progress-meta">
-              <span id="bulk-progress-text" class="count-label">처리 중...</span>
-              <button id="bulk-abort-btn" type="button" class="btn-inline btn-inline-danger">중단</button>
-            </div>
-            <div class="bulk-progress-track">
-              <div id="bulk-progress-fill" class="bulk-progress-fill" style="width: 0%"></div>
-            </div>
-          </div>
-          <div class="bulk-bar-top">
-            <label class="checkbox-label">
-              <input id="bulk-select-all" type="checkbox" />
-              <span>전체 선택 (<strong id="bulk-selected-count">0</strong>건)</span>
-              <span id="bulk-hidden-note" class="bulk-hidden-note hidden"></span>
-            </label>
-            <div class="bulk-bar-top-actions">
-              <button id="bulk-view-selected-btn" type="button" class="btn-inline hidden" aria-pressed="false" title="현재 선택된 상품만 모아서 검토합니다">선택만 보기</button>
-              <button id="bulk-clear-btn" type="button" class="btn-inline hidden">선택 해제</button>
-              <button id="bulk-cancel-btn" type="button" class="btn-inline">닫기</button>
-            </div>
-          </div>
-          <div class="bulk-bar-actions">
-            <button id="bulk-refresh-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
-            <button id="bulk-export-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV 내보내기</button>
-            <button id="bulk-pause-btn" type="button" class="btn btn-warn btn-xs" disabled>감시 중지</button>
-            <button id="bulk-resume-btn" type="button" class="btn btn-emerald btn-xs" disabled>감시 재개</button>
-            <button id="bulk-remove-btn" type="button" class="btn btn-danger btn-xs" disabled title="선택한 상품을 감시 대상 목록에서 제거합니다">감시 대상 제거</button>
-          </div>
-        </div>
       </aside>
 
       <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
@@ -758,17 +729,58 @@
           <li><kbd>/</kbd><span>상품명·상품코드 검색창 포커스</span></li>
           <li><kbd>↑</kbd> / <kbd>↓</kbd><span>목록·표·피드 이전/다음 이동 (<kbd>Enter</kbd> 상세 열기, 일괄 선택 시 <kbd>Space</kbd>)</span></li>
           <li><kbd>v</kbd><span>보기 방식 순환 (상세 분할 ↔ 전체 표 ↔ 변동 피드)</span></li>
-          <li><kbd>b</kbd><span>일괄 선택 모드 전환 (<kbd>Shift</kbd> + 클릭으로 범위 선택)</span></li>
+          <li><kbd>Shift</kbd> + 클릭<span>현재 표시 순서 기준 범위 선택/해제</span></li>
           <li><kbd>r</kbd><span>최신 대시보드 데이터 새로고침</span></li>
           <li><kbd>n</kbd><span>새 감시 상품 등록 창 열기</span></li>
           <li><kbd>1</kbd> ~ <kbd>6</kbd><span>조회 기간 전환 (7일 · 30일 · 90일 · 6개월 · 1년 · 전체)</span></li>
-          <li><kbd>Esc</kbd><span>열린 모달·메뉴·드로어 닫기, 검색어 지우기 또는 선택 모드 종료</span></li>
+          <li><kbd>Esc</kbd><span>열린 모달·메뉴·드로어 닫기, 검색어 지우기 또는 일괄 선택 해제</span></li>
           <li><kbd>?</kbd><span>이 단축키 안내 창 열기</span></li>
         </ul>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" data-close-modal="shortcut-modal">확인</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 3개 뷰 공통 하단 중앙 1줄 플로팅 일괄 작업 바 -->
+  <div id="bulk-action-bar" class="bulk-action-bar" role="region" aria-label="일괄 작업" aria-hidden="true">
+    <div id="bulk-progress-wrap" class="bulk-progress-wrap hidden" aria-live="polite">
+      <div class="bulk-progress-meta">
+        <span id="bulk-progress-text" class="bulk-progress-text">처리 중...</span>
+        <button id="bulk-abort-btn" type="button" class="bulk-bar-link-btn bulk-bar-link-danger">중단</button>
+      </div>
+      <div class="bulk-progress-track">
+        <div id="bulk-progress-fill" class="bulk-progress-fill" style="width: 0%"></div>
+      </div>
+    </div>
+    <div class="bulk-bar-row">
+      <label class="bulk-bar-select-all" title="현재 필터 목록 전체 선택/해제">
+        <input id="bulk-select-all" type="checkbox" aria-label="현재 목록 전체 선택" />
+        <span class="bulk-bar-count"><strong id="bulk-selected-count">0</strong>건 선택됨</span>
+        <span id="bulk-hidden-note" class="bulk-hidden-note hidden"></span>
+      </label>
+
+      <span class="bulk-bar-divider" aria-hidden="true"></span>
+
+      <div class="bulk-bar-sub-actions">
+        <button id="bulk-view-selected-btn" type="button" class="bulk-bar-link-btn" aria-pressed="false" title="현재 선택된 상품만 모아서 검토합니다">선택만 보기</button>
+        <button id="bulk-clear-btn" type="button" class="bulk-bar-link-btn">선택 해제</button>
+      </div>
+
+      <span class="bulk-bar-divider" aria-hidden="true"></span>
+
+      <div class="bulk-bar-actions">
+        <button id="bulk-refresh-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
+        <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV 내보내기</button>
+        <button id="bulk-pause-btn" type="button" class="bulk-act-btn bulk-act-warn" disabled>감시 중지</button>
+        <button id="bulk-resume-btn" type="button" class="bulk-act-btn bulk-act-emerald" disabled>감시 재개</button>
+        <button id="bulk-remove-btn" type="button" class="bulk-act-btn bulk-act-danger" disabled title="선택한 상품을 감시 대상 목록에서 제거합니다">감시 대상 제거</button>
+      </div>
+
+      <span class="bulk-bar-divider" aria-hidden="true"></span>
+
+      <button id="bulk-cancel-btn" type="button" class="bulk-bar-close-btn" aria-label="전체 선택 해제 및 닫기" title="전체 선택 해제 (Esc)">✕</button>
     </div>
   </div>
 
