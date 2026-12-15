@@ -77,7 +77,7 @@
   --scrollbar-thumb-hover: rgba(148, 163, 184, 0.48);
 }
 
-/* 테마 연동 커스텀 슬림 스크롤바 */
+/* ?뚮쭏 ?곕룞 而ㅼ뒪? ?щ┝ ?ㅽ겕濡ㅻ컮 */
 *::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -173,7 +173,7 @@ body.is-overlay-open {
   display: none !important;
 }
 
-/* 버튼 */
+/* 踰꾪듉 */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -423,7 +423,7 @@ body.is-overlay-open {
   border-radius: 10px;
 }
 
-/* 초기 세션 확인 로딩 & 로그인 오버레이 */
+/* 珥덇린 ?몄뀡 ?뺤씤 濡쒕뵫 & 濡쒓렇???ㅻ쾭?덉씠 */
 .boot-loading {
   min-height: 100vh;
   min-height: 100dvh;
@@ -590,7 +590,7 @@ body.is-overlay-open {
   text-align: center;
 }
 
-/* 앱 레이아웃 */
+/* ???덉씠?꾩썐 */
 .app-shell {
   width: 100%;
   max-width: 1760px;
@@ -686,7 +686,7 @@ body.is-overlay-open {
   white-space: nowrap;
 }
 
-/* KPI 카드 */
+/* KPI 移대뱶 */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -794,7 +794,7 @@ body.is-overlay-open {
   pointer-events: auto;
 }
 
-/* 워크스페이스 2컬럼 */
+/* ?뚰겕?ㅽ럹?댁뒪 2而щ읆 */
 .workspace {
   display: grid;
   grid-template-columns: 468px minmax(0, 1fr);
@@ -802,7 +802,7 @@ body.is-overlay-open {
   align-items: start;
 }
 
-/* 사이드바 상품 목록 */
+/* ?ъ씠?쒕컮 ?곹뭹 紐⑸줉 */
 .sidebar-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -810,8 +810,8 @@ body.is-overlay-open {
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 260px);
-  height: calc(100dvh - 260px);
+  height: calc(100vh - 310px);
+  height: calc(100dvh - 310px);
   min-height: 480px;
   position: sticky;
   top: 20px;
@@ -1066,6 +1066,7 @@ body.is-overlay-open {
 .sidebar-controls.is-locked,
 .kpi-grid.is-locked,
 .briefing-bar.is-locked,
+.view-tabs-bar.is-locked,
 .detail-panel.is-locked {
   opacity: 0.65;
   pointer-events: none;
@@ -1300,8 +1301,65 @@ body.is-overlay-open {
   color: #ffffff;
 }
 
-.list-toolbar {
+/* 蹂닿린 諛⑹떇 ??諛? 紐⑤뱶? 臾닿??섍쾶 ?꾩튂 怨좎젙 */
+.view-tabs-bar {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-height: 36px;
+}
+
+.view-tabs {
+  background: var(--bg-surface);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+  box-shadow: var(--shadow-sm);
+}
+
+.view-tabs .view-switch-btn {
+  min-width: 56px;
+  padding: 6px 14px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+.view-tabs-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.view-tabs-actions .btn-inline {
+  height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  background: var(--bg-surface);
+}
+
+/* 蹂닿린 諛⑹떇 ?꾪솚 ??吏㏃? ?섏씠????(transform 誘몄궗?? sticky/fixed 諛곗튂 蹂댁〈) */
+@keyframes view-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.workspace.is-view-fading > .sidebar-panel,
+.workspace.is-view-fading > .detail-panel {
+  animation: view-fade-in 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace.is-view-fading > .sidebar-panel,
+  .workspace.is-view-fading > .detail-panel {
+    animation: none;
+  }
+}
+
+.list-toolbar {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -1337,33 +1395,25 @@ body.is-overlay-open {
 }
 
 .workspace:not(.is-table-view) .list-toolbar {
-  flex-direction: column;
-  align-items: stretch;
+  flex-wrap: nowrap;
   gap: 6px;
 }
 
-.workspace:not(.is-table-view) .list-toolbar-left,
+.workspace:not(.is-table-view) .list-toolbar-left {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .workspace:not(.is-table-view) .list-toolbar-right {
-  width: 100%;
-  justify-content: space-between;
-}
-
-.workspace:not(.is-table-view) .list-toolbar-right .btn-inline {
-  height: 26px;
-  padding: 0 7px;
-  font-size: 11px;
-}
-
-.workspace:not(.is-table-view) .list-toolbar-right .view-switch-btn {
-  padding: 3px 6px;
-  font-size: 11px;
+  flex: 0 1 150px;
+  min-width: 0;
 }
 
 .workspace:not(.is-table-view) .list-toolbar-right .sort-select {
   height: 26px;
   padding: 0 6px;
   font-size: 11.5px;
-  flex: 1 1 120px;
+  width: 100%;
   max-width: none;
 }
 
@@ -1656,7 +1706,7 @@ body.is-overlay-open {
   margin: 0 2px;
 }
 
-/* 변동 피드 보기 */
+/* 蹂???쇰뱶 蹂닿린 */
 .product-feed-wrap {
   flex: 1;
   min-height: 0;
@@ -1805,7 +1855,7 @@ body.is-overlay-open {
   flex-wrap: wrap;
 }
 
-/* 일괄 처리 진행률 */
+/* ?쇨큵 泥섎━ 吏꾪뻾瑜?*/
 .bulk-progress-wrap {
   display: flex;
   flex-direction: column;
@@ -2176,7 +2226,7 @@ body.is-overlay-open {
   color: var(--text-muted);
 }
 
-/* 배지 */
+/* 諛곗? */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -2369,7 +2419,7 @@ body.is-overlay-open {
   font-size: 12px;
 }
 
-/* 상세 패널 */
+/* ?곸꽭 ?⑤꼸 */
 .detail-panel {
   min-width: 0;
   position: relative;
@@ -2601,7 +2651,7 @@ body.is-overlay-open {
   white-space: nowrap;
 }
 
-/* 지표 그리드 */
+/* 吏??洹몃━??*/
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2647,7 +2697,7 @@ body.is-overlay-open {
   color: var(--text-muted);
 }
 
-/* 차트 카드 */
+/* 李⑦듃 移대뱶 */
 .chart-card, .history-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -2756,7 +2806,7 @@ body.is-overlay-open {
   pointer-events: none;
 }
 
-/* 이력 테이블 */
+/* ?대젰 ?뚯씠釉?*/
 .section-title-row {
   display: flex;
   align-items: center;
@@ -2984,7 +3034,7 @@ td.list-empty-msg {
   margin: 4px 0;
 }
 
-/* 모달 */
+/* 紐⑤떖 */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -3400,7 +3450,7 @@ td.list-empty-msg {
   font-weight: 600;
 }
 
-/* 토스트 */
+/* ?좎뒪??*/
 .toast-container {
   position: fixed;
   right: 20px;
@@ -3704,7 +3754,7 @@ body.has-bulk-bar .toast-container {
   }
   .list-toolbar .btn-inline,
   .list-toolbar .sort-select,
-  .workspace:not(.is-table-view) .list-toolbar-right .btn-inline,
+  .view-tabs-actions .btn-inline,
   .workspace:not(.is-table-view) .list-toolbar-right .sort-select {
     height: 34px;
   }
@@ -3765,7 +3815,7 @@ body.has-bulk-bar .toast-container {
   }
 }
 
-/* 드로어 이전/다음 네비게이션 */
+/* ?쒕줈???댁쟾/?ㅼ쓬 ?ㅻ퉬寃뚯씠??*/
 .drawer-bar-nav {
   display: inline-flex;
   align-items: center;
@@ -3791,7 +3841,7 @@ body.has-bulk-bar .toast-container {
   display: none;
 }
 
-/* 역대 가격대 위치 게이지 */
+/* ??? 媛寃⑸? ?꾩튂 寃뚯씠吏 */
 .price-position-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -3930,7 +3980,7 @@ body.has-bulk-bar .toast-container {
   color: var(--text-muted);
 }
 
-/* 맨 위로 이동 플로팅 버튼 */
+/* 留??꾨줈 ?대룞 ?뚮줈??踰꾪듉 */
 .scroll-top-btn {
   position: fixed;
   right: 20px;
