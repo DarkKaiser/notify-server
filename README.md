@@ -46,7 +46,7 @@
 
 - **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`) 기반 계단형 가격 추이 그래프(`7d`~`all`), 드래그 확대, 판매 종료 음영, 다중 상품(`2~4개`) 비교 및 `상세`/`표`/`피드` 3종 보기 제공
 - **실제 변동 시각 분리 추적**: 일별 기준점(`heartbeat`)과 실제 가격·상태 변동(`change`)을 분리 추적(`last_changed_at`)해 최근 변동순 정렬과 변동 일시를 정확하게 표시
-- **감시 대상 관리 및 즉시 수집**: 웹 대시보드(`/dashboard/kurly`)에서 단건·일괄 상품 등록, 단건·일괄 실시간 가격 갱신, 감시 중지/재개/제거, 목표 구매가·커스텀 태그·즐겨찾기 설정, 백그라운드 즉시 수집 실행 및 CSV/PNG/JSON 내보내기 지원
+- **감시 대상 관리 및 즉시 수집**: 웹 대시보드(`/dashboard/kurly`)에서 단건·일괄 상품 등록, 단건·일괄 실시간 가격 갱신, 감시 중지/재개/제거, 커스텀 태그·즐겨찾기 설정, 백그라운드 즉시 수집 실행 및 CSV/PNG/JSON 내보내기 지원
 - **단일 바이너리 내장 & 세션 인증**: `go:embed` + Chart.js v4.4.8 로컬 번들로 별도 프론트엔드 서버 없이 동작하며, `bcrypt` 지원 로그인 및 7일 유효 HMAC-SHA256 `HttpOnly; SameSite=Strict` 세션 쿠키로 보호
 
 자세한 대시보드 기능과 SQLite 저장 정책은 [DASHBOARD.md](docs/DASHBOARD.md)를 참조하세요.
@@ -423,7 +423,7 @@ func main() {
 | `/api/v1/watch-list/:task_id/products`               | POST   | 마켓컬리 상품 즉시 검증 후 감시 대상 등록 및 초기 이력 기록       | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products/:product_id/refresh` | POST | 특정 상품 실시간 가격 확인 및 DB 이력 즉시 반영                 | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | PATCH  | 특정 상품 감시 중지(`false`) / 감시 재개(`true`) 토글             | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/products/:product_id/preferences` | PATCH | 상품별 목표 구매가(`target_price`), 커스텀 태그(`tags`), 즐겨찾기(`is_pinned`) 저장 | 예 (세션 쿠키) |
+| `/api/v1/watch-list/:task_id/products/:product_id/preferences` | PATCH | 상품별 커스텀 태그(`tags`), 즐겨찾기(`is_pinned`) 저장 | 예 (세션 쿠키) |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제)     | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/run`                    | POST   | 가격 수집 작업 즉시 백그라운드 실행                               | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/status`                 | GET    | 가격 수집 작업 실행 여부 및 최근 완료 결과·실패 항목 조회         | 예 (세션 쿠키)   |

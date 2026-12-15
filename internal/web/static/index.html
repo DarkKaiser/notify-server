@@ -106,7 +106,7 @@
             <button id="theme-toggle-btn" type="button" class="action-menu-item" role="menuitem" title="다크 모드 전환">다크 모드</button>
             <button id="shortcut-help-btn" type="button" class="action-menu-item" role="menuitem" title="키보드 단축키 안내 (?)">키보드 단축키 (?)</button>
             <div class="action-menu-divider" role="separator"></div>
-            <button id="export-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="즐겨찾기·목표가·태그·화면 설정을 JSON으로 백업합니다">설정 백업 (JSON)</button>
+            <button id="export-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="즐겨찾기·태그·화면 설정을 JSON으로 백업합니다">설정 백업 (JSON)</button>
             <button id="import-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="백업한 JSON 설정 파일을 불러옵니다">설정 복원 (JSON)</button>
             <input id="import-prefs-file" type="file" accept=".json,application/json" class="hidden" />
             <div class="action-menu-divider mobile-only-menu-item" role="separator"></div>
@@ -198,7 +198,6 @@
           <div id="quick-filters-panel" class="quick-filters-panel hidden">
             <div class="quick-filters" aria-label="빠른 변동 필터">
               <button type="button" id="qf-pinned" class="quick-chip" aria-pressed="false" title="즐겨찾기(★)로 고정한 상품만 보기">★ 즐겨찾기 <span id="qf-count-pinned" class="chip-count">0</span></button>
-              <button type="button" id="qf-target-reached" class="quick-chip" aria-pressed="false" title="설정한 목표 구매가 이하로 내려온 상품만 보기">◎ 목표가 도달 <span id="qf-count-target" class="chip-count">0</span></button>
               <button type="button" id="qf-changed-24h" class="quick-chip" aria-pressed="false" title="최근 24시간 내에 가격 또는 상태가 변동된 상품만 보기">24시간 변동 <span id="qf-count-24h" class="chip-count">0</span></button>
               <button type="button" id="qf-price-down" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 하락한 상품만 보기">가격 하락 <span id="qf-count-down" class="chip-count">0</span></button>
               <button type="button" id="qf-price-up" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 상승한 상품만 보기">가격 상승 <span id="qf-count-up" class="chip-count">0</span></button>
@@ -288,7 +287,7 @@
           </div>
           <div class="bulk-bar-actions">
             <button id="bulk-compare-btn" type="button" class="btn btn-primary btn-xs" disabled title="2~4개 상품을 선택해 가격 추이를 나란히 비교합니다">비교</button>
-            <button id="bulk-prefs-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품의 태그와 목표 구매가를 일괄 설정합니다">태그·목표가</button>
+            <button id="bulk-prefs-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품의 태그를 일괄 설정합니다">태그</button>
             <button id="bulk-refresh-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
             <button id="bulk-export-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV</button>
             <button id="bulk-pause-btn" type="button" class="btn btn-outline btn-xs" disabled>감시 중지</button>
@@ -367,26 +366,6 @@
                   <span>최근 확인: <span id="detail-checked" class="tabular-nums">-</span></span>
                 </div>
                 <div class="detail-prefs-row">
-                  <div class="detail-target-wrap">
-                    <button id="edit-target-price-btn" type="button" class="pref-pill pref-pill-target" title="목표 구매가를 설정하면 차트에 기준선이 표시됩니다">
-                      <span id="detail-target-label">+ 목표가 설정</span>
-                    </button>
-                    <span id="detail-target-reached-badge" class="badge badge-blue hidden">목표가 도달</span>
-                    <form id="target-price-form" class="inline-pref-form inline-target-form hidden">
-                      <div class="inline-target-main">
-                        <input id="target-price-input" type="number" min="0" max="100000000" step="1" placeholder="목표가(원)" aria-label="목표 구매가(원)" />
-                        <button id="save-target-price-btn" type="submit" class="btn-inline active">저장</button>
-                        <button id="clear-target-price-btn" type="button" class="btn-inline hidden">해제</button>
-                        <button id="cancel-target-price-btn" type="button" class="btn-inline">취소</button>
-                        <span id="target-price-hint" class="inline-pref-hint tabular-nums"></span>
-                      </div>
-                      <div class="inline-target-presets" role="group" aria-label="목표가 빠른 설정">
-                        <button type="button" class="btn-inline preset-target-btn" data-target-preset="lowest">최저가</button>
-                        <button type="button" class="btn-inline preset-target-btn" data-target-preset="lowest_minus_5">최저가 -5%</button>
-                        <button type="button" class="btn-inline preset-target-btn" data-target-preset="period_avg">기간 평균가</button>
-                      </div>
-                    </form>
-                  </div>
                   <div class="detail-tags-wrap" aria-label="상품 태그">
                     <div id="detail-tags-list" class="detail-tags-list"></div>
                     <button id="add-tag-btn" type="button" class="pref-pill" title="상품 분류용 태그를 추가합니다">+ 태그</button>
@@ -473,7 +452,6 @@
               </div>
               <div class="price-position-track">
                 <div id="price-position-fill" class="price-position-fill"></div>
-                <div id="price-position-target-marker" class="price-position-target-marker hidden" title="목표 구매가"></div>
                 <div id="price-position-thumb" class="price-position-thumb"></div>
               </div>
               <div class="price-position-labels tabular-nums">
@@ -610,12 +588,8 @@
             </div>
             <p id="preview-notice" class="preview-notice hidden"></p>
             <details id="add-prefs-details" class="add-prefs-details">
-              <summary class="add-prefs-summary">목표 구매가 · 태그 함께 설정 (선택)</summary>
+              <summary class="add-prefs-summary">태그 함께 설정 (선택)</summary>
               <div class="add-prefs-fields">
-                <div class="add-prefs-field">
-                  <label for="add-target-price-input">목표 구매가 (원)</label>
-                  <input id="add-target-price-input" type="number" min="0" max="100000000" step="1" placeholder="예: 12900 (미입력 시 미설정)" />
-                </div>
                 <div class="add-prefs-field">
                   <label for="add-tags-input">태그 (쉼표로 구분)</label>
                   <input id="add-tags-input" type="text" list="known-tags-datalist" placeholder="예: 유제품, 자주구매" autocomplete="off" />
@@ -831,15 +805,15 @@
     </div>
   </div>
 
-  <!-- 일괄 태그·목표가 설정 모달 -->
+  <!-- 일괄 태그 설정 모달 -->
   <div id="bulk-prefs-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bulk-prefs-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="bulk-prefs-title">일괄 태그 · 목표가 설정</h2>
+        <h2 id="bulk-prefs-title">일괄 태그 설정</h2>
         <button type="button" class="modal-close" data-close-modal="bulk-prefs-modal" aria-label="닫기">&times;</button>
       </div>
       <div class="modal-body">
-        <p id="bulk-prefs-desc" class="modal-desc">선택한 상품에 태그와 목표 구매가를 일괄 적용합니다.</p>
+        <p id="bulk-prefs-desc" class="modal-desc">선택한 상품에 태그를 일괄 적용합니다.</p>
 
         <div class="bulk-prefs-section">
           <div class="bulk-prefs-section-header">
@@ -851,20 +825,6 @@
           </div>
           <div id="bulk-prefs-existing-tags" class="tag-filters-row hidden"></div>
           <input id="bulk-prefs-tag-input" type="text" class="bulk-prefs-input" placeholder="쉼표(,)로 구분해 입력 (예: 유제품, 자주구매)" autocomplete="off" />
-        </div>
-
-        <div class="bulk-prefs-section">
-          <div class="bulk-prefs-section-header">
-            <strong>목표 구매가 일괄 설정</strong>
-          </div>
-          <select id="bulk-prefs-target-mode" class="sort-select bulk-prefs-select" aria-label="목표 구매가 일괄 설정 방식">
-            <option value="keep">변경 안 함 (기존 목표가 유지)</option>
-            <option value="lowest">각 상품의 역대 최저가로 설정</option>
-            <option value="lowest_minus_5">각 상품의 역대 최저가 -5%로 설정</option>
-            <option value="custom">지정 금액(원)으로 일괄 설정</option>
-            <option value="clear">목표 구매가 일괄 해제</option>
-          </select>
-          <input id="bulk-prefs-target-custom" type="number" min="0" max="100000000" step="1" class="bulk-prefs-input hidden" placeholder="일괄 적용할 목표가 입력 (원)" aria-label="지정 목표 구매가(원)" />
         </div>
       </div>
       <div class="modal-footer">

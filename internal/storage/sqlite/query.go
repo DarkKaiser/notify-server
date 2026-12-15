@@ -139,7 +139,7 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.target_price, p.tags, p.is_pinned,
+			p.tags, p.is_pinned,
 			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
@@ -187,7 +187,7 @@ func (s *Store) GetProductHistory(ctx context.Context, query contract.PriceHisto
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.target_price, p.tags, p.is_pinned,
+			p.tags, p.is_pinned,
 			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
@@ -313,7 +313,7 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 		&p.LowestPrice, &lowestAtUnix,
 		&p.HighestPrice, &highestAtUnix,
 		&isUnavailableInt, &isWatchedInt, &inWatchListInt,
-		&p.TargetPrice, &tagsRaw, &isPinnedInt,
+		&tagsRaw, &isPinnedInt,
 		&lastChangedUnix, &lastRecordedUnix, &lastCheckedUnix,
 	); err != nil {
 		return contract.ProductSummary{}, err

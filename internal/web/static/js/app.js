@@ -20,7 +20,7 @@
   const VALID_UNWATCHED_SUBS = new Set(['all', 'paused', 'excluded']);
   const VALID_HISTORY_FILTERS = new Set(['all', 'down', 'up', 'status']);
   const VALID_AUTO_REFRESH = new Set([0, 60, 300]);
-  const VALID_CLIENT_SORT_KEYS = new Set(['name', 'price', 'orig_price', 'discount_rate', 'price_drop', 'lowest_price', 'lowest_gap', 'target_price', 'updated_at']);
+  const VALID_CLIENT_SORT_KEYS = new Set(['name', 'price', 'orig_price', 'discount_rate', 'price_drop', 'lowest_price', 'lowest_gap', 'updated_at']);
   const CLIENT_SORT_LABELS = {
     name: '이름',
     price: '실구매가',
@@ -29,7 +29,6 @@
     price_drop: '직전 대비',
     lowest_price: '역대 최저가',
     lowest_gap: '최저가 격차',
-    target_price: '목표가',
     updated_at: '최근 변동',
   };
   const MAX_BULK_REFRESH = 20;
@@ -47,7 +46,6 @@
     range: '30d',
     view: 'split',
     pinnedOnly: false,
-    targetReachedOnly: false,
     selectedTag: '',
     changed24h: false,
     priceDir: '',
@@ -211,12 +209,10 @@
     quickFilterSummary: document.getElementById('quick-filter-summary'),
     quickFiltersPanel: document.getElementById('quick-filters-panel'),
     qfPinned: document.getElementById('qf-pinned'),
-    qfTargetReached: document.getElementById('qf-target-reached'),
     qfChanged24h: document.getElementById('qf-changed-24h'),
     qfPriceDown: document.getElementById('qf-price-down'),
     qfPriceUp: document.getElementById('qf-price-up'),
     qfCountPinned: document.getElementById('qf-count-pinned'),
-    qfCountTarget: document.getElementById('qf-count-target'),
     qfCount24h: document.getElementById('qf-count-24h'),
     qfCountDown: document.getElementById('qf-count-down'),
     qfCountUp: document.getElementById('qf-count-up'),
@@ -291,15 +287,6 @@
     copyCodeBtn: document.getElementById('copy-code-btn'),
     detailChanged: document.getElementById('detail-changed'),
     detailChecked: document.getElementById('detail-checked'),
-    editTargetPriceBtn: document.getElementById('edit-target-price-btn'),
-    detailTargetLabel: document.getElementById('detail-target-label'),
-    detailTargetReachedBadge: document.getElementById('detail-target-reached-badge'),
-    targetPriceForm: document.getElementById('target-price-form'),
-    targetPriceInput: document.getElementById('target-price-input'),
-    saveTargetPriceBtn: document.getElementById('save-target-price-btn'),
-    targetPriceHint: document.getElementById('target-price-hint'),
-    clearTargetPriceBtn: document.getElementById('clear-target-price-btn'),
-    cancelTargetPriceBtn: document.getElementById('cancel-target-price-btn'),
     detailTagsList: document.getElementById('detail-tags-list'),
     addTagBtn: document.getElementById('add-tag-btn'),
     addTagForm: document.getElementById('add-tag-form'),
@@ -373,7 +360,6 @@
     previewDiscount: document.getElementById('preview-discount'),
     previewNotice: document.getElementById('preview-notice'),
     addPrefsDetails: document.getElementById('add-prefs-details'),
-    addTargetPriceInput: document.getElementById('add-target-price-input'),
     addTagsInput: document.getElementById('add-tags-input'),
     keepAddingLabel: document.getElementById('keep-adding-label'),
     keepAddingCheckbox: document.getElementById('keep-adding-checkbox'),
@@ -416,8 +402,6 @@
     bulkPrefsDesc: document.getElementById('bulk-prefs-desc'),
     bulkPrefsExistingTags: document.getElementById('bulk-prefs-existing-tags'),
     bulkPrefsTagInput: document.getElementById('bulk-prefs-tag-input'),
-    bulkPrefsTargetMode: document.getElementById('bulk-prefs-target-mode'),
-    bulkPrefsTargetCustom: document.getElementById('bulk-prefs-target-custom'),
     confirmBulkPrefsBtn: document.getElementById('confirm-bulk-prefs-btn'),
 
     compareTray: document.getElementById('compare-tray'),
@@ -444,7 +428,6 @@
     pricePositionGaugeWrap: document.getElementById('price-position-gauge-wrap'),
     pricePositionSummary: document.getElementById('price-position-summary'),
     pricePositionFill: document.getElementById('price-position-fill'),
-    pricePositionTargetMarker: document.getElementById('price-position-target-marker'),
     pricePositionThumb: document.getElementById('price-position-thumb'),
     pricePositionMin: document.getElementById('price-position-min'),
     pricePositionMax: document.getElementById('price-position-max'),
@@ -580,10 +563,6 @@
     return Math.max(0, Math.floor((Date.now() - new Date(p.last_changed_at).getTime()) / DAY_MS));
   }
 
-  function isTargetReached(p) {
-    return Boolean(p && !p.is_unavailable && p.target_price > 0 && p.effective_price > 0 && p.effective_price <= p.target_price);
-  }
-
   function getSearchRegisterCandidate(q) {
     const norm = normalizeKurlyInput(q);
     if (!norm.valid || norm.productId.length < 4) return '';
@@ -679,8 +658,6 @@
           : null;
         return numCmp(aGap, bGap, aGap === null, bGap === null);
       }
-      case 'target_price':
-        return numCmp(a.target_price || 0, b.target_price || 0, !(a.target_price > 0), !(b.target_price > 0));
       case 'updated_at': {
         const at = isValidTimestamp(a.last_changed_at) ? new Date(a.last_changed_at).getTime() : 0;
         const bt = isValidTimestamp(b.last_changed_at) ? new Date(b.last_changed_at).getTime() : 0;
@@ -724,9 +701,6 @@
     }
     if (state.pinnedOnly) {
       list = list.filter((p) => state.pinnedIds.has(p.product_id));
-    }
-    if (state.targetReachedOnly) {
-      list = list.filter(isTargetReached);
     }
     if (state.selectedTag) {
       list = list.filter((p) => Array.isArray(p.tags) && p.tags.includes(state.selectedTag));
@@ -790,8 +764,6 @@
       '역대최저가',
       '역대최저가달성일',
       '즐겨찾기',
-      '목표구매가',
-      '목표가도달',
       '태그',
       '최근변동일시',
       '최근확인일시',
@@ -809,8 +781,6 @@
       p.lowest_price > 0 ? p.lowest_price : '',
       p.lowest_price_at ? formatKSTDate(p.lowest_price_at) : '',
       state.pinnedIds.has(p.product_id) ? 'Y' : '',
-      p.target_price > 0 ? p.target_price : '',
-      isTargetReached(p) ? 'Y' : '',
       Array.isArray(p.tags) && p.tags.length > 0 ? p.tags.join(', ') : '',
       isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at) : '',
       isValidTimestamp(p.last_checked_at) ? formatKSTDateTime(p.last_checked_at) : '',
@@ -1284,7 +1254,6 @@
   }
 
   function canRunAutoRefresh() {
-    const isEditingTarget = Boolean(els.targetPriceForm && !els.targetPriceForm.classList.contains('hidden'));
     const isEditingTag = Boolean(els.addTagForm && !els.addTagForm.classList.contains('hidden'));
     const isPopoverOpen = Boolean(
       (els.collectStatusPopover && !els.collectStatusPopover.classList.contains('hidden')) ||
@@ -1305,7 +1274,6 @@
       !state.liveCheckAbort &&
       !state.isChartDragging &&
       !state.bulkMode &&
-      !isEditingTarget &&
       !isEditingTag &&
       !isPopoverOpen &&
       !isSearchFocused &&
@@ -1776,7 +1744,6 @@
       state.status !== 'watched' ||
       state.query !== '' ||
       state.pinnedOnly ||
-      state.targetReachedOnly ||
       state.selectedTag !== '' ||
       state.changed24h ||
       state.priceDir !== '' ||
@@ -1802,7 +1769,6 @@
     if (state.range !== '30d') params.set('range', state.range);
     if (state.view !== 'split') params.set('view', state.view);
     if (state.pinnedOnly) params.set('pin', '1');
-    if (state.targetReachedOnly) params.set('target', '1');
     if (state.selectedTag) params.set('tag', state.selectedTag);
     if (state.changed24h) params.set('changed', '24h');
     if (state.priceDir) params.set('dir', state.priceDir);
@@ -1832,7 +1798,6 @@
     const range = params.get('range');
     const view = params.get('view');
     const pin = params.get('pin');
-    const target = params.get('target');
     const tag = params.get('tag');
     const changed = params.get('changed');
     const dir = params.get('dir');
@@ -1853,7 +1818,6 @@
     state.range = VALID_RANGES.has(range) ? range : '30d';
     state.view = VALID_VIEWS.has(view) ? view : 'split';
     state.pinnedOnly = pin === '1';
-    state.targetReachedOnly = target === '1';
     state.selectedTag = tag ? tag.trim() : '';
     state.changed24h = changed === '24h';
     state.priceDir = VALID_PRICE_DIRS.has(dir) ? dir : '';
@@ -1861,7 +1825,7 @@
     state.unwatchedSub = state.status === 'unwatched' && VALID_UNWATCHED_SUBS.has(uw) ? uw : 'all';
     state.selectedProductId = product ? product.trim() : null;
     state.bulkOnly = false;
-    if (state.pinnedOnly || state.targetReachedOnly || state.selectedTag || state.changed24h || state.priceDir) {
+    if (state.pinnedOnly || state.selectedTag || state.changed24h || state.priceDir) {
       state.quickFiltersOpen = true;
     }
 
@@ -1895,10 +1859,6 @@
       els.qfPinned.classList.toggle('active', state.pinnedOnly);
       els.qfPinned.setAttribute('aria-pressed', state.pinnedOnly ? 'true' : 'false');
     }
-    if (els.qfTargetReached) {
-      els.qfTargetReached.classList.toggle('active', state.targetReachedOnly);
-      els.qfTargetReached.setAttribute('aria-pressed', state.targetReachedOnly ? 'true' : 'false');
-    }
     if (els.qfChanged24h) {
       els.qfChanged24h.classList.toggle('active', state.changed24h);
       els.qfChanged24h.setAttribute('aria-pressed', state.changed24h ? 'true' : 'false');
@@ -1916,7 +1876,6 @@
 
     const activeQuickLabels = [];
     if (state.pinnedOnly) activeQuickLabels.push('★ 즐겨찾기');
-    if (state.targetReachedOnly) activeQuickLabels.push('◎ 목표가 도달');
     if (state.changed24h) activeQuickLabels.push('24시간 변동');
     if (state.priceDir === 'down') activeQuickLabels.push('가격 하락');
     if (state.priceDir === 'up') activeQuickLabels.push('가격 상승');
@@ -1940,7 +1899,7 @@
     if (els.quickFilterSummary) {
       els.quickFilterSummary.textContent = activeQuickLabels.length > 0
         ? activeQuickLabels.join(' · ')
-        : (showQuickPanel ? '' : '즐겨찾기·목표가·태그·변동 필터');
+        : (showQuickPanel ? '' : '즐겨찾기·태그·변동 필터');
     }
 
     if (els.unavailableSubfilters) {
@@ -2020,13 +1979,11 @@
   function updateQuickFilterCounts() {
     const list = state.products || [];
     const countPinned = list.filter((p) => state.pinnedIds.has(p.product_id)).length;
-    const countTarget = list.filter(isTargetReached).length;
     const count24h = list.filter(isChangedWithin24h).length;
     const countDown = list.filter((p) => !p.is_unavailable && p.price_change < 0).length;
     const countUp = list.filter((p) => !p.is_unavailable && p.price_change > 0).length;
 
     if (els.qfCountPinned) els.qfCountPinned.textContent = krwFmt.format(countPinned);
-    if (els.qfCountTarget) els.qfCountTarget.textContent = krwFmt.format(countTarget);
     if (els.qfCount24h) els.qfCount24h.textContent = krwFmt.format(count24h);
     if (els.qfCountDown) els.qfCountDown.textContent = krwFmt.format(countDown);
     if (els.qfCountUp) els.qfCountUp.textContent = krwFmt.format(countUp);
@@ -2502,10 +2459,7 @@
     if (state.query || state.pinnedOnly || state.selectedTag || (state.bulkMode && state.bulkOnly)) {
       return '';
     }
-    if (state.targetReachedOnly && !state.changed24h && state.status === 'watched' && state.priceDir === '') {
-      return 'target_reached';
-    }
-    if (!state.changed24h || state.targetReachedOnly) {
+    if (!state.changed24h) {
       return '';
     }
     if (state.status === 'watched' && state.priceDir === '') return 'changed_24h';
@@ -2529,9 +2483,8 @@
     const upCount = changed24h.filter((p) => !p.is_unavailable && p.price_change > 0).length;
     const lowestCount = changed24h.filter((p) => !p.is_unavailable && p.is_lowest_now).length;
     const unavailCount = changed24h.filter((p) => p.is_unavailable).length;
-    const targetReachedCount = base.filter(isTargetReached).length;
 
-    if (changed24h.length === 0 && targetReachedCount === 0) {
+    if (changed24h.length === 0) {
       els.briefingChips.innerHTML = '<span class="count-label">최근 24시간 내 가격·판매 상태 변동 없음</span>';
       els.briefingBar.classList.remove('hidden');
       return;
@@ -2560,10 +2513,6 @@
     }
     if (unavailCount > 0) {
       parts.push(chipHtml('unavailable', '', '24시간 내 판매 종료 상품 보기', `판매 종료 <strong>${krwFmt.format(unavailCount)}</strong>건`));
-    }
-    if (targetReachedCount > 0) {
-      parts.push('<span class="briefing-chip-sep" aria-hidden="true"></span>');
-      parts.push(chipHtml('target_reached', 'briefing-chip-brand', '전체 감시 중 목표 구매가 이하로 내려온 상품 보기', `◎ 현재 목표가 도달 <strong>${krwFmt.format(targetReachedCount)}</strong>건`));
     }
 
     els.briefingChips.innerHTML = parts.join('');
@@ -2954,9 +2903,6 @@
       if (p.is_lowest_now) {
         badges.push('<span class="badge badge-lowest">역대 최저가</span>');
       }
-      if (isTargetReached(p)) {
-        badges.push('<span class="badge badge-blue">목표가 도달</span>');
-      }
     }
     if (!p.is_watched) {
       badges.push(
@@ -3039,7 +2985,6 @@
       state.query &&
       (state.status !== 'all' ||
         state.pinnedOnly ||
-        state.targetReachedOnly ||
         state.selectedTag !== '' ||
         state.changed24h ||
         state.priceDir !== '' ||
@@ -3221,12 +3166,11 @@
         ${sortCol('price_drop', '직전 대비', true)}
         ${sortCol('lowest_price', '역대 최저가', true)}
         ${sortCol('lowest_gap', '최저가 격차', true)}
-        ${sortCol('target_price', '목표가', true)}
         ${sortCol('updated_at', '최근 변동')}
         <th class="col-sticky-actions">바로가기</th>
       </tr>`;
 
-    const colSpan = state.bulkMode ? 12 : 11;
+    const colSpan = state.bulkMode ? 11 : 10;
     if (products.length === 0) {
       const actionsHtml = buildEmptyActionButtonsHtml();
       els.productsTableTbody.innerHTML = `
@@ -3307,7 +3251,6 @@
             <td class="num">${p.is_unavailable ? '<span class="delta-flat">-</span>' : deltaHtml}</td>
             <td class="num">${formatKRW(p.lowest_price)}</td>
             <td class="num">${gapCell}</td>
-            <td class="num">${p.target_price > 0 ? `<span class="${isTargetReached(p) ? 'target-reached-text' : ''}">${formatKRW(p.target_price)}</span>` : '<span class="delta-flat">-</span>'}</td>
             <td class="tabular-nums">${isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at, true) : '-'}</td>
             <td class="col-sticky-actions">
               <div class="table-actions-cell">
@@ -3532,7 +3475,7 @@
     if (els.bulkPrefsBtn) {
       els.bulkPrefsBtn.disabled = state.isBulkProcessing || removeCount === 0;
       if (!state.isBulkProcessing) {
-        els.bulkPrefsBtn.textContent = removeCount > 0 ? `태그·목표가 (${removeCount})` : '태그·목표가';
+        els.bulkPrefsBtn.textContent = removeCount > 0 ? `태그 (${removeCount})` : '태그';
       }
     }
     if (els.bulkRefreshBtn) {
@@ -3582,31 +3525,10 @@
   function renderDetailPrefs(p, options = {}) {
     if (!p) return;
     const preserveForms = Boolean(options.preserveEditingForms);
-    const isTargetOpen = preserveForms && els.targetPriceForm && !els.targetPriceForm.classList.contains('hidden');
     const isTagOpen = preserveForms && els.addTagForm && !els.addTagForm.classList.contains('hidden');
-    if (!isTargetOpen) {
-      if (els.targetPriceForm) els.targetPriceForm.classList.add('hidden');
-      if (els.editTargetPriceBtn) els.editTargetPriceBtn.classList.remove('hidden');
-    }
     if (!isTagOpen) {
       if (els.addTagForm) els.addTagForm.classList.add('hidden');
       if (els.addTagBtn) els.addTagBtn.classList.remove('hidden');
-    }
-
-    if (els.detailTargetLabel && els.editTargetPriceBtn) {
-      if (p.target_price > 0) {
-        els.detailTargetLabel.textContent = `목표가: ${formatKRW(p.target_price)}`;
-        els.editTargetPriceBtn.classList.add('has-target');
-      } else {
-        els.detailTargetLabel.textContent = '+ 목표가 설정';
-        els.editTargetPriceBtn.classList.remove('has-target');
-      }
-    }
-    if (els.clearTargetPriceBtn) {
-      els.clearTargetPriceBtn.classList.toggle('hidden', !(p.target_price > 0));
-    }
-    if (els.detailTargetReachedBadge) {
-      els.detailTargetReachedBadge.classList.toggle('hidden', !isTargetReached(p));
     }
 
     if (els.detailTagsList) {
@@ -3773,16 +3695,6 @@
           const posLabel = pct <= 15 ? '최저가 구간' : pct <= 40 ? '낮은 구간' : pct <= 70 ? '중간 구간' : '높은 구간';
           els.pricePositionSummary.textContent = `현재가 위치 ${pct}% (${posLabel})`;
         }
-        if (els.pricePositionTargetMarker) {
-          if (p.target_price > 0 && p.target_price >= p.lowest_price && p.target_price <= p.highest_price) {
-            const targetPct = Math.max(0, Math.min(100, Math.round(((p.target_price - p.lowest_price) / span) * 100)));
-            els.pricePositionTargetMarker.style.left = `${targetPct}%`;
-            els.pricePositionTargetMarker.title = `목표 구매가 ${formatKRW(p.target_price)}`;
-            els.pricePositionTargetMarker.classList.remove('hidden');
-          } else {
-            els.pricePositionTargetMarker.classList.add('hidden');
-          }
-        }
       }
 
       const insightPills = [];
@@ -3800,15 +3712,6 @@
           }
         } else {
           insightPills.push('<span class="price-insight-pill">기간 내 할인 이력 없음</span>');
-        }
-      }
-      if (!p.is_unavailable && p.target_price > 0 && p.effective_price > 0) {
-        const targetDiff = p.effective_price - p.target_price;
-        if (targetDiff <= 0) {
-          const underStr = targetDiff < 0 ? ` (${formatKRW(Math.abs(targetDiff))} 여유)` : '';
-          insightPills.push(`<span class="price-insight-pill is-emerald">◎ 목표가 도달<strong>${underStr}</strong></span>`);
-        } else {
-          insightPills.push(`<span class="price-insight-pill is-blue">목표가까지 <strong>-${formatKRW(targetDiff)}</strong></span>`);
         }
       }
 
@@ -4028,7 +3931,7 @@
         }
       }
 
-      // 2. 기준선(역대 최저가 · 기간 평균가 · 목표 구매가) 우측 인라인 금액 태그
+      // 2. 기준선(역대 최저가 · 기간 평균가) 우측 인라인 금액 태그
       const tags = [];
       const addTag = (datasetIdx, prefix, color) => {
         if (!chart.isDatasetVisible(datasetIdx)) return;
@@ -4041,7 +3944,6 @@
       };
       addTag(2, '최저', opts.lowestColor || '#059669');
       addTag(3, '평균', opts.avgColor || '#d97706');
-      addTag(4, '목표', opts.targetColor || '#2563eb');
 
       if (tags.length > 1) {
         tags.sort((a, b) => a.py - b.py);
@@ -4265,20 +4167,11 @@
           ]
         : [];
 
-    const targetSeries =
-      p.target_price > 0
-        ? [
-            { x: minX, y: p.target_price },
-            { x: maxX, y: p.target_price },
-          ]
-        : [];
-
     const styles = getComputedStyle(document.documentElement);
     const brandColor = styles.getPropertyValue('--brand').trim() || '#5f0080';
     const emeraldColor = styles.getPropertyValue('--emerald').trim() || '#047857';
     const redColor = styles.getPropertyValue('--red').trim() || '#dc2626';
     const amberColor = styles.getPropertyValue('--amber').trim() || '#b45309';
-    const blueColor = styles.getPropertyValue('--blue').trim() || '#2563eb';
     const surfaceColor = styles.getPropertyValue('--bg-surface').trim() || '#ffffff';
     const textMuted = styles.getPropertyValue('--text-muted').trim() || '#6b7280';
     const gridColor = styles.getPropertyValue('--border-color').trim() || '#e5e7eb';
@@ -4305,7 +4198,6 @@
       }
       if (!state.hiddenDatasets.has(2) && p.lowest_price > 0) yVals.push(p.lowest_price);
       if (!state.hiddenDatasets.has(3) && stats.avg_price > 0) yVals.push(stats.avg_price);
-      if (!state.hiddenDatasets.has(4) && p.target_price > 0) yVals.push(p.target_price);
       if (yVals.length > 0) {
         const rawMin = Math.min(...yVals);
         const rawMax = Math.max(...yVals);
@@ -4399,17 +4291,6 @@
             pointRadius: 0,
             pointHoverRadius: 0,
           },
-          {
-            label: '목표 구매가',
-            data: targetSeries,
-            borderColor: blueColor,
-            borderWidth: 1.8,
-            borderDash: [6, 4],
-            fill: false,
-            hidden: p.target_price <= 0 || state.hiddenDatasets.has(4),
-            pointRadius: 0,
-            pointHoverRadius: 0,
-          },
         ],
       },
       options: {
@@ -4442,7 +4323,6 @@
           chartEnhancements: {
             lowestColor: emeraldColor,
             avgColor: amberColor,
-            targetColor: blueColor,
             zoomFillColor: isDarkTheme ? 'rgba(185, 117, 245, 0.16)' : 'rgba(95, 0, 128, 0.14)',
             zoomStrokeColor: isDarkTheme ? 'rgba(185, 117, 245, 0.6)' : 'rgba(95, 0, 128, 0.55)',
             crosshairColor: isDarkTheme ? 'rgba(148, 163, 184, 0.4)' : 'rgba(107, 114, 128, 0.35)',
@@ -4502,9 +4382,6 @@
                 }
                 if (item.datasetIndex === 3) {
                   return `기간 평균가: ${formatKRW(item.parsed.y)}`;
-                }
-                if (item.datasetIndex === 4) {
-                  return `목표 구매가: ${formatKRW(item.parsed.y)}`;
                 }
                 const meta = item.raw?.meta;
                 if (meta && !meta.isGapBoundary && meta.is_unavailable) {
@@ -5136,7 +5013,6 @@
             state.status = 'all';
             state.query = q;
             state.pinnedOnly = false;
-            state.targetReachedOnly = false;
             state.selectedTag = '';
             state.changed24h = false;
             state.priceDir = '';
@@ -5460,7 +5336,6 @@
       state.sort = 'discount_rate';
       state.query = '';
       state.pinnedOnly = false;
-      state.targetReachedOnly = false;
       state.selectedTag = '';
       state.changed24h = false;
       state.priceDir = '';
@@ -5476,7 +5351,6 @@
       if (!state.query) return;
       state.status = 'all';
       state.pinnedOnly = false;
-      state.targetReachedOnly = false;
       state.selectedTag = '';
       state.changed24h = false;
       state.priceDir = '';
@@ -5580,12 +5454,6 @@
         applyClientFilters();
       });
     }
-    if (els.qfTargetReached) {
-      els.qfTargetReached.addEventListener('click', () => {
-        state.targetReachedOnly = !state.targetReachedOnly;
-        applyClientFilters();
-      });
-    }
     if (els.toggleQuickFiltersBtn) {
       els.toggleQuickFiltersBtn.addEventListener('click', () => {
         state.quickFiltersOpen = !state.quickFiltersOpen;
@@ -5667,7 +5535,6 @@
         const activeMode = getActiveBriefingMode();
         state.query = '';
         state.pinnedOnly = false;
-        state.targetReachedOnly = false;
         state.selectedTag = '';
         state.unavailableSub = 'all';
         state.unwatchedSub = 'all';
@@ -5679,12 +5546,6 @@
           state.sort = 'discount_rate';
           state.changed24h = false;
           state.priceDir = '';
-        } else if (mode === 'target_reached') {
-          state.status = 'watched';
-          state.sort = 'discount_rate';
-          state.changed24h = false;
-          state.priceDir = '';
-          state.targetReachedOnly = true;
         } else {
           state.sort = 'updated_at';
           state.changed24h = true;
@@ -5794,7 +5655,6 @@
         }
         state.query = '';
         state.pinnedOnly = false;
-        state.targetReachedOnly = false;
         state.selectedTag = '';
         state.changed24h = false;
         state.priceDir = '';
@@ -6629,12 +6489,11 @@
       });
     }
 
-    // --- 상품별 목표 구매가 & 커스텀 태그 편집 + 설정 JSON 백업/복원 ---
+    // --- 상품별 커스텀 태그 편집 + 설정 JSON 백업/복원 ---
     const applyProductPrefsToLocalState = (productId, prefs) => {
       if (!productId || !prefs) return;
       const updateObj = (obj) => {
         if (!obj) return;
-        obj.target_price = prefs.target_price || 0;
         obj.tags = Array.isArray(prefs.tags) ? prefs.tags : [];
       };
       updateObj((state.products || []).find((p) => p.product_id === productId));
@@ -6647,40 +6506,11 @@
 
     const setPrefsFormBusy = (busy) => {
       state.isSavingPrefs = busy;
-      if (els.saveTargetPriceBtn) {
-        els.saveTargetPriceBtn.disabled = busy;
-        els.saveTargetPriceBtn.textContent = busy ? '저장 중...' : '저장';
-      }
-      if (els.clearTargetPriceBtn) els.clearTargetPriceBtn.disabled = busy;
       if (els.saveTagBtn) {
         els.saveTagBtn.disabled = busy;
         els.saveTagBtn.textContent = busy ? '추가 중...' : '추가';
       }
-      if (els.targetPriceInput) els.targetPriceInput.disabled = busy;
       if (els.addTagInput) els.addTagInput.disabled = busy;
-    };
-
-    const updateTargetPriceHint = () => {
-      if (!els.targetPriceHint || !els.targetPriceInput) return;
-      const p = state.selectedHistory?.product;
-      const val = Number(els.targetPriceInput.value.trim());
-      if (!p || !Number.isFinite(val) || val <= 0) {
-        els.targetPriceHint.textContent = '';
-        return;
-      }
-      const hints = [];
-      if (p.price > 0) {
-        const pct = Math.round(((p.price - val) / p.price) * 100);
-        if (pct > 0) hints.push(`정가 대비 -${pct}%`);
-        else if (pct < 0) hints.push(`정가 대비 +${Math.abs(pct)}%`);
-      }
-      if (p.lowest_price > 0) {
-        const diff = val - p.lowest_price;
-        if (diff === 0) hints.push('역대 최저가와 동일');
-        else if (diff < 0) hints.push(`최저가보다 ${krwFmt.format(Math.abs(diff))}원 낮음`);
-        else hints.push(`최저가 +${krwFmt.format(diff)}원`);
-      }
-      els.targetPriceHint.textContent = hints.join(' · ');
     };
 
     const saveProductPreferences = async (productId, payload) => {
@@ -6695,10 +6525,6 @@
           }
         );
         const saved = res.data || {};
-        if (payload.target_price !== undefined && payload.target_price > 0) {
-          state.hiddenDatasets.delete(4);
-          saveHiddenDatasets();
-        }
         applyProductPrefsToLocalState(productId, saved);
         renderBriefingBar();
         updateQuickFilterCounts();
@@ -6707,97 +6533,13 @@
         updateMismatchBanner();
         updateDrawerNav();
         if (state.selectedHistory?.product?.product_id === productId) {
-          if (payload.target_price !== undefined) {
-            const histWrap = els.historyTbody?.closest('.table-wrap');
-            const prevHistScroll = histWrap ? histWrap.scrollTop : 0;
-            renderDetail(state.selectedHistory);
-            if (histWrap) histWrap.scrollTop = prevHistScroll;
-          } else {
-            renderDetailPrefs(state.selectedHistory.product);
-          }
+          renderDetailPrefs(state.selectedHistory.product);
         }
         return saved;
       } finally {
         setPrefsFormBusy(false);
       }
     };
-
-    if (els.editTargetPriceBtn && els.targetPriceForm && els.targetPriceInput) {
-      els.editTargetPriceBtn.addEventListener('click', () => {
-        const p = state.selectedHistory?.product;
-        if (!p) return;
-        els.editTargetPriceBtn.classList.add('hidden');
-        els.targetPriceForm.classList.remove('hidden');
-        els.targetPriceInput.value = p.target_price > 0 ? String(p.target_price) : '';
-        updateTargetPriceHint();
-        els.targetPriceInput.focus();
-        els.targetPriceInput.select();
-      });
-      els.targetPriceInput.addEventListener('input', updateTargetPriceHint);
-      els.targetPriceForm.querySelectorAll('.preset-target-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const p = state.selectedHistory?.product;
-          const stats = state.selectedHistory?.period_stats;
-          if (!p) return;
-          const mode = btn.dataset.targetPreset;
-          let nextVal = 0;
-          if (mode === 'lowest') {
-            nextVal = p.lowest_price > 0 ? p.lowest_price : p.effective_price;
-          } else if (mode === 'lowest_minus_5') {
-            const base = p.lowest_price > 0 ? p.lowest_price : p.effective_price;
-            nextVal = base > 0 ? Math.max(100, Math.floor((base * 0.95) / 100) * 100) : 0;
-          } else if (mode === 'period_avg') {
-            nextVal = stats?.avg_price > 0 ? stats.avg_price : p.effective_price;
-          }
-          if (nextVal > 0) {
-            els.targetPriceInput.value = String(nextVal);
-            updateTargetPriceHint();
-            els.targetPriceInput.focus();
-          } else {
-            showToast('적용할 기준 가격 정보가 없습니다.', 'info');
-          }
-        });
-      });
-      if (els.cancelTargetPriceBtn) {
-        els.cancelTargetPriceBtn.addEventListener('click', () => {
-          els.targetPriceForm.classList.add('hidden');
-          els.editTargetPriceBtn.classList.remove('hidden');
-          els.editTargetPriceBtn.focus();
-        });
-      }
-      if (els.clearTargetPriceBtn) {
-        els.clearTargetPriceBtn.addEventListener('click', async () => {
-          const p = state.selectedHistory?.product;
-          if (!p || state.isSavingPrefs) return;
-          try {
-            await saveProductPreferences(p.product_id, { target_price: 0 });
-            showToast('목표 구매가를 해제했습니다.', 'info');
-            els.editTargetPriceBtn?.focus();
-          } catch (err) {
-            if (err.status !== 401) showToast(`목표가 해제 실패: ${err.message}`, 'error');
-          }
-        });
-      }
-      els.targetPriceForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const p = state.selectedHistory?.product;
-        if (!p || state.isSavingPrefs) return;
-        const raw = els.targetPriceInput.value.trim();
-        const val = raw === '' ? 0 : Number(raw);
-        if (!Number.isInteger(val) || val < 0 || val > 100000000) {
-          showToast('목표 구매가는 0원 이상 1억원 이하의 정수로 입력해 주세요.', 'error');
-          els.targetPriceInput.focus();
-          return;
-        }
-        try {
-          await saveProductPreferences(p.product_id, { target_price: val });
-          showToast(val > 0 ? `목표 구매가를 ${formatKRW(val)}으로 설정했습니다.` : '목표 구매가를 해제했습니다.', 'success');
-          els.editTargetPriceBtn?.focus();
-        } catch (err) {
-          if (err.status !== 401) showToast(`목표가 저장 실패: ${err.message}`, 'error');
-        }
-      });
-    }
 
     if (els.addTagBtn && els.addTagForm && els.addTagInput) {
       els.addTagBtn.addEventListener('click', () => {
@@ -6916,10 +6658,9 @@
 
           const productPrefs = {};
           pool.forEach((p, id) => {
-            if (p.target_price > 0 || (Array.isArray(p.tags) && p.tags.length > 0)) {
+            if (Array.isArray(p.tags) && p.tags.length > 0) {
               productPrefs[id] = {
-                target_price: p.target_price || 0,
-                tags: Array.isArray(p.tags) ? p.tags : [],
+                tags: p.tags,
               };
             }
           });
@@ -6943,7 +6684,7 @@
           link.click();
           link.remove();
           URL.revokeObjectURL(url);
-          showToast(`대시보드 설정을 백업했습니다. (목표가·태그 ${Object.keys(productPrefs).length}건 포함)`, 'success');
+          showToast(`대시보드 설정을 백업했습니다. (태그 ${Object.keys(productPrefs).length}건 포함)`, 'success');
         } finally {
           els.exportPrefsBtn.disabled = false;
           els.exportPrefsBtn.textContent = origText;
@@ -6977,7 +6718,6 @@
           const syncMap = new Map();
           for (const [pid, pref] of prefEntries) {
             const body = {
-              target_price: Number(pref.target_price) || 0,
               tags: Array.isArray(pref.tags) ? pref.tags : [],
             };
             if (desiredPinnedSet) {
@@ -7005,7 +6745,7 @@
 
           openConfirmModal({
             title: '설정 복원 확인',
-            message: `선택한 파일(${file.name})로 화면 설정과 즐겨찾기 ${pinnedCount}건을 동기화하고, 백업에 포함된 상품 목표가·태그 ${prefEntries.length}건을 반영하시겠습니까?`,
+            message: `선택한 파일(${file.name})로 화면 설정과 즐겨찾기 ${pinnedCount}건을 동기화하고, 백업에 포함된 상품 태그 ${prefEntries.length}건을 반영하시겠습니까?`,
             submitLabel: '설정 복원 실행',
             submitClass: 'btn-primary',
             keepOpenOnConfirm: syncEntries.length > 0,
@@ -7552,14 +7292,6 @@
           els.detailMoreBtn?.focus();
           return;
         }
-        if (els.targetPriceForm && !els.targetPriceForm.classList.contains('hidden')) {
-          els.targetPriceForm.classList.add('hidden');
-          if (els.editTargetPriceBtn) {
-            els.editTargetPriceBtn.classList.remove('hidden');
-            els.editTargetPriceBtn.focus();
-          }
-          return;
-        }
         if (els.addTagForm && !els.addTagForm.classList.contains('hidden')) {
           els.addTagForm.classList.add('hidden');
           if (els.addTagBtn) {
@@ -7927,7 +7659,6 @@
       els.confirmResumeBtn.classList.add('hidden');
       els.confirmAddBtn.disabled = true;
       els.confirmAddBtn.classList.remove('hidden');
-      if (els.addTargetPriceInput) els.addTargetPriceInput.value = '';
       if (els.addTagsInput) els.addTagsInput.value = '';
       if (els.addPrefsDetails) els.addPrefsDetails.open = false;
     };
@@ -8149,7 +7880,6 @@
         state.status = 'watched';
         state.query = '';
         state.pinnedOnly = false;
-        state.targetReachedOnly = false;
         state.selectedTag = '';
         state.changed24h = false;
         state.priceDir = '';
@@ -8227,10 +7957,6 @@
         els.confirmResumeBtn.click();
       }
     };
-    if (els.addTargetPriceInput) {
-      els.addTargetPriceInput.addEventListener('input', () => els.addModalError.classList.add('hidden'));
-      els.addTargetPriceInput.addEventListener('keydown', submitSingleAddActionOnEnter);
-    }
     if (els.addTagsInput) {
       els.addTagsInput.addEventListener('input', () => els.addModalError.classList.add('hidden'));
       els.addTagsInput.addEventListener('keydown', submitSingleAddActionOnEnter);
@@ -8344,7 +8070,6 @@
       state.status = 'watched';
       state.query = '';
       state.pinnedOnly = false;
-      state.targetReachedOnly = false;
       state.selectedTag = '';
       state.changed24h = false;
       state.priceDir = '';
@@ -8371,19 +8096,6 @@
     });
 
     const parseAndValidateAddPrefs = () => {
-      const rawTarget = (els.addTargetPriceInput?.value || '').trim();
-      let targetPrice = 0;
-      if (rawTarget !== '') {
-        const parsedTarget = Number(rawTarget);
-        if (!Number.isInteger(parsedTarget) || parsedTarget < 0 || parsedTarget > 100000000) {
-          els.addModalError.textContent = '목표 구매가는 0원 이상 1억원 이하의 정수로 입력해 주세요.';
-          els.addModalError.classList.remove('hidden');
-          if (els.addPrefsDetails) els.addPrefsDetails.open = true;
-          els.addTargetPriceInput?.focus();
-          return { valid: false };
-        }
-        targetPrice = parsedTarget;
-      }
       const addTags = (els.addTagsInput?.value || '')
         .split(',')
         .map((s) => s.trim().replace(/^#+/, '').trim())
@@ -8404,22 +8116,19 @@
         els.addTagsInput?.focus();
         return { valid: false };
       }
-      return { valid: true, targetPrice, tags: uniqueAddTags };
+      return { valid: true, tags: uniqueAddTags };
     };
 
     const saveAddPrefsIfProvided = async (productId, prefs, actionVerb = '등록') => {
-      if (!prefs || (prefs.targetPrice <= 0 && prefs.tags.length === 0)) return;
+      if (!prefs || prefs.tags.length === 0) return;
       try {
-        const prefBody = {};
-        if (prefs.targetPrice > 0) prefBody.target_price = prefs.targetPrice;
-        if (prefs.tags.length > 0) prefBody.tags = prefs.tags;
         await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(productId)}/preferences`, {
           method: 'PATCH',
-          body: JSON.stringify(prefBody),
+          body: JSON.stringify({ tags: prefs.tags }),
         });
       } catch (prefErr) {
         if (prefErr.status !== 401) {
-          showToast(`상품은 ${actionVerb}되었으나 목표가·태그 저장에 실패했습니다: ${prefErr.message}`, 'info');
+          showToast(`상품은 ${actionVerb}되었으나 태그 저장에 실패했습니다: ${prefErr.message}`, 'info');
         }
       }
     };
@@ -9114,7 +8823,7 @@
       });
     }
 
-    // 일괄 태그·목표가 설정 모달
+    // 일괄 태그 설정 모달
     const parseBulkPrefsTags = (raw) =>
       String(raw || '')
         .split(',')
@@ -9124,15 +8833,7 @@
     const updateBulkPrefsSubmitState = () => {
       if (!els.confirmBulkPrefsBtn) return;
       const parsedTags = parseBulkPrefsTags(els.bulkPrefsTagInput?.value);
-      const targetMode = els.bulkPrefsTargetMode?.value || 'keep';
-      const hasTags = parsedTags.length > 0;
-      const hasTarget = targetMode !== 'keep';
-      let targetValid = true;
-      if (targetMode === 'custom') {
-        const val = Number((els.bulkPrefsTargetCustom?.value || '').trim());
-        targetValid = Number.isInteger(val) && val > 0 && val <= 100000000;
-      }
-      els.confirmBulkPrefsBtn.disabled = (!hasTags && !hasTarget) || !targetValid;
+      els.confirmBulkPrefsBtn.disabled = parsedTags.length === 0;
     };
 
     if (els.bulkPrefsBtn && els.bulkPrefsModal) {
@@ -9144,14 +8845,9 @@
           btn.classList.toggle('active', btn.dataset.bulkTagMode === 'add');
         });
         if (els.bulkPrefsDesc) {
-          els.bulkPrefsDesc.textContent = `선택한 ${targets.length}개 상품에 태그와 목표 구매가를 일괄 적용합니다.`;
+          els.bulkPrefsDesc.textContent = `선택한 ${targets.length}개 상품에 태그를 일괄 적용합니다.`;
         }
         if (els.bulkPrefsTagInput) els.bulkPrefsTagInput.value = '';
-        if (els.bulkPrefsTargetMode) els.bulkPrefsTargetMode.value = 'keep';
-        if (els.bulkPrefsTargetCustom) {
-          els.bulkPrefsTargetCustom.value = '';
-          els.bulkPrefsTargetCustom.classList.add('hidden');
-        }
         if (els.bulkPrefsExistingTags) {
           const tagSet = new Set();
           targets.forEach((p) => (p.tags || []).forEach((t) => tagSet.add(t)));
@@ -9208,28 +8904,6 @@
           }
         });
       }
-      if (els.bulkPrefsTargetCustom) {
-        els.bulkPrefsTargetCustom.addEventListener('input', updateBulkPrefsSubmitState);
-        els.bulkPrefsTargetCustom.addEventListener('keydown', (e) => {
-          if (isImeComposing(e)) return;
-          if (e.key === 'Enter' && !els.confirmBulkPrefsBtn.disabled) {
-            e.preventDefault();
-            els.confirmBulkPrefsBtn.click();
-          }
-        });
-      }
-      if (els.bulkPrefsTargetMode) {
-        els.bulkPrefsTargetMode.addEventListener('change', () => {
-          const isCustom = els.bulkPrefsTargetMode.value === 'custom';
-          if (els.bulkPrefsTargetCustom) {
-            els.bulkPrefsTargetCustom.classList.toggle('hidden', !isCustom);
-            if (isCustom) {
-              els.bulkPrefsTargetCustom.focus();
-            }
-          }
-          updateBulkPrefsSubmitState();
-        });
-      }
 
       if (els.confirmBulkPrefsBtn) {
         els.confirmBulkPrefsBtn.addEventListener('click', async () => {
@@ -9246,8 +8920,6 @@
             return;
           }
           const tagMode = state.bulkPrefsTagMode;
-          const targetMode = els.bulkPrefsTargetMode?.value || 'keep';
-          const customPrice = Number((els.bulkPrefsTargetCustom?.value || '').trim());
 
           closeModal(els.bulkPrefsModal);
           state.isBulkProcessing = true;
@@ -9281,19 +8953,8 @@
                 payload.tags = mergedTags.slice(0, 10);
               }
             }
-            if (targetMode === 'clear') {
-              payload.target_price = 0;
-            } else if (targetMode === 'custom' && Number.isInteger(customPrice) && customPrice > 0) {
-              payload.target_price = customPrice;
-            } else if (targetMode === 'lowest') {
-              const base = p.lowest_price > 0 ? p.lowest_price : p.effective_price;
-              if (base > 0) payload.target_price = base;
-            } else if (targetMode === 'lowest_minus_5') {
-              const base = p.lowest_price > 0 ? p.lowest_price : p.effective_price;
-              if (base > 0) payload.target_price = Math.max(100, Math.floor((base * 0.95) / 100) * 100);
-            }
 
-            if (payload.tags === undefined && payload.target_price === undefined) {
+            if (payload.tags === undefined) {
               skippedCount++;
               continue;
             }
@@ -9356,7 +9017,7 @@
 
           const hasWarning = failedNames.length > 0 || truncatedNames.length > 0 || wasAborted;
           showToast(
-            `${wasAborted ? '일괄 설정 중단됨' : '일괄 태그·목표가 적용 완료'}: ${parts.join(', ')}`,
+            `${wasAborted ? '일괄 설정 중단됨' : '일괄 태그 적용 완료'}: ${parts.join(', ')}`,
             failedNames.length > 0 ? 'error' : (truncatedNames.length > 0 || wasAborted ? 'info' : 'success'),
             hasWarning ? { durationMs: 6000 } : undefined
           );
