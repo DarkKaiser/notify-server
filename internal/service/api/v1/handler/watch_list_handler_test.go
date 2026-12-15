@@ -1053,7 +1053,7 @@ func (s *stubProductPreferenceStore) UpdateProductPreferences(
 func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 	t.Parallel()
 
-	t.Run("성공: 태그 및 즐겨찾기 저장", func(t *testing.T) {
+	t.Run("성공: 즐겨찾기 저장", func(t *testing.T) {
 		t.Parallel()
 
 		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
@@ -1061,20 +1061,16 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 			updateFn: func(_ context.Context, taskID contract.TaskID, productID string, update contract.ProductPreferencesUpdate, _ time.Time) (*contract.ProductPreferences, error) {
 				assert.Equal(t, contract.TaskID("KURLY"), taskID)
 				assert.Equal(t, "1001", productID)
-				require.NotNil(t, update.Tags)
-				assert.Equal(t, []string{"유제품", "간식"}, *update.Tags)
 				require.NotNil(t, update.IsPinned)
 				assert.True(t, *update.IsPinned)
 				return &contract.ProductPreferences{
 					ProductID: productID,
-					Tags:      []string{"유제품", "간식"},
 					IsPinned:  true,
 				}, nil
 			},
 		})
 
 		rec, c := newJSONContext(t, http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001/preferences", map[string]any{
-			"tags":      []string{"유제품", "간식"},
 			"is_pinned": true,
 		})
 		c.SetParamNames("task_id", "product_id")
@@ -1086,7 +1082,7 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"is_pinned":true`)
 	})
 
-	t.Run("실패: tags, is_pinned 모두 누락 (400)", func(t *testing.T) {
+	t.Run("실패: is_pinned 누락 (400)", func(t *testing.T) {
 		t.Parallel()
 
 		h := NewWatchListHandler(nil, &stubWatchListStore{}, nil, nil)
@@ -1097,7 +1093,7 @@ func TestWatchListHandler_UpdateProductPreferencesHandler(t *testing.T) {
 		c.SetParamValues("KURLY", "1001")
 
 		err := h.UpdateProductPreferencesHandler(c)
-		assertHTTPError(t, err, http.StatusBadRequest, "tags, is_pinned 중 하나 이상을 입력해주세요")
+		assertHTTPError(t, err, http.StatusBadRequest, "is_pinned 값을 입력해주세요")
 	})
 
 	t.Run("실패: prefStore 미주입 (503)", func(t *testing.T) {

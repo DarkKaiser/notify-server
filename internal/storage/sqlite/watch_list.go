@@ -3,12 +3,10 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
 	"github.com/darkkaiser/notify-server/internal/service/contract"
@@ -562,12 +560,7 @@ func (s *Store) RemoveWatchItem(ctx context.Context, taskID contract.TaskID, pro
 	return nil
 }
 
-const (
-	maxProductTagsCount = 10
-	maxProductTagRunes  = 24
-)
-
-// UpdateProductPreferences 특정 상품의 커스텀 태그 또는 즐겨찾기 상태를 갱신합니다.
+// UpdateProductPreferences 특정 상품의 즐겨찾기 상태를 갱신합니다.
 func (s *Store) UpdateProductPreferences(
 	ctx context.Context,
 	taskID contract.TaskID,
@@ -579,21 +572,8 @@ func (s *Store) UpdateProductPreferences(
 	if strings.TrimSpace(string(taskID)) == "" || productID == "" {
 		return nil, apperrors.New(apperrors.InvalidInput, "taskID와 productID는 필수입니다")
 	}
-	if update.Tags == nil && update.IsPinned == nil {
-		return nil, apperrors.New(apperrors.InvalidInput, "tags, is_pinned 중 하나 이상을 입력해주세요")
-	}
-
-	var normalizedTags []string
-	if update.Tags != nil {
-		normalizedTags = normalizeTagSlice(*update.Tags)
-		if len(normalizedTags) > maxProductTagsCount {
-			return nil, apperrors.New(apperrors.InvalidInput, fmt.Sprintf("태그는 최대 %d개까지 등록할 수 있습니다", maxProductTagsCount))
-		}
-		for _, tag := range normalizedTags {
-			if utf8.RuneCountInString(tag) > maxProductTagRunes {
-				return nil, apperrors.New(apperrors.InvalidInput, fmt.Sprintf("각 태그는 최대 %d자까지 입력할 수 있습니다", maxProductTagRunes))
-			}
-		}
+	if update.IsPinned == nil {
+		return nil, apperrors.New(apperrors.InvalidInput, "is_pinned 값을 입력해주세요")
 	}
 
 	if now.IsZero() {
@@ -614,15 +594,12 @@ func (s *Store) UpdateProductPreferences(
 		_ = tx.Rollback()
 	}()
 
-	var (
-		curTagsRaw     string
-		curIsPinnedInt int
-	)
+	var curIsPinnedInt int
 	err = tx.QueryRowContext(ctx, `
-		SELECT tags, is_pinned
+		SELECT is_pinned
 		FROM products
 		WHERE task_id = ? AND product_id = ?
-	`, string(taskID), productID).Scan(&curTagsRaw, &curIsPinnedInt)
+	`, string(taskID), productID).Scan(&curIsPinnedInt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, contract.ErrPriceHistoryProductNotFound
@@ -630,30 +607,13 @@ func (s *Store) UpdateProductPreferences(
 		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 조회 실패")
 	}
 
-	nextTags := parseTagsColumn(curTagsRaw)
-	if update.Tags != nil {
-		nextTags = normalizedTags
-	}
-
-	nextIsPinned := curIsPinnedInt != 0
-	if update.IsPinned != nil {
-		nextIsPinned = *update.IsPinned
-	}
-
-	var tagsEncoded string
-	if len(nextTags) > 0 {
-		rawBytes, err := json.Marshal(nextTags)
-		if err != nil {
-			return nil, apperrors.Wrap(err, apperrors.System, "태그 직렬화 실패")
-		}
-		tagsEncoded = string(rawBytes)
-	}
+	nextIsPinned := *update.IsPinned
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE products
-		SET tags = ?, is_pinned = ?, updated_at = ?
+		SET is_pinned = ?, updated_at = ?
 		WHERE task_id = ? AND product_id = ?
-	`, tagsEncoded, boolToInt(nextIsPinned), nowUnix, string(taskID), productID); err != nil {
+	`, boolToInt(nextIsPinned), nowUnix, string(taskID), productID); err != nil {
 		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 저장 실패")
 	}
 
@@ -661,13 +621,8 @@ func (s *Store) UpdateProductPreferences(
 		return nil, apperrors.Wrap(err, apperrors.System, "상품 사용자 설정 변경 트랜잭션 커밋 실패")
 	}
 
-	if nextTags == nil {
-		nextTags = []string{}
-	}
-
 	return &contract.ProductPreferences{
 		ProductID: productID,
-		Tags:      nextTags,
 		IsPinned:  nextIsPinned,
 	}, nil
 }

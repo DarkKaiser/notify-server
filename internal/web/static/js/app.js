@@ -9,7 +9,6 @@
   const PINNED_IDS_KEY = 'notify_dashboard_pinned_ids';
   const PINNED_MIGRATED_KEY = 'notify_dashboard_pinned_migrated';
   const COMPACT_DENSITY_KEY = 'notify_dashboard_compact_density';
-  const QUICK_FILTERS_OPEN_KEY = 'notify_dashboard_quick_filters_open';
   const VALID_STATUSES = new Set(['watched', 'on_sale', 'lowest', 'unavailable', 'unwatched', 'all']);
   const VALID_SORTS = new Set(['discount_rate', 'price_drop', 'lowest_gap', 'updated_at', 'price_asc', 'price_desc', 'name']);
   const VALID_RANGES = new Set(['7d', '30d', '90d', '180d', '1y', 'all']);
@@ -31,7 +30,6 @@
     updated_at: '최근 변동',
   };
   const MAX_BULK_REFRESH = 20;
-  const MAX_TAG_LENGTH = 24;
   const RANGE_SHORTCUT_MAP = { '1': '7d', '2': '30d', '3': '90d', '4': '180d', '5': '1y', '6': 'all' };
   const COLLECT_STALE_MS = 2 * 3600 * 1000;
   const DAY_MS = 24 * 3600 * 1000;
@@ -43,12 +41,10 @@
     range: '30d',
     view: 'split',
     pinnedOnly: false,
-    selectedTag: '',
     changed24h: false,
     priceDir: '',
     unavailableSub: 'all',
     unwatchedSub: 'all',
-    quickFiltersOpen: false,
     compactList: false,
     tableDrawerOpen: false,
     lastDrawerIndex: -1,
@@ -105,8 +101,6 @@
     isImportingPrefs: false,
     importPrefsAborted: false,
     importPrefsController: null,
-    isSavingPrefs: false,
-    bulkPrefsTagMode: 'add',
     bulkMode: false,
     bulkOnly: false,
     bulkSelectedIds: new Set(),
@@ -191,10 +185,6 @@
     searchInput: document.getElementById('search-input'),
     searchClearBtn: document.getElementById('search-clear-btn'),
     sortSelect: document.getElementById('sort-select'),
-    toggleQuickFiltersBtn: document.getElementById('toggle-quick-filters-btn'),
-    activeQuickFilterBadge: document.getElementById('active-quick-filter-badge'),
-    quickFilterArrow: document.getElementById('quick-filter-arrow'),
-    quickFilterSummary: document.getElementById('quick-filter-summary'),
     quickFiltersPanel: document.getElementById('quick-filters-panel'),
     qfPinned: document.getElementById('qf-pinned'),
     qfChanged24h: document.getElementById('qf-changed-24h'),
@@ -204,7 +194,6 @@
     qfCount24h: document.getElementById('qf-count-24h'),
     qfCountDown: document.getElementById('qf-count-down'),
     qfCountUp: document.getElementById('qf-count-up'),
-    tagFiltersRow: document.getElementById('tag-filters-row'),
     unavailableSubfilters: document.getElementById('unavailable-subfilters'),
     uaCountAll: document.getElementById('ua-count-all'),
     uaCount30d: document.getElementById('ua-count-30d'),
@@ -239,7 +228,6 @@
     bulkViewSelectedBtn: document.getElementById('bulk-view-selected-btn'),
     bulkClearBtn: document.getElementById('bulk-clear-btn'),
     bulkCancelBtn: document.getElementById('bulk-cancel-btn'),
-    bulkPrefsBtn: document.getElementById('bulk-prefs-btn'),
     bulkRefreshBtn: document.getElementById('bulk-refresh-btn'),
     bulkExportBtn: document.getElementById('bulk-export-btn'),
     bulkPauseBtn: document.getElementById('bulk-pause-btn'),
@@ -274,13 +262,6 @@
     copyCodeBtn: document.getElementById('copy-code-btn'),
     detailChanged: document.getElementById('detail-changed'),
     detailChecked: document.getElementById('detail-checked'),
-    detailTagsList: document.getElementById('detail-tags-list'),
-    addTagBtn: document.getElementById('add-tag-btn'),
-    addTagForm: document.getElementById('add-tag-form'),
-    addTagInput: document.getElementById('add-tag-input'),
-    knownTagsDatalist: document.getElementById('known-tags-datalist'),
-    saveTagBtn: document.getElementById('save-tag-btn'),
-    cancelTagBtn: document.getElementById('cancel-tag-btn'),
     copyUrlBtn: document.getElementById('copy-url-btn'),
     detailUrl: document.getElementById('detail-url'),
     liveCheckBtn: document.getElementById('live-check-btn'),
@@ -327,8 +308,6 @@
     previewOrigPrice: document.getElementById('preview-orig-price'),
     previewDiscount: document.getElementById('preview-discount'),
     previewNotice: document.getElementById('preview-notice'),
-    addPrefsDetails: document.getElementById('add-prefs-details'),
-    addTagsInput: document.getElementById('add-tags-input'),
     keepAddingLabel: document.getElementById('keep-adding-label'),
     keepAddingCheckbox: document.getElementById('keep-adding-checkbox'),
     goToExistingBtn: document.getElementById('go-to-existing-btn'),
@@ -365,12 +344,6 @@
     removeModalError: document.getElementById('remove-modal-error'),
     cancelRemoveBtn: document.getElementById('cancel-remove-btn'),
     confirmRemoveBtn: document.getElementById('confirm-remove-btn'),
-
-    bulkPrefsModal: document.getElementById('bulk-prefs-modal'),
-    bulkPrefsDesc: document.getElementById('bulk-prefs-desc'),
-    bulkPrefsExistingTags: document.getElementById('bulk-prefs-existing-tags'),
-    bulkPrefsTagInput: document.getElementById('bulk-prefs-tag-input'),
-    confirmBulkPrefsBtn: document.getElementById('confirm-bulk-prefs-btn'),
 
     scrollTopBtn: document.getElementById('scroll-top-btn'),
     toastContainer: document.getElementById('toast-container'),
@@ -664,9 +637,6 @@
     if (state.pinnedOnly) {
       list = list.filter((p) => state.pinnedIds.has(p.product_id));
     }
-    if (state.selectedTag) {
-      list = list.filter((p) => Array.isArray(p.tags) && p.tags.includes(state.selectedTag));
-    }
     if (state.changed24h) {
       list = list.filter(isChangedWithin24h);
     }
@@ -726,7 +696,6 @@
       '역대최저가',
       '역대최저가달성일',
       '즐겨찾기',
-      '태그',
       '최근변동일시',
       '최근확인일시',
       '상품URL',
@@ -743,7 +712,6 @@
       p.lowest_price > 0 ? p.lowest_price : '',
       p.lowest_price_at ? formatKSTDate(p.lowest_price_at) : '',
       state.pinnedIds.has(p.product_id) ? 'Y' : '',
-      Array.isArray(p.tags) && p.tags.length > 0 ? p.tags.join(', ') : '',
       isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at) : '',
       isValidTimestamp(p.last_checked_at) ? formatKSTDateTime(p.last_checked_at) : '',
       p.url || '',
@@ -1195,7 +1163,7 @@
       return els.loginOverlay;
     }
     return (
-      [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal, els.bulkPrefsModal].find(
+      [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal].find(
         (m) => m && !m.classList.contains('hidden')
       ) || null
     );
@@ -1213,7 +1181,6 @@
   }
 
   function canRunAutoRefresh() {
-    const isEditingTag = Boolean(els.addTagForm && !els.addTagForm.classList.contains('hidden'));
     const isPopoverOpen = Boolean(
       (els.collectStatusPopover && !els.collectStatusPopover.classList.contains('hidden')) ||
       (els.settingsMenu && !els.settingsMenu.classList.contains('hidden')) ||
@@ -1228,12 +1195,10 @@
       !state.isRefreshing &&
       !state.isBulkProcessing &&
       !state.isImportingPrefs &&
-      !state.isSavingPrefs &&
       !state.isRetryingFailed &&
       !state.liveCheckAbort &&
       !state.isChartDragging &&
       !state.bulkMode &&
-      !isEditingTag &&
       !isPopoverOpen &&
       !isSearchFocused &&
       !isAnyModalOpen()
@@ -1286,7 +1251,6 @@
       els.autoRefreshSelect.value = String(state.autoRefreshSec);
     }
     state.compactList = localStorage.getItem(COMPACT_DENSITY_KEY) === '1';
-    state.quickFiltersOpen = localStorage.getItem(QUICK_FILTERS_OPEN_KEY) === '1';
     if (els.productList) {
       els.productList.classList.toggle('is-compact', state.compactList);
     }
@@ -1467,7 +1431,7 @@
     state.pendingConfirmAction = null;
     state.pendingConfirmKeepOpen = false;
     state.lastFocusedEl = null;
-    [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal, els.bulkPrefsModal].forEach((m) => {
+    [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal].forEach((m) => {
       if (m) m.classList.add('hidden');
     });
     closeTableDrawer({ restoreFocus: false, syncUrl: false });
@@ -1619,7 +1583,6 @@
       state.status !== 'watched' ||
       state.query !== '' ||
       state.pinnedOnly ||
-      state.selectedTag !== '' ||
       state.changed24h ||
       state.priceDir !== '' ||
       (state.status === 'unavailable' && state.unavailableSub !== 'all') ||
@@ -1644,7 +1607,6 @@
     if (state.range !== '30d') params.set('range', state.range);
     if (state.view !== 'split') params.set('view', state.view);
     if (state.pinnedOnly) params.set('pin', '1');
-    if (state.selectedTag) params.set('tag', state.selectedTag);
     if (state.changed24h) params.set('changed', '24h');
     if (state.priceDir) params.set('dir', state.priceDir);
     if (state.status === 'unavailable' && state.unavailableSub !== 'all') params.set('ua', state.unavailableSub);
@@ -1673,7 +1635,6 @@
     const range = params.get('range');
     const view = params.get('view');
     const pin = params.get('pin');
-    const tag = params.get('tag');
     const changed = params.get('changed');
     const dir = params.get('dir');
     const ua = params.get('ua');
@@ -1693,16 +1654,12 @@
     state.range = VALID_RANGES.has(range) ? range : '30d';
     state.view = VALID_VIEWS.has(view) ? view : 'split';
     state.pinnedOnly = pin === '1';
-    state.selectedTag = tag ? tag.trim() : '';
     state.changed24h = changed === '24h';
     state.priceDir = VALID_PRICE_DIRS.has(dir) ? dir : '';
     state.unavailableSub = state.status === 'unavailable' && VALID_UNAVAILABLE_SUBS.has(ua) ? ua : 'all';
     state.unwatchedSub = state.status === 'unwatched' && VALID_UNWATCHED_SUBS.has(uw) ? uw : 'all';
     state.selectedProductId = product ? product.trim() : null;
     state.bulkOnly = false;
-    if (state.pinnedOnly || state.selectedTag || state.changed24h || state.priceDir) {
-      state.quickFiltersOpen = true;
-    }
 
     updateFilterUI();
   }
@@ -1749,34 +1706,6 @@
       els.qfPriceUp.setAttribute('aria-pressed', isUp ? 'true' : 'false');
     }
 
-    const activeQuickLabels = [];
-    if (state.pinnedOnly) activeQuickLabels.push('★ 즐겨찾기');
-    if (state.changed24h) activeQuickLabels.push('24시간 변동');
-    if (state.priceDir === 'down') activeQuickLabels.push('가격 하락');
-    if (state.priceDir === 'up') activeQuickLabels.push('가격 상승');
-    if (state.selectedTag) activeQuickLabels.push(`#${state.selectedTag}`);
-
-    const showQuickPanel = state.quickFiltersOpen;
-    if (els.quickFiltersPanel) {
-      els.quickFiltersPanel.classList.toggle('hidden', !showQuickPanel);
-    }
-    if (els.toggleQuickFiltersBtn) {
-      els.toggleQuickFiltersBtn.classList.toggle('active', showQuickPanel || activeQuickLabels.length > 0);
-      els.toggleQuickFiltersBtn.setAttribute('aria-expanded', showQuickPanel ? 'true' : 'false');
-    }
-    if (els.quickFilterArrow) {
-      els.quickFilterArrow.textContent = showQuickPanel ? '▴' : '▾';
-    }
-    if (els.activeQuickFilterBadge) {
-      els.activeQuickFilterBadge.textContent = String(activeQuickLabels.length);
-      els.activeQuickFilterBadge.classList.toggle('hidden', activeQuickLabels.length === 0);
-    }
-    if (els.quickFilterSummary) {
-      els.quickFilterSummary.textContent = activeQuickLabels.length > 0
-        ? activeQuickLabels.join(' · ')
-        : (showQuickPanel ? '' : '즐겨찾기·태그·변동 필터');
-    }
-
     if (els.unavailableSubfilters) {
       const showUa = state.status === 'unavailable';
       els.unavailableSubfilters.classList.toggle('hidden', !showUa);
@@ -1804,7 +1733,6 @@
     if (isSplit) {
       closeTableDrawer({ restoreFocus: false, syncUrl: false });
     }
-    if (els.appShell) els.appShell.classList.toggle('is-wide-view', isFullView);
     if (els.workspace) els.workspace.classList.toggle('is-table-view', isFullView);
     if (els.viewSplitBtn) {
       els.viewSplitBtn.classList.toggle('active', isSplit);
@@ -1862,51 +1790,6 @@
     if (els.qfCount24h) els.qfCount24h.textContent = krwFmt.format(count24h);
     if (els.qfCountDown) els.qfCountDown.textContent = krwFmt.format(countDown);
     if (els.qfCountUp) els.qfCountUp.textContent = krwFmt.format(countUp);
-
-    if (els.tagFiltersRow) {
-      const tagMap = new Map();
-      for (const p of list) {
-        for (const t of p.tags || []) {
-          tagMap.set(t, (tagMap.get(t) || 0) + 1);
-        }
-      }
-      if (state.selectedTag && !tagMap.has(state.selectedTag)) {
-        tagMap.set(state.selectedTag, 0);
-      }
-      if (els.knownTagsDatalist) {
-        const allTags = new Set();
-        const addFromPool = (arr) => {
-          for (const item of arr || []) {
-            for (const t of item.tags || []) allTags.add(t);
-          }
-        };
-        addFromPool(list);
-        addFromPool(state.watchedBriefingProducts);
-        state.allProductsCache.forEach((item) => {
-          for (const t of item.tags || []) allTags.add(t);
-        });
-        els.knownTagsDatalist.innerHTML = Array.from(allTags)
-          .sort((a, b) => a.localeCompare(b, 'ko'))
-          .map((t) => `<option value="${escapeHtml(t)}"></option>`)
-          .join('');
-      }
-      if (tagMap.size > 0) {
-        const sortedTags = Array.from(tagMap.entries()).sort((a, b) => {
-          if (b[1] !== a[1]) return b[1] - a[1];
-          return a[0].localeCompare(b[0], 'ko');
-        });
-        els.tagFiltersRow.innerHTML = `<span class="subfilter-label">태그:</span>` + sortedTags
-          .map(([tag, cnt]) => {
-            const active = state.selectedTag === tag;
-            return `<button type="button" class="tag-chip ${active ? 'active' : ''}" data-tag-filter="${escapeHtml(tag)}" aria-pressed="${active}">#${escapeHtml(tag)} <span class="chip-count">${krwFmt.format(cnt)}</span></button>`;
-          })
-          .join('');
-        els.tagFiltersRow.classList.remove('hidden');
-      } else {
-        els.tagFiltersRow.innerHTML = '';
-        els.tagFiltersRow.classList.add('hidden');
-      }
-    }
 
     if (state.status === 'unavailable') {
       const oldList = list.filter((p) => {
@@ -2331,7 +2214,7 @@
   }
 
   function getActiveBriefingMode() {
-    if (state.query || state.pinnedOnly || state.selectedTag || (state.bulkMode && state.bulkOnly)) {
+    if (state.query || state.pinnedOnly || (state.bulkMode && state.bulkOnly)) {
       return '';
     }
     if (!state.changed24h) {
@@ -2786,28 +2669,6 @@
     return badges;
   }
 
-  function buildProductTagPillsHtml(p) {
-    if (!Array.isArray(p?.tags) || p.tags.length === 0) return '';
-    const rawQ = (state.query || '').trim();
-    const tagQ = rawQ.startsWith('#') ? rawQ.slice(1).trim() : rawQ;
-    const lowerTagQ = tagQ.toLowerCase();
-    const ordered = lowerTagQ
-      ? p.tags.slice().sort((a, b) => {
-          const aHit = a.toLowerCase().includes(lowerTagQ) ? 0 : 1;
-          const bHit = b.toLowerCase().includes(lowerTagQ) ? 0 : 1;
-          return aHit - bHit;
-        })
-      : p.tags;
-    return ordered
-      .slice(0, 4)
-      .map((tag) => {
-        const isActive = state.selectedTag === tag;
-        const labelHtml = tagQ ? highlightMatch(tag, tagQ) : escapeHtml(tag);
-        return `<button type="button" class="product-tag-pill product-tag-pill-btn ${isActive ? 'active' : ''}" data-filter-tag="${escapeHtml(tag)}" aria-pressed="${isActive ? 'true' : 'false'}" title="#${escapeHtml(tag)} 태그 필터">#${labelHtml}</button>`;
-      })
-      .join('');
-  }
-
   function buildProductDeltaHtml(p) {
     if (!p.is_unavailable && p.price_change < 0) {
       return `<span class="delta-down">▼ ${krwFmt.format(Math.abs(p.price_change))}원</span>`;
@@ -2849,7 +2710,6 @@
       state.query &&
       (state.status !== 'all' ||
         state.pinnedOnly ||
-        state.selectedTag !== '' ||
         state.changed24h ||
         state.priceDir !== '' ||
         (state.status === 'unavailable' && state.unavailableSub !== 'all') ||
@@ -2926,10 +2786,9 @@
         const gapHtml = showGap
           ? `<span class="product-item-gap" title="역대 최저가(${formatKRW(p.lowest_price)}) 대비 차이">최저가 ${gapInfo.text}</span>`
           : '';
-        const tagsHtml = buildProductTagPillsHtml(p);
 
-        const metaLineHtml = codeHtml || gapHtml || tagsHtml
-          ? `<div class="product-item-meta-line">${codeHtml}${tagsHtml ? `<div class="table-product-badges">${tagsHtml}</div>` : ''}${gapHtml}</div>`
+        const metaLineHtml = codeHtml || gapHtml
+          ? `<div class="product-item-meta-line">${codeHtml}${gapHtml}</div>`
           : '';
 
         const badgesHtml = badges.length > 0
@@ -3051,7 +2910,6 @@
         const isChecked = state.bulkSelectedIds.has(p.product_id);
         const displayName = p.name || `상품 #${p.product_id}`;
         const badges = buildProductBadges(p);
-        const tagPillsHtml = buildProductTagPillsHtml(p);
         const deltaHtml = buildProductDeltaHtml(p) || '<span class="delta-flat">-</span>';
         const gapInfo = formatLowestGap(p);
         let gapCell = '<span class="delta-flat">-</span>';
@@ -3090,7 +2948,7 @@
                 ${thumbHtml}
                 <div class="table-product-meta">
                   <span class="table-product-name" title="${escapeHtml(displayName)}">${highlightMatch(displayName, q)}</span>
-                  ${(badges.length > 0 || tagPillsHtml) ? `<div class="table-product-badges">${badges.join('')}${tagPillsHtml}</div>` : ''}
+                  ${badges.length > 0 ? `<div class="table-product-badges">${badges.join('')}</div>` : ''}
                 </div>
               </div>
             </td>
@@ -3159,7 +3017,6 @@
             const isChecked = state.bulkSelectedIds.has(p.product_id);
             const displayName = p.name || `상품 #${p.product_id}`;
             const badges = buildProductBadges(p);
-            const tagPillsHtml = buildProductTagPillsHtml(p);
             const thumbHtml = p.image_url
               ? `<img class="product-thumb-sm" src="${escapeHtml(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" /><span class="thumb-fallback thumb-fallback-sm hidden" aria-hidden="true">🛍️</span>`
               : `<span class="thumb-fallback thumb-fallback-sm" aria-hidden="true">🛍️</span>`;
@@ -3217,7 +3074,7 @@
                   ${diffBadgeHtml}
                 </div>
                 <div class="feed-card-footer">
-                  <div class="table-product-badges">${badges.join('')}${tagPillsHtml}</div>
+                  <div class="table-product-badges">${badges.join('')}</div>
                   <div class="feed-card-actions">
                     <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
                     <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}">갱신</button>
@@ -3310,12 +3167,6 @@
     els.bulkPauseBtn.disabled = state.isBulkProcessing || pauseCount === 0;
     els.bulkResumeBtn.disabled = state.isBulkProcessing || resumeCount === 0;
     els.bulkRemoveBtn.disabled = state.isBulkProcessing || removeCount === 0;
-    if (els.bulkPrefsBtn) {
-      els.bulkPrefsBtn.disabled = state.isBulkProcessing || removeCount === 0;
-      if (!state.isBulkProcessing) {
-        els.bulkPrefsBtn.textContent = removeCount > 0 ? `태그 (${removeCount})` : '태그';
-      }
-    }
     if (els.bulkRefreshBtn) {
       const canRefresh = !state.isBulkProcessing && removeCount >= 1 && removeCount <= MAX_BULK_REFRESH;
       els.bulkRefreshBtn.disabled = !canRefresh;
@@ -3331,7 +3182,7 @@
     if (els.bulkExportBtn) {
       els.bulkExportBtn.disabled = state.isBulkProcessing || removeCount === 0;
       if (!state.isBulkProcessing) {
-        els.bulkExportBtn.textContent = removeCount > 0 ? `CSV (${removeCount})` : 'CSV';
+        els.bulkExportBtn.textContent = removeCount > 0 ? `CSV 내보내기 (${removeCount})` : 'CSV 내보내기';
       }
     }
 
@@ -3357,33 +3208,6 @@
       els.productFeedWrap.querySelectorAll('.feed-card[data-product-id]').forEach((card) => {
         card.classList.toggle('active', card.dataset.productId === state.selectedProductId);
       });
-    }
-  }
-
-  function renderDetailPrefs(p, options = {}) {
-    if (!p) return;
-    const preserveForms = Boolean(options.preserveEditingForms);
-    const isTagOpen = preserveForms && els.addTagForm && !els.addTagForm.classList.contains('hidden');
-    if (!isTagOpen) {
-      if (els.addTagForm) els.addTagForm.classList.add('hidden');
-      if (els.addTagBtn) els.addTagBtn.classList.remove('hidden');
-    }
-
-    if (els.detailTagsList) {
-      const tags = Array.isArray(p.tags) ? p.tags : [];
-      els.detailTagsList.innerHTML = tags
-        .map((tag) => `
-          <span class="detail-tag-chip">
-            <button type="button" class="detail-tag-label" data-filter-tag="${escapeHtml(tag)}" title="#${escapeHtml(tag)} 태그 상품만 모아보기">#${escapeHtml(tag)}</button>
-            <button type="button" class="detail-tag-remove" data-remove-tag="${escapeHtml(tag)}" aria-label="${escapeHtml(tag)} 태그 제거">&times;</button>
-          </span>`)
-        .join('');
-      if (els.addTagBtn) {
-        const atLimit = tags.length >= 10;
-        els.addTagBtn.disabled = atLimit;
-        els.addTagBtn.textContent = atLimit ? '태그 최대 10개' : '+ 태그';
-        els.addTagBtn.title = atLimit ? '태그는 상품당 최대 10개까지 등록할 수 있습니다' : '상품 분류용 태그를 추가합니다';
-      }
     }
   }
 
@@ -3443,7 +3267,6 @@
 
     els.detailName.textContent = p.name || `상품 #${p.product_id}`;
     renderDetailPinState();
-    renderDetailPrefs(p, options);
     els.detailCode.textContent = p.product_id;
     els.detailChanged.textContent = isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at) : '변동 이력 없음';
     els.detailChecked.textContent = isValidTimestamp(p.last_checked_at) ? formatKSTDateTime(p.last_checked_at) : '수집 대기 중';
@@ -4611,7 +4434,6 @@
             state.status = 'all';
             state.query = q;
             state.pinnedOnly = false;
-            state.selectedTag = '';
             state.changed24h = false;
             state.priceDir = '';
             state.unavailableSub = 'all';
@@ -4934,7 +4756,6 @@
       state.sort = 'discount_rate';
       state.query = '';
       state.pinnedOnly = false;
-      state.selectedTag = '';
       state.changed24h = false;
       state.priceDir = '';
       state.unavailableSub = 'all';
@@ -4949,7 +4770,6 @@
       if (!state.query) return;
       state.status = 'all';
       state.pinnedOnly = false;
-      state.selectedTag = '';
       state.changed24h = false;
       state.priceDir = '';
       state.unavailableSub = 'all';
@@ -5052,22 +4872,6 @@
         applyClientFilters();
       });
     }
-    if (els.toggleQuickFiltersBtn) {
-      els.toggleQuickFiltersBtn.addEventListener('click', () => {
-        state.quickFiltersOpen = !state.quickFiltersOpen;
-        localStorage.setItem(QUICK_FILTERS_OPEN_KEY, state.quickFiltersOpen ? '1' : '0');
-        updateFilterUI();
-      });
-    }
-    if (els.tagFiltersRow) {
-      els.tagFiltersRow.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-tag-filter]');
-        if (!btn) return;
-        const tag = btn.dataset.tagFilter || '';
-        state.selectedTag = state.selectedTag === tag ? '' : tag;
-        applyClientFilters();
-      });
-    }
     if (els.unavailableSubfilters) {
       els.unavailableSubfilters.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-unavailable-sub]');
@@ -5133,7 +4937,6 @@
         const activeMode = getActiveBriefingMode();
         state.query = '';
         state.pinnedOnly = false;
-        state.selectedTag = '';
         state.unavailableSub = 'all';
         state.unwatchedSub = 'all';
         state.clientSort = { key: '', dir: '' };
@@ -5253,7 +5056,6 @@
         }
         state.query = '';
         state.pinnedOnly = false;
-        state.selectedTag = '';
         state.changed24h = false;
         state.priceDir = '';
         state.unavailableSub = 'all';
@@ -5469,17 +5271,6 @@
       }
       if (e.target.closest('.empty-reset-btn')) {
         resetFilters();
-        return;
-      }
-      const tagPillBtn = e.target.closest('.product-tag-pill-btn');
-      if (tagPillBtn) {
-        e.stopPropagation();
-        const tag = tagPillBtn.dataset.filterTag || '';
-        if (tag) {
-          state.selectedTag = state.selectedTag === tag ? '' : tag;
-          state.quickFiltersOpen = true;
-          applyClientFilters();
-        }
         return;
       }
       const pinBtn = e.target.closest('.btn-pin-sm');
@@ -5723,17 +5514,6 @@
       }
       if (e.target.closest('.empty-reset-btn')) {
         resetFilters();
-        return;
-      }
-      const tagPillBtn = e.target.closest('.product-tag-pill-btn');
-      if (tagPillBtn) {
-        e.stopPropagation();
-        const tag = tagPillBtn.dataset.filterTag || '';
-        if (tag) {
-          state.selectedTag = state.selectedTag === tag ? '' : tag;
-          state.quickFiltersOpen = true;
-          applyClientFilters();
-        }
         return;
       }
       const pinBtn = e.target.closest('.btn-pin-sm');
@@ -6073,206 +5853,30 @@
       });
     }
 
-    // --- 상품별 커스텀 태그 편집 + 설정 JSON 백업/복원 ---
-    const applyProductPrefsToLocalState = (productId, prefs) => {
-      if (!productId || !prefs) return;
-      const updateObj = (obj) => {
-        if (!obj) return;
-        obj.tags = Array.isArray(prefs.tags) ? prefs.tags : [];
-      };
-      updateObj((state.products || []).find((p) => p.product_id === productId));
-      updateObj(state.allProductsCache.get(productId));
-      updateObj((state.watchedBriefingProducts || []).find((p) => p.product_id === productId));
-      if (state.selectedHistory?.product?.product_id === productId) {
-        updateObj(state.selectedHistory.product);
-      }
-    };
-
-    const setPrefsFormBusy = (busy) => {
-      state.isSavingPrefs = busy;
-      if (els.saveTagBtn) {
-        els.saveTagBtn.disabled = busy;
-        els.saveTagBtn.textContent = busy ? '추가 중...' : '추가';
-      }
-      if (els.addTagInput) els.addTagInput.disabled = busy;
-    };
-
-    const saveProductPreferences = async (productId, payload) => {
-      if (state.isSavingPrefs) return null;
-      setPrefsFormBusy(true);
-      try {
-        const res = await apiFetch(
-          `/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(productId)}/preferences`,
-          {
-            method: 'PATCH',
-            body: JSON.stringify(payload),
-          }
-        );
-        const saved = res.data || {};
-        applyProductPrefsToLocalState(productId, saved);
-        renderBriefingBar();
-        updateQuickFilterCounts();
-        renderProductsView();
-        updateBulkBar();
-        updateMismatchBanner();
-        updateDrawerNav();
-        if (state.selectedHistory?.product?.product_id === productId) {
-          renderDetailPrefs(state.selectedHistory.product);
-        }
-        return saved;
-      } finally {
-        setPrefsFormBusy(false);
-      }
-    };
-
-    if (els.addTagBtn && els.addTagForm && els.addTagInput) {
-      els.addTagBtn.addEventListener('click', () => {
-        els.addTagBtn.classList.add('hidden');
-        els.addTagForm.classList.remove('hidden');
-        els.addTagInput.value = '';
-        els.addTagInput.focus();
-      });
-      if (els.cancelTagBtn) {
-        els.cancelTagBtn.addEventListener('click', () => {
-          els.addTagForm.classList.add('hidden');
-          els.addTagBtn.classList.remove('hidden');
-          els.addTagBtn.focus();
-        });
-      }
-      els.addTagForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const p = state.selectedHistory?.product;
-        if (!p || state.isSavingPrefs) return;
-        const rawList = els.addTagInput.value
-          .split(',')
-          .map((s) => s.trim().replace(/^#+/, '').trim())
-          .filter(Boolean);
-        if (rawList.length === 0) {
-          showToast('추가할 태그 이름을 입력해 주세요.', 'info');
-          els.addTagInput.focus();
-          return;
-        }
-        const tooLong = rawList.find((t) => t.length > MAX_TAG_LENGTH);
-        if (tooLong) {
-          showToast(`각 태그는 최대 ${MAX_TAG_LENGTH}자까지 입력할 수 있습니다. (${tooLong})`, 'error');
-          return;
-        }
-        const existingTags = Array.isArray(p.tags) ? p.tags : [];
-        const nextTags = Array.from(new Set([...existingTags, ...rawList]));
-        if (nextTags.length === existingTags.length) {
-          showToast('이미 등록된 태그입니다.', 'info');
-          els.addTagForm.classList.add('hidden');
-          els.addTagBtn.classList.remove('hidden');
-          els.addTagBtn.focus();
-          return;
-        }
-        if (nextTags.length > 10) {
-          showToast('태그는 상품당 최대 10개까지 등록할 수 있습니다.', 'error');
-          return;
-        }
-        try {
-          await saveProductPreferences(p.product_id, { tags: nextTags });
-          showToast('상품 태그를 저장했습니다.', 'success');
-          els.addTagBtn?.focus();
-        } catch (err) {
-          if (err.status !== 401) showToast(`태그 저장 실패: ${err.message}`, 'error');
-        }
-      });
-    }
-
-    if (els.detailTagsList) {
-      els.detailTagsList.addEventListener('click', async (e) => {
-        const filterBtn = e.target.closest('.detail-tag-label');
-        if (filterBtn) {
-          const tag = filterBtn.dataset.filterTag || '';
-          if (!tag) return;
-          state.selectedTag = state.selectedTag === tag ? '' : tag;
-          state.quickFiltersOpen = true;
-          updateFilterUI();
-          renderBriefingBar();
-          renderProductsView();
-          updateBulkBar();
-          updateMismatchBanner();
-          updateDrawerNav();
-          syncUrlState('push');
-          showToast(state.selectedTag ? `#${tag} 태그 상품으로 필터링했습니다.` : '태그 필터를 해제했습니다.', 'info');
-          return;
-        }
-        const removeBtn = e.target.closest('.detail-tag-remove');
-        if (!removeBtn || state.isSavingPrefs) return;
-        const p = state.selectedHistory?.product;
-        if (!p) return;
-        const targetTag = removeBtn.dataset.removeTag;
-        const nextTags = (p.tags || []).filter((t) => t !== targetTag);
-        try {
-          removeBtn.disabled = true;
-          await saveProductPreferences(p.product_id, { tags: nextTags });
-          showToast(`#${targetTag} 태그를 제거했습니다.`, 'info');
-        } catch (err) {
-          if (err.status !== 401) showToast(`태그 제거 실패: ${err.message}`, 'error');
-        } finally {
-          if (removeBtn.isConnected) removeBtn.disabled = false;
-        }
-      });
-    }
-
+    // --- 설정 JSON 백업/복원 ---
     if (els.exportPrefsBtn) {
-      els.exportPrefsBtn.addEventListener('click', async () => {
+      els.exportPrefsBtn.addEventListener('click', () => {
         closeSettingsMenu();
         if (els.exportPrefsBtn.disabled) return;
-        els.exportPrefsBtn.disabled = true;
-        const origText = els.exportPrefsBtn.textContent;
-        els.exportPrefsBtn.textContent = '백업 중...';
-        showToast('설정 백업 데이터를 준비하는 중입니다...', 'info', { durationMs: 2000 });
-        try {
-          let pool = new Map(state.allProductsCache);
-          (state.products || []).forEach((p) => pool.set(p.product_id, p));
-          try {
-            const allRes = await apiFetch(`/api/v1/price-history/${TASK_ID}/products?status=all`);
-            const freshPool = new Map();
-            for (const p of allRes.data?.products || []) {
-              freshPool.set(p.product_id, p);
-            }
-            pool = freshPool;
-            state.allProductsCache = new Map(freshPool);
-          } catch (err) {
-            if (err.status === 401) return;
-            showToast('전체 상품 목록을 불러오지 못해 현재 캐시 기준으로만 백업합니다.', 'info');
-          }
-
-          const productPrefs = {};
-          pool.forEach((p, id) => {
-            if (Array.isArray(p.tags) && p.tags.length > 0) {
-              productPrefs[id] = {
-                tags: p.tags,
-              };
-            }
-          });
-          const payload = {
-            version: 1,
-            exported_at: new Date().toISOString(),
-            theme: document.documentElement.getAttribute('data-theme') || 'light',
-            autoRefreshSec: state.autoRefreshSec,
-            showHeartbeat: state.showHeartbeat,
-            compactList: state.compactList,
-            quickFiltersOpen: state.quickFiltersOpen,
-            pinnedIds: Array.from(state.pinnedIds),
-            productPreferences: productPrefs,
-          };
-          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = `kurly-dashboard-settings-${getTodayStamp()}.json`;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          URL.revokeObjectURL(url);
-          showToast(`대시보드 설정을 백업했습니다. (태그 ${Object.keys(productPrefs).length}건 포함)`, 'success');
-        } finally {
-          els.exportPrefsBtn.disabled = false;
-          els.exportPrefsBtn.textContent = origText;
-        }
+        const payload = {
+          version: 1,
+          exported_at: new Date().toISOString(),
+          theme: document.documentElement.getAttribute('data-theme') || 'light',
+          autoRefreshSec: state.autoRefreshSec,
+          showHeartbeat: state.showHeartbeat,
+          compactList: state.compactList,
+          pinnedIds: Array.from(state.pinnedIds),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `kurly-dashboard-settings-${getTodayStamp()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast(`대시보드 설정을 백업했습니다. (즐겨찾기 ${state.pinnedIds.size}건 포함)`, 'success');
       });
     }
 
@@ -6295,24 +5899,12 @@
             ? new Set(parsed.pinnedIds.map((id) => String(id).trim()).filter(Boolean))
             : null;
           const pinnedCount = desiredPinnedSet ? desiredPinnedSet.size : 0;
-          const prefEntries = parsed.productPreferences && typeof parsed.productPreferences === 'object'
-            ? Object.entries(parsed.productPreferences).filter(([, pref]) => pref && typeof pref === 'object')
-            : [];
 
           const syncMap = new Map();
-          for (const [pid, pref] of prefEntries) {
-            const body = {
-              tags: Array.isArray(pref.tags) ? pref.tags : [],
-            };
-            if (desiredPinnedSet) {
-              body.is_pinned = desiredPinnedSet.has(pid);
-            }
-            syncMap.set(pid, body);
-          }
           if (desiredPinnedSet) {
             state.allProductsCache.forEach((p, pid) => {
               const shouldPin = desiredPinnedSet.has(pid);
-              if (Boolean(p.is_pinned) !== shouldPin && !syncMap.has(pid)) {
+              if (Boolean(p.is_pinned) !== shouldPin) {
                 syncMap.set(pid, { is_pinned: shouldPin });
               }
             });
@@ -6329,7 +5921,7 @@
 
           openConfirmModal({
             title: '설정 복원 확인',
-            message: `선택한 파일(${file.name})로 화면 설정과 즐겨찾기 ${pinnedCount}건을 동기화하고, 백업에 포함된 상품 태그 ${prefEntries.length}건을 반영하시겠습니까?`,
+            message: `선택한 파일(${file.name})로 화면 설정과 즐겨찾기 ${pinnedCount}건을 동기화하시겠습니까?`,
             submitLabel: '설정 복원 실행',
             submitClass: 'btn-primary',
             keepOpenOnConfirm: syncEntries.length > 0,
@@ -6348,10 +5940,6 @@
                 state.compactList = parsed.compactList;
                 localStorage.setItem(COMPACT_DENSITY_KEY, state.compactList ? '1' : '0');
                 if (els.productList) els.productList.classList.toggle('is-compact', state.compactList);
-              }
-              if (typeof parsed.quickFiltersOpen === 'boolean') {
-                state.quickFiltersOpen = parsed.quickFiltersOpen;
-                localStorage.setItem(QUICK_FILTERS_OPEN_KEY, state.quickFiltersOpen ? '1' : '0');
               }
               if (parsed.theme === 'dark' || parsed.theme === 'light') {
                 applyTheme(parsed.theme);
@@ -6755,7 +6343,7 @@
       });
     });
 
-    [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal, els.bulkPrefsModal].forEach((modalEl) => {
+    [els.addModal, els.removeModal, els.confirmActionModal, els.shortcutModal].forEach((modalEl) => {
       if (!modalEl) return;
       let backdropPointerDown = false;
       modalEl.addEventListener('pointerdown', (e) => {
@@ -6826,14 +6414,6 @@
         if (els.detailMoreMenu && !els.detailMoreMenu.classList.contains('hidden')) {
           closeMoreMenu();
           els.detailMoreBtn?.focus();
-          return;
-        }
-        if (els.addTagForm && !els.addTagForm.classList.contains('hidden')) {
-          els.addTagForm.classList.add('hidden');
-          if (els.addTagBtn) {
-            els.addTagBtn.classList.remove('hidden');
-            els.addTagBtn.focus();
-          }
           return;
         }
         if (state.tableDrawerOpen) {
@@ -7195,8 +6775,6 @@
       els.confirmResumeBtn.classList.add('hidden');
       els.confirmAddBtn.disabled = true;
       els.confirmAddBtn.classList.remove('hidden');
-      if (els.addTagsInput) els.addTagsInput.value = '';
-      if (els.addPrefsDetails) els.addPrefsDetails.open = false;
     };
 
     els.tabSingleAdd.addEventListener('click', () => setAddTab('single'));
@@ -7416,7 +6994,6 @@
         state.status = 'watched';
         state.query = '';
         state.pinnedOnly = false;
-        state.selectedTag = '';
         state.changed24h = false;
         state.priceDir = '';
         state.unavailableSub = 'all';
@@ -7483,21 +7060,6 @@
     });
 
     // 상품 즉시 조회(검증)
-    const submitSingleAddActionOnEnter = (e) => {
-      if (isImeComposing(e) || e.key !== 'Enter') return;
-      if (!els.confirmAddBtn.classList.contains('hidden') && !els.confirmAddBtn.disabled) {
-        e.preventDefault();
-        els.confirmAddBtn.click();
-      } else if (!els.confirmResumeBtn.classList.contains('hidden') && !els.confirmResumeBtn.disabled) {
-        e.preventDefault();
-        els.confirmResumeBtn.click();
-      }
-    };
-    if (els.addTagsInput) {
-      els.addTagsInput.addEventListener('input', () => els.addModalError.classList.add('hidden'));
-      els.addTagsInput.addEventListener('keydown', submitSingleAddActionOnEnter);
-    }
-
     els.lookupForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const rawInput = els.addProductInput.value.trim();
@@ -7546,7 +7108,6 @@
           els.previewDiscount.classList.add('hidden');
           els.previewNotice.textContent = '현재 판매 종료되었거나 존재하지 않는 상품은 신규 등록할 수 없습니다.';
           els.previewNotice.classList.remove('hidden');
-          if (els.addPrefsDetails) els.addPrefsDetails.classList.add('hidden');
           els.confirmAddBtn.disabled = true;
         } else {
           els.previewStatusBadge.textContent = '판매 중 (검증 완료)';
@@ -7563,18 +7124,15 @@
           if (pv.already_in_watch && pv.watch_enabled) {
             els.previewNotice.textContent = '이미 감시 중인 상품입니다.';
             els.previewNotice.classList.remove('hidden');
-            if (els.addPrefsDetails) els.addPrefsDetails.classList.add('hidden');
             els.confirmAddBtn.classList.add('hidden');
             els.goToExistingBtn.classList.remove('hidden');
           } else if (pv.already_in_watch && !pv.watch_enabled) {
             els.previewNotice.textContent = '이미 등록되어 있으며 현재 감시 중지 상태입니다. 아래 버튼으로 바로 감시를 재개할 수 있습니다.';
             els.previewNotice.classList.remove('hidden');
-            if (els.addPrefsDetails) els.addPrefsDetails.classList.remove('hidden');
             els.confirmAddBtn.classList.add('hidden');
             els.confirmResumeBtn.classList.remove('hidden');
           } else {
             els.previewNotice.classList.add('hidden');
-            if (els.addPrefsDetails) els.addPrefsDetails.classList.remove('hidden');
             els.confirmAddBtn.disabled = false;
           }
         }
@@ -7606,7 +7164,6 @@
       state.status = 'watched';
       state.query = '';
       state.pinnedOnly = false;
-      state.selectedTag = '';
       state.changed24h = false;
       state.priceDir = '';
       state.unavailableSub = 'all';
@@ -7631,49 +7188,9 @@
       }
     });
 
-    const parseAndValidateAddPrefs = () => {
-      const addTags = (els.addTagsInput?.value || '')
-        .split(',')
-        .map((s) => s.trim().replace(/^#+/, '').trim())
-        .filter(Boolean);
-      const uniqueAddTags = Array.from(new Set(addTags));
-      const tooLongAddTag = uniqueAddTags.find((t) => t.length > MAX_TAG_LENGTH);
-      if (tooLongAddTag) {
-        els.addModalError.textContent = `각 태그는 최대 ${MAX_TAG_LENGTH}자까지 입력할 수 있습니다. (${tooLongAddTag})`;
-        els.addModalError.classList.remove('hidden');
-        if (els.addPrefsDetails) els.addPrefsDetails.open = true;
-        els.addTagsInput?.focus();
-        return { valid: false };
-      }
-      if (uniqueAddTags.length > 10) {
-        els.addModalError.textContent = '태그는 상품당 최대 10개까지 등록할 수 있습니다.';
-        els.addModalError.classList.remove('hidden');
-        if (els.addPrefsDetails) els.addPrefsDetails.open = true;
-        els.addTagsInput?.focus();
-        return { valid: false };
-      }
-      return { valid: true, tags: uniqueAddTags };
-    };
-
-    const saveAddPrefsIfProvided = async (productId, prefs, actionVerb = '등록') => {
-      if (!prefs || prefs.tags.length === 0) return;
-      try {
-        await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(productId)}/preferences`, {
-          method: 'PATCH',
-          body: JSON.stringify({ tags: prefs.tags }),
-        });
-      } catch (prefErr) {
-        if (prefErr.status !== 401) {
-          showToast(`상품은 ${actionVerb}되었으나 태그 저장에 실패했습니다: ${prefErr.message}`, 'info');
-        }
-      }
-    };
-
     // 신규 상품 등록 확정
     els.confirmAddBtn.addEventListener('click', async () => {
       if (!state.lookupPreview) return;
-      const prefs = parseAndValidateAddPrefs();
-      if (!prefs.valid) return;
 
       const origAddText = els.confirmAddBtn.textContent;
       els.confirmAddBtn.disabled = true;
@@ -7688,8 +7205,6 @@
           body: JSON.stringify({ input: state.lookupPreview.product_id }),
         });
         const newProductId = body.data?.item?.product_id || state.lookupPreview.product_id;
-
-        await saveAddPrefsIfProvided(newProductId, prefs, '등록');
 
         showToast('새 감시 상품을 등록했습니다.', 'success');
 
@@ -7729,8 +7244,6 @@
     // 등록 모달에서 기존 중지 상품 바로 재개
     els.confirmResumeBtn.addEventListener('click', async () => {
       if (!state.lookupPreview) return;
-      const prefs = parseAndValidateAddPrefs();
-      if (!prefs.valid) return;
 
       const targetId = state.lookupPreview.product_id;
       const origResumeText = els.confirmResumeBtn.textContent;
@@ -7744,7 +7257,6 @@
           method: 'PATCH',
           body: JSON.stringify({ enabled: true }),
         });
-        await saveAddPrefsIfProvided(targetId, prefs, '재개');
         showToast('상품 감시를 다시 시작했습니다.', 'success');
         state.selectedProductId = targetId;
         state.watchedBriefingLoaded = false;
@@ -8352,219 +7864,6 @@
         if (!exportProductsToCSV(targets, 'kurly-products-selected')) return;
         showToast(`선택한 ${targets.length}개 상품을 CSV로 내보냈습니다.`, 'success');
       });
-    }
-
-    // 일괄 태그 설정 모달
-    const parseBulkPrefsTags = (raw) =>
-      String(raw || '')
-        .split(',')
-        .map((s) => s.trim().replace(/^#+/, '').trim())
-        .filter(Boolean);
-
-    const updateBulkPrefsSubmitState = () => {
-      if (!els.confirmBulkPrefsBtn) return;
-      const parsedTags = parseBulkPrefsTags(els.bulkPrefsTagInput?.value);
-      els.confirmBulkPrefsBtn.disabled = parsedTags.length === 0;
-    };
-
-    if (els.bulkPrefsBtn && els.bulkPrefsModal) {
-      els.bulkPrefsBtn.addEventListener('click', () => {
-        const targets = getSelectedProductsForBulk();
-        if (targets.length === 0 || state.isBulkProcessing) return;
-        state.bulkPrefsTagMode = 'add';
-        els.bulkPrefsModal.querySelectorAll('[data-bulk-tag-mode]').forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.bulkTagMode === 'add');
-        });
-        if (els.bulkPrefsDesc) {
-          els.bulkPrefsDesc.textContent = `선택한 ${targets.length}개 상품에 태그를 일괄 적용합니다.`;
-        }
-        if (els.bulkPrefsTagInput) els.bulkPrefsTagInput.value = '';
-        if (els.bulkPrefsExistingTags) {
-          const tagSet = new Set();
-          targets.forEach((p) => (p.tags || []).forEach((t) => tagSet.add(t)));
-          (state.products || []).forEach((p) => (p.tags || []).forEach((t) => tagSet.add(t)));
-          if (tagSet.size > 0) {
-            els.bulkPrefsExistingTags.innerHTML = Array.from(tagSet)
-              .sort((a, b) => a.localeCompare(b, 'ko'))
-              .slice(0, 20)
-              .map((t) => `<button type="button" class="tag-chip" data-bulk-pick-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`)
-              .join('');
-            els.bulkPrefsExistingTags.classList.remove('hidden');
-          } else {
-            els.bulkPrefsExistingTags.innerHTML = '';
-            els.bulkPrefsExistingTags.classList.add('hidden');
-          }
-        }
-        updateBulkPrefsSubmitState();
-        openModal(els.bulkPrefsModal, els.bulkPrefsTagInput);
-      });
-
-      els.bulkPrefsModal.querySelectorAll('[data-bulk-tag-mode]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.bulkPrefsTagMode = btn.dataset.bulkTagMode === 'remove' ? 'remove' : 'add';
-          els.bulkPrefsModal.querySelectorAll('[data-bulk-tag-mode]').forEach((b) => {
-            b.classList.toggle('active', b.dataset.bulkTagMode === state.bulkPrefsTagMode);
-          });
-        });
-      });
-
-      if (els.bulkPrefsExistingTags) {
-        els.bulkPrefsExistingTags.addEventListener('click', (e) => {
-          const btn = e.target.closest('[data-bulk-pick-tag]');
-          if (!btn || !els.bulkPrefsTagInput) return;
-          const tag = btn.dataset.bulkPickTag;
-          const current = els.bulkPrefsTagInput.value
-            .split(',')
-            .map((s) => s.trim().replace(/^#+/, '').trim())
-            .filter(Boolean);
-          if (!current.includes(tag)) {
-            current.push(tag);
-            els.bulkPrefsTagInput.value = current.join(', ');
-            updateBulkPrefsSubmitState();
-          }
-        });
-      }
-
-      if (els.bulkPrefsTagInput) {
-        els.bulkPrefsTagInput.addEventListener('input', updateBulkPrefsSubmitState);
-        els.bulkPrefsTagInput.addEventListener('keydown', (e) => {
-          if (isImeComposing(e)) return;
-          if (e.key === 'Enter' && !els.confirmBulkPrefsBtn.disabled) {
-            e.preventDefault();
-            els.confirmBulkPrefsBtn.click();
-          }
-        });
-      }
-
-      if (els.confirmBulkPrefsBtn) {
-        els.confirmBulkPrefsBtn.addEventListener('click', async () => {
-          const targets = getSelectedProductsForBulk();
-          if (targets.length === 0 || state.isBulkProcessing) return;
-
-          const inputTags = (els.bulkPrefsTagInput?.value || '')
-            .split(',')
-            .map((s) => s.trim().replace(/^#+/, '').trim())
-            .filter(Boolean);
-          const tooLongBulkTag = inputTags.find((t) => t.length > MAX_TAG_LENGTH);
-          if (tooLongBulkTag) {
-            showToast(`각 태그는 최대 ${MAX_TAG_LENGTH}자까지 입력할 수 있습니다. (${tooLongBulkTag})`, 'error');
-            return;
-          }
-          const tagMode = state.bulkPrefsTagMode;
-
-          closeModal(els.bulkPrefsModal);
-          state.isBulkProcessing = true;
-          state.bulkAborted = false;
-          updateBulkBar();
-          setBulkProgress(true, 0, targets.length, `0 / ${targets.length}건 설정 적용 중...`);
-
-          let successCount = 0;
-          let skippedCount = 0;
-          let abortedAt = -1;
-          const failedNames = [];
-          const truncatedNames = [];
-
-          for (let i = 0; i < targets.length; i++) {
-            if (state.bulkAborted) {
-              abortedAt = i;
-              break;
-            }
-            const p = targets[i];
-            const payload = {};
-            let isTagTruncated = false;
-            if (inputTags.length > 0) {
-              const curTags = Array.isArray(p.tags) ? p.tags : [];
-              if (tagMode === 'remove') {
-                payload.tags = curTags.filter((t) => !inputTags.includes(t));
-              } else {
-                const mergedTags = Array.from(new Set([...curTags, ...inputTags]));
-                if (mergedTags.length > 10) {
-                  isTagTruncated = true;
-                }
-                payload.tags = mergedTags.slice(0, 10);
-              }
-            }
-
-            if (payload.tags === undefined) {
-              skippedCount++;
-              continue;
-            }
-
-            const controller = new AbortController();
-            state.bulkAbortController = controller;
-            setBulkProgress(true, i, targets.length, `${i + 1} / ${targets.length}건 설정 적용 중... (${p.name || p.product_id})`);
-            try {
-              if (i > 0) {
-                await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, controller.signal);
-              }
-              const res = await apiFetch(
-                `/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(p.product_id)}/preferences`,
-                {
-                  method: 'PATCH',
-                  signal: controller.signal,
-                  body: JSON.stringify(payload),
-                }
-              );
-              if (res?.data) {
-                applyProductPrefsToLocalState(p.product_id, res.data);
-              }
-              successCount++;
-              if (isTagTruncated) {
-                truncatedNames.push(p.name || p.product_id);
-              }
-              state.bulkSelectedIds.delete(p.product_id);
-            } catch (err) {
-              if (err.name === 'AbortError' || state.bulkAborted) {
-                abortedAt = i;
-                break;
-              }
-              if (err.status === 401) {
-                state.isBulkProcessing = false;
-                state.bulkAbortController = null;
-                setBulkProgress(false);
-                updateBulkBar();
-                return;
-              }
-              failedNames.push(p.name || p.product_id);
-            } finally {
-              if (state.bulkAbortController === controller) {
-                state.bulkAbortController = null;
-              }
-            }
-          }
-
-          const wasAborted = state.bulkAborted && abortedAt !== -1;
-          state.isBulkProcessing = false;
-          state.bulkAborted = false;
-          state.bulkAbortController = null;
-          setBulkProgress(false);
-          updateBulkBar();
-
-          const parts = [`성공 ${successCount}건`];
-          if (skippedCount > 0) parts.push(`건너뜀 ${skippedCount}건`);
-          if (truncatedNames.length > 0) parts.push(`태그 10개 초과 일부 누락 ${truncatedNames.length}건 (${formatNameSummary(truncatedNames)})`);
-          if (failedNames.length > 0) parts.push(`실패 ${failedNames.length}건 (${formatNameSummary(failedNames)})`);
-          if (wasAborted) parts.push(`미처리 ${targets.length - abortedAt}건`);
-
-          const hasWarning = failedNames.length > 0 || truncatedNames.length > 0 || wasAborted;
-          showToast(
-            `${wasAborted ? '일괄 설정 중단됨' : '일괄 태그 적용 완료'}: ${parts.join(', ')}`,
-            failedNames.length > 0 ? 'error' : (truncatedNames.length > 0 || wasAborted ? 'info' : 'success'),
-            hasWarning ? { durationMs: 6000 } : undefined
-          );
-
-          state.watchedBriefingLoaded = false;
-          if (state.bulkMode && state.bulkOnly && state.bulkSelectedIds.size === 0) {
-            state.bulkOnly = false;
-          }
-          const curSelected = state.selectedProductId;
-          const touched = curSelected && targets.some((t) => t.product_id === curSelected);
-          await loadProducts(false);
-          if (touched && (state.view === 'split' || state.tableDrawerOpen) && !getVisibleProducts().some((p) => p.product_id === curSelected)) {
-            await selectProduct(curSelected, { historyMode: 'none' });
-          }
-        });
-      }
     }
 
     if (els.bulkRefreshBtn) {

@@ -24,7 +24,6 @@ CREATE TABLE IF NOT EXISTS products (
 	highest_price_at     INTEGER NOT NULL DEFAULT 0,
 	is_unavailable       INTEGER NOT NULL DEFAULT 0,
 	is_watched           INTEGER NOT NULL DEFAULT 1,
-	tags                 TEXT    NOT NULL DEFAULT '',
 	is_pinned            INTEGER NOT NULL DEFAULT 0,
 	last_changed_at      INTEGER NOT NULL DEFAULT 0,
 	last_recorded_at     INTEGER NOT NULL DEFAULT 0,
@@ -129,26 +128,26 @@ func migrateLastChangedAt(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-// migrateProductPreferences 기존 DB의 products 테이블에 tags, is_pinned 컬럼이 없으면 추가합니다.
+// migrateProductPreferences 기존 DB의 products 테이블에 is_pinned 컬럼이 없으면 추가하고,
+// 제거된 tags 컬럼이 남아 있으면 삭제합니다.
 func migrateProductPreferences(ctx context.Context, db *sql.DB) error {
-	columns := []struct {
-		name string
-		ddl  string
-	}{
-		{name: "tags", ddl: "ALTER TABLE products ADD COLUMN tags TEXT NOT NULL DEFAULT ''"},
-		{name: "is_pinned", ddl: "ALTER TABLE products ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0"},
+	hasPinned, err := hasTableColumn(ctx, db, "products", "is_pinned")
+	if err != nil {
+		return fmt.Errorf("products.is_pinned 컬럼 확인 실패: %w", err)
+	}
+	if !hasPinned {
+		if _, err := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return fmt.Errorf("products.is_pinned 컬럼 추가 실패: %w", err)
+		}
 	}
 
-	for _, col := range columns {
-		exists, err := hasTableColumn(ctx, db, "products", col.name)
-		if err != nil {
-			return fmt.Errorf("products.%s 컬럼 확인 실패: %w", col.name, err)
-		}
-		if exists {
-			continue
-		}
-		if _, err := db.ExecContext(ctx, col.ddl); err != nil {
-			return fmt.Errorf("products.%s 컬럼 추가 실패: %w", col.name, err)
+	hasTags, err := hasTableColumn(ctx, db, "products", "tags")
+	if err != nil {
+		return fmt.Errorf("products.tags 컬럼 확인 실패: %w", err)
+	}
+	if hasTags {
+		if _, err := db.ExecContext(ctx, "ALTER TABLE products DROP COLUMN tags"); err != nil {
+			return fmt.Errorf("products.tags 컬럼 제거 실패: %w", err)
 		}
 	}
 

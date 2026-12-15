@@ -130,14 +130,6 @@ definitions:
         description: 쇼핑몰 상품 코드
         example: "1001472412"
         type: string
-      tags:
-        description: 커스텀 분류 태그 목록
-        example:
-        - 유제품
-        - 자주구매
-        items:
-          type: string
-        type: array
     type: object
   contract.ProductPreview:
     properties:
@@ -272,14 +264,6 @@ definitions:
         description: 쇼핑몰 상품 코드
         example: "1001472412"
         type: string
-      tags:
-        description: 사용자 설정 커스텀 태그 목록
-        example:
-        - 유제품
-        - 자주구매
-        items:
-          type: string
-        type: array
       task_id:
         description: Task 식별자
         example: KURLY
@@ -407,13 +391,6 @@ definitions:
       is_pinned:
         example: true
         type: boolean
-      tags:
-        example:
-        - 유제품
-        - 자주구매
-        items:
-          type: string
-        type: array
     type: object
   handler.RefreshProductResponse:
     properties:
@@ -1238,8 +1215,7 @@ paths:
     patch:
       consumes:
       - application/json
-      description: 특정 상품의 커스텀 분류 태그(`tags`), 즐겨찾기 고정 여부(`is_pinned`)를 저장하거나 해제합니다.
-        (세션 쿠키 인증 필요)
+      description: 특정 상품의 즐겨찾기 고정 여부(`is_pinned`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)
       parameters:
       - description: 'Task ID (예: KURLY)'
         example: KURLY
@@ -1253,7 +1229,7 @@ paths:
         name: product_id
         required: true
         type: string
-      - description: 커스텀 태그 또는 즐겨찾기 설정
+      - description: 즐겨찾기 설정
         in: body
         name: request
         required: true
@@ -1295,7 +1271,7 @@ paths:
           description: 설정 저장 기능 비활성화
           schema:
             $ref: '#/definitions/response.ErrorResponse'
-      summary: 상품별 태그·즐겨찾기 설정 변경
+      summary: 상품별 즐겨찾기 설정 변경
       tags:
       - Watch List
   /api/v1/watch-list/{task_id}/products/{product_id}/refresh:

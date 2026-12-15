@@ -877,7 +877,7 @@ const docTemplate = `{
         },
         "/api/v1/watch-list/{task_id}/products/{product_id}/preferences": {
             "patch": {
-                "description": "특정 상품의 커스텀 분류 태그(` + "`" + `tags` + "`" + `), 즐겨찾기 고정 여부(` + "`" + `is_pinned` + "`" + `)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)",
+                "description": "특정 상품의 즐겨찾기 고정 여부(` + "`" + `is_pinned` + "`" + `)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)",
                 "consumes": [
                     "application/json"
                 ],
@@ -887,7 +887,7 @@ const docTemplate = `{
                 "tags": [
                     "Watch List"
                 ],
-                "summary": "상품별 태그·즐겨찾기 설정 변경",
+                "summary": "상품별 즐겨찾기 설정 변경",
                 "parameters": [
                     {
                         "type": "string",
@@ -906,7 +906,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "커스텀 태그 또는 즐겨찾기 설정",
+                        "description": "즐겨찾기 설정",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -1394,17 +1394,6 @@ const docTemplate = `{
                     "description": "쇼핑몰 상품 코드",
                     "type": "string",
                     "example": "1001472412"
-                },
-                "tags": {
-                    "description": "커스텀 분류 태그 목록",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "유제품",
-                        "자주구매"
-                    ]
                 }
             }
         },
@@ -1576,17 +1565,6 @@ const docTemplate = `{
                     "type": "string",
                     "example": "1001472412"
                 },
-                "tags": {
-                    "description": "사용자 설정 커스텀 태그 목록",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "유제품",
-                        "자주구매"
-                    ]
-                },
                 "task_id": {
                     "description": "Task 식별자",
                     "type": "string",
@@ -1757,16 +1735,6 @@ const docTemplate = `{
                 "is_pinned": {
                     "type": "boolean",
                     "example": true
-                },
-                "tags": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    },
-                    "example": [
-                        "유제품",
-                        "자주구매"
-                    ]
                 }
             }
         },

@@ -716,9 +716,8 @@ func TestRegisterDashboardRoutes_WatchListCRUDAndRun(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"product_id":"1001472412"`)
 
-	// 11. 상품별 커스텀 태그 및 즐겨찾기 저장 (PATCH /products/:product_id/preferences)
+	// 11. 상품별 즐겨찾기 저장 (PATCH /products/:product_id/preferences)
 	prefBody, _ := json.Marshal(map[string]any{
-		"tags":      []string{"소스", "자주구매"},
 		"is_pinned": true,
 	})
 	req = httptest.NewRequest(http.MethodPatch, "/api/v1/watch-list/KURLY/products/1001472412/preferences", bytes.NewReader(prefBody))
@@ -728,7 +727,6 @@ func TestRegisterDashboardRoutes_WatchListCRUDAndRun(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"is_pinned":true`)
-	assert.Contains(t, rec.Body.String(), `"자주구매"`)
 
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/price-history/KURLY/products?status=watched", nil)
 	req.AddCookie(sessionCookie)
@@ -736,5 +734,4 @@ func TestRegisterDashboardRoutes_WatchListCRUDAndRun(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"is_pinned":true`)
-	assert.Contains(t, rec.Body.String(), `"소스"`)
 }
