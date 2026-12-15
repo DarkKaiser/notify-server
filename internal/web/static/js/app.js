@@ -1823,7 +1823,6 @@
     const id = state.selectedHistory?.product?.product_id;
     const pinned = Boolean(id && state.pinnedIds.has(id));
     els.detailPinBtn.classList.toggle('active', pinned);
-    els.detailPinBtn.textContent = pinned ? '★' : '☆';
     els.detailPinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
     els.detailPinBtn.setAttribute('aria-label', pinned ? '즐겨찾기 해제' : '즐겨찾기 고정');
     els.detailPinBtn.title = pinned ? '즐겨찾기 해제' : '즐겨찾기 고정';
@@ -2960,7 +2959,12 @@
             <td>
               <button type="button" class="table-code-copy-btn" data-copy-code="${escapeHtml(p.product_id)}" title="클릭하여 상품코드 복사">
                 <span>${highlightMatch(p.product_id, q)}</span>
-                <span class="copy-hint" aria-hidden="true">⎘</span>
+                <span class="copy-hint" aria-hidden="true">
+                  <svg class="copy-hint-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                </span>
               </button>
             </td>
             <td class="num"><strong>${p.is_unavailable ? '판매 종료' : formatKRW(p.effective_price)}</strong></td>
@@ -3194,7 +3198,7 @@
     if (!state.isBulkProcessing) {
       els.bulkPauseBtn.textContent = pauseCount > 0 ? `감시 중지 (${pauseCount})` : '감시 중지';
       els.bulkResumeBtn.textContent = resumeCount > 0 ? `감시 재개 (${resumeCount})` : '감시 재개';
-      els.bulkRemoveBtn.textContent = removeCount > 0 ? `제거 (${removeCount})` : '제거';
+      els.bulkRemoveBtn.textContent = removeCount > 0 ? `감시 대상 제거 (${removeCount})` : '감시 대상 제거';
     }
   }
 
