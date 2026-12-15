@@ -194,7 +194,6 @@
         </button>
       </div>
       <div class="view-tabs-actions">
-        <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">컴팩트</button>
         <button id="bulk-mode-btn" type="button" class="btn-inline" aria-pressed="false" title="여러 상품을 선택해 일괄 감시 중지·재개·제거합니다">일괄 선택</button>
         <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV 내보내기</button>
       </div>
@@ -253,6 +252,7 @@
               </div>
             </div>
             <div class="list-toolbar-right">
+              <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">간략 보기</button>
               <select id="sort-select" class="sort-select" aria-label="정렬 기준">
                 <option value="discount_rate">할인율 높은순</option>
                 <option value="price_drop">가격 하락폭 큰순</option>
@@ -324,7 +324,7 @@
             </div>
           </div>
           <div class="drawer-bar-actions">
-            <button id="drawer-switch-split-btn" type="button" class="btn btn-outline btn-xs">분할 보기로 전환</button>
+            <button id="drawer-switch-split-btn" type="button" class="btn btn-outline btn-xs">상세 분할 보기로 전환</button>
             <button id="drawer-close-btn" type="button" class="btn btn-ghost btn-xs" aria-label="상세 패널 닫기">닫기 ✕</button>
           </div>
         </div>
@@ -365,12 +365,12 @@
               <div class="detail-title-wrap">
                 <div class="detail-badges" id="detail-badges"></div>
                 <div class="detail-name-row">
+                  <h2 id="detail-name" class="detail-name">-</h2>
                   <button id="detail-pin-btn" type="button" class="btn-pin" aria-pressed="false" aria-label="즐겨찾기 고정" title="즐겨찾기 고정">
                     <svg class="pin-star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                     </svg>
                   </button>
-                  <h2 id="detail-name" class="detail-name">-</h2>
                 </div>
                 <div class="detail-submeta">
                   <span class="meta-code-group">
@@ -521,10 +521,44 @@
               </div>
               <div class="history-actions">
                 <div class="history-filter-tabs" role="tablist" aria-label="이력 구분 필터">
-                  <button type="button" class="history-filter-btn active" role="tab" aria-selected="true" data-history-filter="all">전체 <span class="chip-count" data-history-count="all">0</span></button>
-                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="down">하락 <span class="chip-count" data-history-count="down">0</span></button>
-                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="up">상승 <span class="chip-count" data-history-count="up">0</span></button>
-                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="status">상태변경 <span class="chip-count" data-history-count="status">0</span></button>
+                  <button type="button" class="history-filter-btn active" role="tab" aria-selected="true" data-history-filter="all">
+                    <svg class="history-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="8" y1="6" x2="21" y2="6"></line>
+                      <line x1="8" y1="12" x2="21" y2="12"></line>
+                      <line x1="8" y1="18" x2="21" y2="18"></line>
+                      <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                      <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                      <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                    <span>전체</span>
+                    <span class="chip-count" data-history-count="all">0</span>
+                  </button>
+                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="down">
+                    <svg class="history-filter-icon history-filter-icon-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"></polyline>
+                      <polyline points="17 18 23 18 23 12"></polyline>
+                    </svg>
+                    <span>하락</span>
+                    <span class="chip-count" data-history-count="down">0</span>
+                  </button>
+                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="up">
+                    <svg class="history-filter-icon history-filter-icon-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                      <polyline points="17 6 23 6 23 12"></polyline>
+                    </svg>
+                    <span>상승</span>
+                    <span class="chip-count" data-history-count="up">0</span>
+                  </button>
+                  <button type="button" class="history-filter-btn" role="tab" aria-selected="false" data-history-filter="status">
+                    <svg class="history-filter-icon history-filter-icon-status" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="17 1 21 5 17 9"></polyline>
+                      <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                      <polyline points="7 23 3 19 7 15"></polyline>
+                      <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                    </svg>
+                    <span>상태변경</span>
+                    <span class="chip-count" data-history-count="status">0</span>
+                  </button>
                 </div>
                 <label id="zoom-history-filter-label" class="toggle-label hidden" title="차트에서 드래그로 확대한 구간 내의 이력만 표시합니다">
                   <input id="zoom-history-filter-toggle" type="checkbox" checked />
