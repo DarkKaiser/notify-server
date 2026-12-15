@@ -101,7 +101,6 @@
     isImportingPrefs: false,
     importPrefsAborted: false,
     importPrefsController: null,
-    bulkMode: false,
     bulkOnly: false,
     bulkSelectedIds: new Set(),
     lastBulkAnchorId: null,
@@ -205,10 +204,11 @@
     viewTableBtn: document.getElementById('view-table-btn'),
     viewFeedBtn: document.getElementById('view-feed-btn'),
     densityToggleBtn: document.getElementById('density-toggle-btn'),
+    toolbarSelectAllWrap: document.getElementById('toolbar-select-all-wrap'),
+    toolbarSelectAll: document.getElementById('toolbar-select-all'),
     productCountLabel: document.getElementById('product-count-label'),
     clientSortBadge: document.getElementById('client-sort-badge'),
     resetFiltersBtn: document.getElementById('reset-filters-btn'),
-    bulkModeBtn: document.getElementById('bulk-mode-btn'),
     exportProductsBtn: document.getElementById('export-products-btn'),
     productList: document.getElementById('product-list'),
     productTableWrap: document.getElementById('product-table-wrap'),
@@ -602,8 +602,12 @@
     }
   }
 
+  function isBulkSelecting() {
+    return state.bulkSelectedIds.size > 0;
+  }
+
   function getVisibleProducts() {
-    if (state.bulkMode && state.bulkOnly) {
+    if (isBulkSelecting() && state.bulkOnly) {
       const selected = getSelectedProductsForBulk();
       const { key, dir } = state.clientSort;
       const hasClientSort = Boolean(key && dir);
@@ -1197,7 +1201,7 @@
       !state.isRetryingFailed &&
       !state.liveCheckAbort &&
       !state.isChartDragging &&
-      !state.bulkMode &&
+      !isBulkSelecting() &&
       !isPopoverOpen &&
       !isSearchFocused &&
       !isAnyModalOpen()
@@ -1315,7 +1319,6 @@
       viewTabsBar.inert = isLocked;
       viewTabsBar.classList.toggle('is-locked', isLocked);
     }
-    if (els.bulkModeBtn) els.bulkModeBtn.disabled = isLocked;
     if (els.openAddModalBtn) els.openAddModalBtn.disabled = isLocked;
     if (els.settingsMenuBtn) els.settingsMenuBtn.disabled = isLocked;
     if (els.collectStatusBadge) els.collectStatusBadge.disabled = isLocked;
@@ -1467,7 +1470,6 @@
     state.lastHistoryRows = [];
     state.chartZoom = null;
     state.chartDragSelection = null;
-    state.bulkMode = false;
     state.bulkOnly = false;
     state.bulkSelectedIds.clear();
     state.lastBulkAnchorId = null;
@@ -2218,7 +2220,7 @@
   }
 
   function getActiveBriefingMode() {
-    if (state.query || state.pinnedOnly || (state.bulkMode && state.bulkOnly)) {
+    if (state.query || state.pinnedOnly || (isBulkSelecting() && state.bulkOnly)) {
       return '';
     }
     if (!state.changed24h) {
@@ -2506,8 +2508,7 @@
           </div>`;
         els.productList.innerHTML = errHtml;
         if (els.productsTableTbody) {
-          const colSpan = state.bulkMode ? 12 : 11;
-          els.productsTableTbody.innerHTML = `<tr><td colspan="${colSpan}" class="list-empty-msg">${errHtml}</td></tr>`;
+          els.productsTableTbody.innerHTML = `<tr><td colspan="11" class="list-empty-msg">${errHtml}</td></tr>`;
         }
         if (els.productFeedWrap) {
           els.productFeedWrap.innerHTML = errHtml;
@@ -2802,19 +2803,18 @@
           ? `<div class="product-item-delta">${deltaHtml}${changedHtml}</div>`
           : '';
 
-        const checkboxHtml = state.bulkMode
-          ? `<input type="checkbox" class="product-item-check" data-bulk-id="${escapeHtml(p.product_id)}" ${isChecked ? 'checked' : ''} aria-label="${escapeHtml(displayName)} 선택" />`
-          : '';
+        const checkboxHtml = `
+          <div class="product-check-wrap" data-check-wrap-id="${escapeHtml(p.product_id)}" title="선택 (Shift+클릭 범위 선택)">
+            <input type="checkbox" class="product-item-check" data-bulk-id="${escapeHtml(p.product_id)}" ${isChecked ? 'checked' : ''} aria-label="${escapeHtml(displayName)} 선택" />
+          </div>`;
 
-        const peekBtnHtml = state.bulkMode
-          ? `<button type="button" class="btn-inline product-detail-peek-btn" data-peek-id="${escapeHtml(p.product_id)}" title="상세 차트 보기">상세</button>`
-          : '';
+        const peekBtnHtml = `<button type="button" class="btn-inline product-detail-peek-btn" data-peek-id="${escapeHtml(p.product_id)}" title="상세 차트 보기">상세</button>`;
 
         const isPinned = state.pinnedIds.has(p.product_id);
         const pinBtnHtml = `<button type="button" class="btn-pin-sm ${isPinned ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${isPinned}" aria-label="${escapeHtml(displayName)} 즐겨찾기 ${isPinned ? '해제' : '고정'}" title="${isPinned ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${isPinned ? '★' : '☆'}</button>`;
 
         return `
-          <div role="listitem" tabindex="0" class="product-item ${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}" aria-current="${isActive ? 'true' : 'false'}">
+          <div role="listitem" tabindex="0" class="product-item ${isActive ? 'active is-active' : ''} ${isChecked ? 'is-checked' : ''}" data-product-id="${escapeHtml(p.product_id)}" aria-current="${isActive ? 'true' : 'false'}">
             ${checkboxHtml}
             ${thumbHtml}
             <div class="product-item-body">
@@ -2839,9 +2839,6 @@
 
   function renderProductsTable(products) {
     if (!els.productsTableHead || !els.productsTableTbody) return;
-    if (els.productsTable) {
-      els.productsTable.classList.toggle('is-bulk-active', state.bulkMode);
-    }
 
     const sortCol = (key, label, isNum = false, extraThClass = '') => {
       let active = false;
@@ -2874,9 +2871,7 @@
       return `<th class="${cls}" aria-sort="${ariaSort}"><button type="button" class="table-sort-btn ${active ? 'active' : ''}" data-table-sort="${key}">${label}${arrow ? ` <span aria-hidden="true">${arrow}</span>` : ''}</button></th>`;
     };
 
-    const checkHeader = state.bulkMode
-      ? '<th class="col-check col-sticky-check"><input type="checkbox" id="table-select-all" aria-label="표 전체 선택" /></th>'
-      : '';
+    const checkHeader = '<th class="col-check col-sticky-check"><input type="checkbox" id="table-select-all" aria-label="표 전체 선택" /></th>';
     els.productsTableHead.innerHTML = `
       <tr>
         ${checkHeader}
@@ -2892,7 +2887,7 @@
         <th class="col-sticky-actions">바로가기</th>
       </tr>`;
 
-    const colSpan = state.bulkMode ? 11 : 10;
+    const colSpan = 11;
     if (products.length === 0) {
       const actionsHtml = buildEmptyActionButtonsHtml();
       els.productsTableTbody.innerHTML = `
@@ -2927,9 +2922,7 @@
           ? `<img class="product-thumb-sm" src="${escapeHtml(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');" /><span class="thumb-fallback thumb-fallback-sm hidden" aria-hidden="true">🛍️</span>`
           : `<span class="thumb-fallback thumb-fallback-sm" aria-hidden="true">🛍️</span>`;
 
-        const checkCell = state.bulkMode
-          ? `<td class="col-check col-sticky-check"><input type="checkbox" class="product-item-check" data-bulk-id="${escapeHtml(p.product_id)}" ${isChecked ? 'checked' : ''} aria-label="${escapeHtml(displayName)} 선택" /></td>`
-          : '';
+        const checkCell = `<td class="col-check col-sticky-check" data-check-wrap-id="${escapeHtml(p.product_id)}" title="선택 (Shift+클릭 범위 선택)"><input type="checkbox" class="product-item-check" data-bulk-id="${escapeHtml(p.product_id)}" ${isChecked ? 'checked' : ''} aria-label="${escapeHtml(displayName)} 선택" /></td>`;
 
         const linkHtml = p.url
           ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="btn-inline btn-inline-primary table-ext-link" title="마켓컬리에서 보기">마켓컬리에서 보기 ↗</a>`
@@ -2945,7 +2938,7 @@
         }
 
         return `
-          <tr tabindex="0" class="${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}">
+          <tr tabindex="0" class="${isActive ? 'active' : ''} ${isChecked ? 'is-checked' : ''}" data-product-id="${escapeHtml(p.product_id)}">
             ${checkCell}
             <td class="col-sticky-product">
               <div class="table-product-cell">
@@ -3048,9 +3041,10 @@
               diffBadgeHtml = '<span class="delta-flat">직전 대비 변동 없음</span>';
             }
 
-            const checkboxHtml = state.bulkMode
-              ? `<input type="checkbox" class="product-item-check" data-bulk-id="${escapeHtml(p.product_id)}" ${isChecked ? 'checked' : ''} aria-label="${escapeHtml(displayName)} 선택" />`
-              : '';
+            const checkboxHtml = `
+              <div class="product-check-wrap feed-check-wrap" data-check-wrap-id="${escapeHtml(p.product_id)}" title="선택 (Shift+클릭 범위 선택)">
+                <input type="checkbox" class="product-item-check" data-bulk-id="${escapeHtml(p.product_id)}" ${isChecked ? 'checked' : ''} aria-label="${escapeHtml(displayName)} 선택" />
+              </div>`;
 
             let watchBtnHtml = '';
             if (p.is_watched) {
@@ -3068,7 +3062,7 @@
             const timeLabel = isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at, true) : '변동 이력 없음';
 
             return `
-              <article tabindex="0" class="feed-card ${isActive ? 'active' : ''}" data-product-id="${escapeHtml(p.product_id)}">
+              <article tabindex="0" class="feed-card ${isActive ? 'active' : ''} ${isChecked ? 'is-checked' : ''}" data-product-id="${escapeHtml(p.product_id)}">
                 <div class="feed-card-top">
                   ${checkboxHtml}
                   ${thumbHtml}
@@ -3111,21 +3105,6 @@
 
   function updateBulkBar() {
     if (!els.bulkActionBar) return;
-    els.bulkModeBtn.classList.toggle('active', state.bulkMode);
-    els.bulkModeBtn.setAttribute('aria-pressed', state.bulkMode ? 'true' : 'false');
-    els.bulkActionBar.classList.toggle('hidden', !state.bulkMode);
-    document.body.classList.toggle('has-bulk-bar', state.bulkMode);
-    if (els.sidebarPanel) {
-      els.sidebarPanel.classList.toggle('is-bulk-open', state.bulkMode);
-    }
-    if (state.scrollTopBtnUpdater) state.scrollTopBtnUpdater();
-
-    if (!state.bulkMode) {
-      setSidebarControlsLocked(false);
-      if (els.refreshBtn) els.refreshBtn.disabled = state.isRefreshing || state.isCollecting;
-      if (els.runCollectBtn) els.runCollectBtn.disabled = state.isCollecting;
-      return;
-    }
 
     const visible = getVisibleProducts();
     const total = visible.length;
@@ -3133,6 +3112,42 @@
     const selectedCount = state.bulkSelectedIds.size;
     const visibleSelectedCount = visible.filter((p) => state.bulkSelectedIds.has(p.product_id)).length;
     const hiddenSelectedCount = Math.max(0, selectedCount - visibleSelectedCount);
+    const isAllChecked = total > 0 && visibleSelectedCount === total;
+    const isIndeterminate = visibleSelectedCount > 0 && visibleSelectedCount < total;
+    const showBar = selectedCount > 0 || state.isBulkProcessing;
+
+    els.bulkActionBar.classList.toggle('is-visible', showBar);
+    els.bulkActionBar.setAttribute('aria-hidden', showBar ? 'false' : 'true');
+    document.body.classList.toggle('has-bulk-bar', showBar);
+    if (els.sidebarPanel) {
+      els.sidebarPanel.classList.toggle('is-bulk-selecting', selectedCount > 0);
+    }
+
+    // 툴바 전체 선택 (상세 분할 / 변동 피드 전용, 전체 표는 헤더 체크박스 사용)
+    if (els.toolbarSelectAllWrap) {
+      els.toolbarSelectAllWrap.classList.toggle('hidden', state.view === 'table');
+    }
+    if (els.toolbarSelectAll) {
+      els.toolbarSelectAll.disabled = state.isBulkProcessing || total === 0;
+      els.toolbarSelectAll.checked = isAllChecked;
+      els.toolbarSelectAll.indeterminate = isIndeterminate;
+    }
+
+    const tableSelectAll = document.getElementById('table-select-all');
+    if (tableSelectAll) {
+      tableSelectAll.disabled = state.isBulkProcessing || total === 0;
+      tableSelectAll.checked = isAllChecked;
+      tableSelectAll.indeterminate = isIndeterminate;
+    }
+
+    if (state.scrollTopBtnUpdater) state.scrollTopBtnUpdater();
+
+    if (!showBar) {
+      setSidebarControlsLocked(false);
+      if (els.refreshBtn) els.refreshBtn.disabled = state.isRefreshing || state.isCollecting;
+      if (els.runCollectBtn) els.runCollectBtn.disabled = state.isCollecting;
+      return;
+    }
 
     els.bulkSelectedCount.textContent = krwFmt.format(selectedCount);
     if (els.bulkHiddenNote) {
@@ -3151,17 +3166,10 @@
       els.bulkClearBtn.disabled = state.isBulkProcessing;
     }
 
-    els.bulkSelectAll.disabled = state.isBulkProcessing;
+    els.bulkSelectAll.disabled = state.isBulkProcessing || total === 0;
     els.bulkCancelBtn.disabled = state.isBulkProcessing;
-    els.bulkSelectAll.checked = total > 0 && visibleSelectedCount === total;
-    els.bulkSelectAll.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < total;
-
-    const tableSelectAll = document.getElementById('table-select-all');
-    if (tableSelectAll) {
-      tableSelectAll.disabled = state.isBulkProcessing;
-      tableSelectAll.checked = total > 0 && visibleSelectedCount === total;
-      tableSelectAll.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < total;
-    }
+    els.bulkSelectAll.checked = isAllChecked;
+    els.bulkSelectAll.indeterminate = isIndeterminate;
 
     setSidebarControlsLocked(state.isBulkProcessing);
     if (els.refreshBtn) els.refreshBtn.disabled = state.isBulkProcessing || state.isRefreshing;
@@ -3183,22 +3191,20 @@
         ? `한 번에 최대 ${MAX_BULK_REFRESH}건까지만 실시간 갱신할 수 있습니다.`
         : '선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)';
       if (!state.isBulkProcessing) {
-        els.bulkRefreshBtn.textContent = removeCount > 0
-          ? (removeCount > MAX_BULK_REFRESH ? `갱신 (최대 ${MAX_BULK_REFRESH})` : `실시간 갱신 (${removeCount})`)
-          : '실시간 갱신';
+        els.bulkRefreshBtn.textContent = '실시간 갱신';
       }
     }
     if (els.bulkExportBtn) {
       els.bulkExportBtn.disabled = state.isBulkProcessing || removeCount === 0;
       if (!state.isBulkProcessing) {
-        els.bulkExportBtn.textContent = removeCount > 0 ? `CSV 내보내기 (${removeCount})` : 'CSV 내보내기';
+        els.bulkExportBtn.textContent = 'CSV 내보내기';
       }
     }
 
     if (!state.isBulkProcessing) {
-      els.bulkPauseBtn.textContent = pauseCount > 0 ? `감시 중지 (${pauseCount})` : '감시 중지';
-      els.bulkResumeBtn.textContent = resumeCount > 0 ? `감시 재개 (${resumeCount})` : '감시 재개';
-      els.bulkRemoveBtn.textContent = removeCount > 0 ? `감시 대상 제거 (${removeCount})` : '감시 대상 제거';
+      els.bulkPauseBtn.textContent = '감시 중지';
+      els.bulkResumeBtn.textContent = '감시 재개';
+      els.bulkRemoveBtn.textContent = '감시 대상 제거';
     }
   }
 
@@ -3206,6 +3212,7 @@
     els.productList.querySelectorAll('.product-item').forEach((node) => {
       const matched = node.dataset.productId === state.selectedProductId;
       node.classList.toggle('active', matched);
+      node.classList.toggle('is-active', matched);
       node.setAttribute('aria-current', matched ? 'true' : 'false');
     });
     if (els.productsTableTbody) {
@@ -4707,7 +4714,7 @@
 
     els.searchInput.addEventListener('input', (e) => {
       updateSearchClearBtn();
-      if (state.bulkMode && state.bulkOnly) state.bulkOnly = false;
+      if (state.bulkOnly) state.bulkOnly = false;
       const raw = e.target.value;
       const trimmed = raw.trim();
       if (trimmed.toLowerCase().includes('kurly.com/')) {
@@ -4755,7 +4762,7 @@
       state.unavailableSub = 'all';
       state.unwatchedSub = 'all';
       state.clientSort = { key: '', dir: '' };
-      if (state.bulkMode) state.bulkOnly = false;
+      if (state.bulkOnly) state.bulkOnly = false;
       updateFilterUI();
       loadProducts(true, { historyMode: 'push', resetScroll: true });
     };
@@ -4770,7 +4777,7 @@
       state.unavailableSub = 'all';
       state.unwatchedSub = 'all';
       state.clientSort = { key: '', dir: '' };
-      if (state.bulkMode) state.bulkOnly = false;
+      if (state.bulkOnly) state.bulkOnly = false;
       updateFilterUI();
       loadProducts(true, { historyMode: 'push', resetScroll: true });
     };
@@ -4784,13 +4791,13 @@
       state.unavailableSub = 'all';
       state.unwatchedSub = 'all';
       state.clientSort = { key: '', dir: '' };
-      if (state.bulkMode) state.bulkOnly = false;
+      if (state.bulkOnly) state.bulkOnly = false;
       updateFilterUI();
       loadProducts(true, { historyMode: 'push' });
     };
 
     const applyClientFilters = () => {
-      if (state.bulkMode && state.bulkOnly) state.bulkOnly = false;
+      if (state.bulkOnly) state.bulkOnly = false;
       updateFilterUI();
       renderBriefingBar();
       renderProductsView();
@@ -4899,7 +4906,6 @@
         });
         if (oldItems.length === 0) return;
         state.unavailableSub = '30d';
-        state.bulkMode = true;
         state.bulkOnly = false;
         oldItems.forEach((p) => state.bulkSelectedIds.add(p.product_id));
         updateFilterUI();
@@ -4949,7 +4955,7 @@
         state.unavailableSub = 'all';
         state.unwatchedSub = 'all';
         state.clientSort = { key: '', dir: '' };
-        if (state.bulkMode) state.bulkOnly = false;
+        if (state.bulkOnly) state.bulkOnly = false;
 
         if (activeMode === mode) {
           state.status = 'watched';
@@ -5122,19 +5128,28 @@
       loadProducts(false, { historyMode: 'push', refreshDetail: false, resetScroll: true });
     });
 
-    // 일괄 선택 모드 (범위 선택 + 카드 클릭 토글 지원)
+    // 일괄 선택 (하이브리드 자동 전환 + 범위 선택 + 카드/행 클릭 토글 지원)
     const syncCheckboxesInDom = () => {
-      els.productList.querySelectorAll('.product-item-check').forEach((chk) => {
-        chk.checked = state.bulkSelectedIds.has(chk.dataset.bulkId);
+      els.productList.querySelectorAll('.product-item[data-product-id]').forEach((item) => {
+        const checked = state.bulkSelectedIds.has(item.dataset.productId);
+        item.classList.toggle('is-checked', checked);
+        const chk = item.querySelector('.product-item-check');
+        if (chk) chk.checked = checked;
       });
       if (els.productsTableTbody) {
-        els.productsTableTbody.querySelectorAll('.product-item-check').forEach((chk) => {
-          chk.checked = state.bulkSelectedIds.has(chk.dataset.bulkId);
+        els.productsTableTbody.querySelectorAll('tr[data-product-id]').forEach((row) => {
+          const checked = state.bulkSelectedIds.has(row.dataset.productId);
+          row.classList.toggle('is-checked', checked);
+          const chk = row.querySelector('.product-item-check');
+          if (chk) chk.checked = checked;
         });
       }
       if (els.productFeedWrap) {
-        els.productFeedWrap.querySelectorAll('.product-item-check').forEach((chk) => {
-          chk.checked = state.bulkSelectedIds.has(chk.dataset.bulkId);
+        els.productFeedWrap.querySelectorAll('.feed-card[data-product-id]').forEach((card) => {
+          const checked = state.bulkSelectedIds.has(card.dataset.productId);
+          card.classList.toggle('is-checked', checked);
+          const chk = card.querySelector('.product-item-check');
+          if (chk) chk.checked = checked;
         });
       }
     };
@@ -5155,7 +5170,17 @@
             }
           }
           state.lastBulkAnchorId = productId;
-          syncCheckboxesInDom();
+          let needRerender = state.bulkOnly;
+          if (state.bulkSelectedIds.size === 0 && state.bulkOnly) {
+            state.bulkOnly = false;
+            needRerender = true;
+            renderBriefingBar();
+          }
+          if (needRerender) {
+            renderProductsView();
+          } else {
+            syncCheckboxesInDom();
+          }
           updateBulkBar();
           return;
         }
@@ -5165,13 +5190,16 @@
         state.bulkSelectedIds.add(productId);
       } else {
         state.bulkSelectedIds.delete(productId);
-        if (state.bulkSelectedIds.size === 0 && state.bulkOnly) {
-          state.bulkOnly = false;
-          renderProductsView();
-        }
       }
       state.lastBulkAnchorId = productId;
-      if (state.bulkOnly) {
+
+      let needRerender = state.bulkOnly;
+      if (state.bulkSelectedIds.size === 0 && state.bulkOnly) {
+        state.bulkOnly = false;
+        needRerender = true;
+        renderBriefingBar();
+      }
+      if (needRerender) {
         renderProductsView();
       } else {
         syncCheckboxesInDom();
@@ -5179,29 +5207,46 @@
       updateBulkBar();
     };
 
-    const exitBulkMode = () => {
-      state.bulkMode = false;
+    const clearBulkSelection = () => {
+      if (state.isBulkProcessing) return;
+      const wasBulkOnly = state.bulkOnly;
       state.bulkOnly = false;
       state.bulkSelectedIds.clear();
       state.lastBulkAnchorId = null;
       setSidebarControlsLocked(false);
-      renderBriefingBar();
-      renderProductsView();
+      if (wasBulkOnly) {
+        renderBriefingBar();
+        renderProductsView();
+      } else {
+        syncCheckboxesInDom();
+      }
       updateBulkBar();
     };
 
-    els.bulkModeBtn.addEventListener('click', () => {
+    const handleSelectAllToggle = (checked) => {
       if (state.isBulkProcessing) return;
-      if (state.bulkMode) {
-        exitBulkMode();
+      const visible = getVisibleProducts();
+      if (checked) {
+        visible.forEach((p) => state.bulkSelectedIds.add(p.product_id));
       } else {
-        state.bulkMode = true;
-        renderProductsView();
-        updateBulkBar();
+        visible.forEach((p) => state.bulkSelectedIds.delete(p.product_id));
       }
-    });
+      state.lastBulkAnchorId = null;
+      let needRerender = state.bulkOnly;
+      if (state.bulkSelectedIds.size === 0 && state.bulkOnly) {
+        state.bulkOnly = false;
+        needRerender = true;
+        renderBriefingBar();
+      }
+      if (needRerender) {
+        renderProductsView();
+      } else {
+        syncCheckboxesInDom();
+      }
+      updateBulkBar();
+    };
 
-    els.bulkCancelBtn.addEventListener('click', exitBulkMode);
+    els.bulkCancelBtn.addEventListener('click', clearBulkSelection);
 
     if (els.bulkViewSelectedBtn) {
       els.bulkViewSelectedBtn.addEventListener('click', () => {
@@ -5215,31 +5260,18 @@
     }
 
     if (els.bulkClearBtn) {
-      els.bulkClearBtn.addEventListener('click', () => {
-        if (state.isBulkProcessing) return;
-        state.bulkSelectedIds.clear();
-        state.lastBulkAnchorId = null;
-        state.bulkOnly = false;
-        renderBriefingBar();
-        renderProductsView();
-        updateBulkBar();
-      });
+      els.bulkClearBtn.addEventListener('click', clearBulkSelection);
     }
 
     els.bulkSelectAll.addEventListener('change', (e) => {
-      const visible = getVisibleProducts();
-      if (e.target.checked) {
-        visible.forEach((p) => state.bulkSelectedIds.add(p.product_id));
-      } else {
-        visible.forEach((p) => state.bulkSelectedIds.delete(p.product_id));
-        if (state.bulkSelectedIds.size === 0) {
-          state.bulkOnly = false;
-        }
-      }
-      state.lastBulkAnchorId = null;
-      renderProductsView();
-      updateBulkBar();
+      handleSelectAllToggle(e.target.checked);
     });
+
+    if (els.toolbarSelectAll) {
+      els.toolbarSelectAll.addEventListener('change', (e) => {
+        handleSelectAllToggle(e.target.checked);
+      });
+    }
 
     const openQuickAddWithCode = (productCode) => {
       if (!productCode || !els.openAddModalBtn) return;
@@ -5279,6 +5311,7 @@
       const pinBtn = e.target.closest('.btn-pin-sm');
       if (pinBtn) {
         e.stopPropagation();
+        if (isBulkSelecting()) return;
         togglePin(pinBtn.dataset.pinId);
         return;
       }
@@ -5288,16 +5321,23 @@
         selectProduct(peekBtn.dataset.peekId, { scrollOnMobile: true });
         return;
       }
-      const check = e.target.closest('.product-item-check');
-      if (check) {
+      const checkWrap = e.target.closest('.product-check-wrap');
+      if (checkWrap) {
         e.stopPropagation();
-        toggleBulkSelection(check.dataset.bulkId, check.checked, e.shiftKey);
+        const check = e.target.closest('.product-item-check');
+        if (check) {
+          toggleBulkSelection(check.dataset.bulkId, check.checked, e.shiftKey);
+        } else {
+          e.preventDefault();
+          const id = checkWrap.dataset.checkWrapId;
+          if (id) toggleBulkSelection(id, !state.bulkSelectedIds.has(id), e.shiftKey);
+        }
         return;
       }
       const item = e.target.closest('.product-item');
       if (!item) return;
       const productId = item.dataset.productId;
-      if (state.bulkMode) {
+      if (isBulkSelecting()) {
         toggleBulkSelection(productId, !state.bulkSelectedIds.has(productId), e.shiftKey);
         return;
       }
@@ -5313,7 +5353,7 @@
           e.preventDefault();
           e.stopPropagation();
           const productId = item.dataset.productId;
-          if (state.bulkMode) {
+          if (e.key === ' ' || isBulkSelecting()) {
             toggleBulkSelection(productId, !state.bulkSelectedIds.has(productId), e.shiftKey);
           } else {
             selectProduct(productId, { scrollOnMobile: true });
@@ -5336,11 +5376,19 @@
     if (els.productsTableHead) {
       els.productsTableHead.addEventListener('change', (e) => {
         const selectAll = e.target.closest('#table-select-all');
-        if (!selectAll || !els.bulkSelectAll) return;
-        els.bulkSelectAll.checked = selectAll.checked;
-        els.bulkSelectAll.dispatchEvent(new Event('change'));
+        if (!selectAll) return;
+        handleSelectAllToggle(selectAll.checked);
       });
       els.productsTableHead.addEventListener('click', (e) => {
+        const checkTh = e.target.closest('th.col-check');
+        if (checkTh && !e.target.closest('#table-select-all')) {
+          const selectAll = checkTh.querySelector('#table-select-all');
+          if (selectAll && !selectAll.disabled) {
+            e.preventDefault();
+            handleSelectAllToggle(!selectAll.checked);
+          }
+          return;
+        }
         const btn = e.target.closest('[data-table-sort]');
         if (!btn) return;
         const key = btn.dataset.tableSort;
@@ -5522,6 +5570,7 @@
       const pinBtn = e.target.closest('.btn-pin-sm');
       if (pinBtn) {
         e.stopPropagation();
+        if (isBulkSelecting()) return;
         togglePin(pinBtn.dataset.pinId);
         return;
       }
@@ -5534,11 +5583,13 @@
       }
       if (e.target.closest('.table-ext-link')) {
         e.stopPropagation();
+        if (isBulkSelecting()) e.preventDefault();
         return;
       }
       const refreshBtn = e.target.closest('.table-refresh-btn');
       if (refreshBtn) {
         e.stopPropagation();
+        if (isBulkSelecting()) return;
         const id = refreshBtn.dataset.refreshId;
         if (id) handleInlineProductRefresh(id, refreshBtn);
         return;
@@ -5546,6 +5597,7 @@
       const toggleWatchBtn = e.target.closest('.table-toggle-watch-btn');
       if (toggleWatchBtn) {
         e.stopPropagation();
+        if (isBulkSelecting()) return;
         const id = toggleWatchBtn.dataset.toggleId;
         const nextEnabled = toggleWatchBtn.dataset.nextEnabled === 'true';
         if (id) handleInlineWatchToggle(id, nextEnabled, toggleWatchBtn);
@@ -5554,6 +5606,7 @@
       const readdBtn = e.target.closest('.table-readd-watch-btn');
       if (readdBtn) {
         e.stopPropagation();
+        if (isBulkSelecting()) return;
         const id = readdBtn.dataset.readdId;
         if (id) handleInlineReaddWatch(id, readdBtn);
         return;
@@ -5564,16 +5617,23 @@
         openTableDrawer(openDetailBtn.dataset.peekId);
         return;
       }
-      const check = e.target.closest('.product-item-check');
-      if (check) {
+      const checkWrap = e.target.closest('.product-check-wrap, td.col-check');
+      if (checkWrap) {
         e.stopPropagation();
-        toggleBulkSelection(check.dataset.bulkId, check.checked, e.shiftKey);
+        const check = e.target.closest('.product-item-check');
+        if (check) {
+          toggleBulkSelection(check.dataset.bulkId, check.checked, e.shiftKey);
+        } else {
+          e.preventDefault();
+          const id = checkWrap.dataset.checkWrapId;
+          if (id) toggleBulkSelection(id, !state.bulkSelectedIds.has(id), e.shiftKey);
+        }
         return;
       }
       const row = e.target.closest(itemSelector);
       if (!row) return;
       const id = row.dataset.productId;
-      if (state.bulkMode) {
+      if (isBulkSelecting()) {
         toggleBulkSelection(id, !state.bulkSelectedIds.has(id), e.shiftKey);
         return;
       }
@@ -5590,7 +5650,7 @@
         e.stopPropagation();
         const id = row.dataset.productId;
         if (!id) return;
-        if (state.bulkMode) {
+        if (e.key === ' ' || isBulkSelecting()) {
           toggleBulkSelection(id, !state.bulkSelectedIds.has(id), e.shiftKey);
         } else {
           openTableDrawer(id);
@@ -6435,8 +6495,8 @@
           }
           return;
         }
-        if (state.bulkMode && !state.isBulkProcessing) {
-          exitBulkMode();
+        if (isBulkSelecting() && !state.isBulkProcessing) {
+          clearBulkSelection();
         }
         return;
       }
@@ -6469,12 +6529,6 @@
         e.preventDefault();
         const nextView = state.view === 'split' ? 'table' : state.view === 'table' ? 'feed' : 'split';
         setViewMode(nextView);
-        return;
-      }
-      if (!e.repeat && !e.shiftKey && (lowerKey === 'b' || e.code === 'KeyB')) {
-        if (state.tableDrawerOpen) return;
-        e.preventDefault();
-        els.bulkModeBtn.click();
         return;
       }
       if (!e.repeat && !e.shiftKey && (lowerKey === 'r' || e.code === 'KeyR')) {
@@ -6554,12 +6608,16 @@
       if ((e.key === 'Enter' || e.key === ' ') && !state.tableDrawerOpen && state.selectedProductId && !document.activeElement?.closest('button, a, input')) {
         const exists = visible.some((p) => p.product_id === state.selectedProductId);
         if (exists) {
-          if (state.bulkMode && e.key === ' ') {
+          if (e.key === ' ') {
             e.preventDefault();
             toggleBulkSelection(state.selectedProductId, !state.bulkSelectedIds.has(state.selectedProductId), e.shiftKey);
           } else if (e.key === 'Enter' && (state.view === 'table' || state.view === 'feed')) {
             e.preventDefault();
-            openTableDrawer(state.selectedProductId);
+            if (isBulkSelecting()) {
+              toggleBulkSelection(state.selectedProductId, !state.bulkSelectedIds.has(state.selectedProductId), e.shiftKey);
+            } else {
+              openTableDrawer(state.selectedProductId);
+            }
           }
         }
       }
@@ -7002,7 +7060,7 @@
         state.unavailableSub = 'all';
         state.unwatchedSub = 'all';
         state.clientSort = { key: '', dir: '' };
-        if (state.bulkMode) state.bulkOnly = false;
+        if (state.bulkOnly) state.bulkOnly = false;
         state.watchedBriefingLoaded = false;
         updateFilterUI();
         await loadProducts(false, { scrollSelected: true });
@@ -7172,7 +7230,7 @@
       state.unavailableSub = 'all';
       state.unwatchedSub = 'all';
       state.clientSort = { key: '', dir: '' };
-      if (state.bulkMode) state.bulkOnly = false;
+      if (state.bulkOnly) state.bulkOnly = false;
     };
 
     // 이미 감시 중인 상품 상세로 바로 이동
@@ -7690,7 +7748,7 @@
           state.watchedBriefingProducts = state.watchedBriefingProducts.filter((p) => !deletedSelectedIds.has(p.product_id));
         }
       }
-      if (state.bulkMode && state.bulkOnly && state.bulkSelectedIds.size === 0) {
+      if (state.bulkOnly && state.bulkSelectedIds.size === 0) {
         state.bulkOnly = false;
       }
       if (curSelected && deletedSelectedIds.has(curSelected)) {
@@ -7843,7 +7901,7 @@
 
           const curSelected = state.selectedProductId;
           state.watchedBriefingLoaded = false;
-          if (state.bulkMode && state.bulkOnly && state.bulkSelectedIds.size === 0) {
+          if (state.bulkOnly && state.bulkSelectedIds.size === 0) {
             state.bulkOnly = false;
           }
           await loadProducts(false);
@@ -7946,7 +8004,7 @@
             els.bulkRefreshBtn.textContent = origText;
             updateBulkBar();
             state.watchedBriefingLoaded = false;
-            if (state.bulkMode && state.bulkOnly && state.bulkSelectedIds.size === 0) {
+            if (state.bulkOnly && state.bulkSelectedIds.size === 0) {
               state.bulkOnly = false;
             }
 
