@@ -9,9 +9,11 @@
   const PINNED_IDS_KEY = 'notify_dashboard_pinned_ids';
   const PINNED_MIGRATED_KEY = 'notify_dashboard_pinned_migrated';
   const COMPACT_DENSITY_KEY = 'notify_dashboard_compact_density';
+  const CHART_LINE_MODE_KEY = 'notify_dashboard_chart_line_mode';
   const VALID_STATUSES = new Set(['watched', 'on_sale', 'lowest', 'unavailable', 'unwatched', 'all']);
   const VALID_SORTS = new Set(['discount_rate', 'price_drop', 'lowest_gap', 'updated_at', 'price_asc', 'price_desc', 'name']);
   const VALID_RANGES = new Set(['7d', '30d', '90d', '180d', '1y', 'all']);
+  const VALID_CHART_LINE_MODES = new Set(['smooth', 'stepped']);
   const VALID_VIEWS = new Set(['split', 'table', 'feed']);
   const VALID_PRICE_DIRS = new Set(['down', 'up']);
   const VALID_UNAVAILABLE_SUBS = new Set(['all', '30d']);
@@ -51,6 +53,7 @@
     clientSort: { key: '', dir: '' },
     historyFilter: 'all',
     showHeartbeat: false,
+    chartLineMode: 'smooth',
     hiddenDatasets: new Set(),
     pinnedIds: new Set(),
     autoRefreshSec: 0,
@@ -1078,6 +1081,22 @@
     localStorage.setItem(SHOW_HEARTBEAT_KEY, state.showHeartbeat ? '1' : '0');
   }
 
+  function saveChartLineMode() {
+    try {
+      localStorage.setItem(CHART_LINE_MODE_KEY, state.chartLineMode);
+    } catch {
+      // 스토리지 접근 실패 시 무시
+    }
+  }
+
+  function updateChartLineModeUI() {
+    document.querySelectorAll('.line-mode-btn').forEach((btn) => {
+      const isActive = btn.dataset.lineMode === state.chartLineMode;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+  }
+
   function saveHiddenDatasets() {
     try {
       localStorage.setItem(HIDDEN_DATASETS_KEY, JSON.stringify(Array.from(state.hiddenDatasets)));
@@ -1261,6 +1280,9 @@
       els.densityToggleBtn.classList.toggle('active', state.compactList);
       els.densityToggleBtn.setAttribute('aria-pressed', state.compactList ? 'true' : 'false');
     }
+    const savedLineMode = localStorage.getItem(CHART_LINE_MODE_KEY);
+    state.chartLineMode = VALID_CHART_LINE_MODES.has(savedLineMode) ? savedLineMode : 'smooth';
+    updateChartLineModeUI();
   }
 
   function closeMoreMenu() {
@@ -3884,9 +3906,25 @@
     }
 
     const ctx = els.chartCanvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 340);
-    gradient.addColorStop(0, brandColor + '33');
-    gradient.addColorStop(1, brandColor + '00');
+    const isStepped = state.chartLineMode === 'stepped';
+    const effectiveFillColor = (context) => {
+      const chart = context.chart;
+      const { ctx: chartCtx, chartArea } = chart;
+      if (!chartArea) {
+        return isDarkTheme ? 'rgba(185, 117, 245, 0.14)' : 'rgba(95, 0, 128, 0.12)';
+      }
+      const grad = chartCtx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+      if (isDarkTheme) {
+        grad.addColorStop(0, 'rgba(185, 117, 245, 0.24)');
+        grad.addColorStop(0.55, 'rgba(185, 117, 245, 0.08)');
+        grad.addColorStop(1, 'rgba(185, 117, 245, 0)');
+      } else {
+        grad.addColorStop(0, 'rgba(95, 0, 128, 0.22)');
+        grad.addColorStop(0.55, 'rgba(95, 0, 128, 0.06)');
+        grad.addColorStop(1, 'rgba(95, 0, 128, 0)');
+      }
+      return grad;
+    };
 
     state.chart = new Chart(ctx, {
       type: 'line',
@@ -3897,10 +3935,12 @@
             label: '실구매가',
             data: effectiveSeries,
             borderColor: brandColor,
-            backgroundColor: gradient,
+            backgroundColor: effectiveFillColor,
             borderWidth: 2.5,
-            stepped: 'before',
-            fill: true,
+            stepped: isStepped ? 'before' : false,
+            cubicInterpolationMode: isStepped ? 'default' : 'monotone',
+            tension: isStepped ? 0 : 0.4,
+            fill: 'start',
             spanGaps: false,
             hidden: state.hiddenDatasets.has(0),
             pointRadius: (ctxArg) => {
@@ -5788,6 +5828,20 @@
       });
     });
 
+    // 실구매가 차트 선 스타일 전환 (곡선 / 계단)
+    document.querySelectorAll('.line-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.dataset.lineMode;
+        if (!VALID_CHART_LINE_MODES.has(nextMode) || state.chartLineMode === nextMode) return;
+        state.chartLineMode = nextMode;
+        saveChartLineMode();
+        updateChartLineModeUI();
+        if (state.selectedHistory) {
+          renderChart(state.selectedHistory);
+        }
+      });
+    });
+
     // 일별 기준점 및 확대 구간 이력 토글
     if (els.zoomHistoryFilterToggle) {
       els.zoomHistoryFilterToggle.addEventListener('change', (e) => {
@@ -5928,6 +5982,7 @@
           autoRefreshSec: state.autoRefreshSec,
           showHeartbeat: state.showHeartbeat,
           compactList: state.compactList,
+          chartLineMode: state.chartLineMode,
           pinnedIds: Array.from(state.pinnedIds),
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
@@ -6003,6 +6058,14 @@
                 state.compactList = parsed.compactList;
                 localStorage.setItem(COMPACT_DENSITY_KEY, state.compactList ? '1' : '0');
                 if (els.productList) els.productList.classList.toggle('is-compact', state.compactList);
+              }
+              if (VALID_CHART_LINE_MODES.has(parsed.chartLineMode)) {
+                state.chartLineMode = parsed.chartLineMode;
+                saveChartLineMode();
+                updateChartLineModeUI();
+                if (state.selectedHistory) {
+                  renderChart(state.selectedHistory);
+                }
               }
               if (parsed.theme === 'dark' || parsed.theme === 'light') {
                 applyTheme(parsed.theme);
