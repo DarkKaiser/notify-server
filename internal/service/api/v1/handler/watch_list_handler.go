@@ -28,10 +28,9 @@ type WatchListToggleRequest struct {
 	Enabled *bool `json:"enabled" example:"false"`
 }
 
-// ProductPreferencesRequest 상품별 커스텀 태그 및 즐겨찾기 설정 변경 요청 본문입니다.
+// ProductPreferencesRequest 상품별 즐겨찾기 설정 변경 요청 본문입니다.
 type ProductPreferencesRequest struct {
-	Tags     *[]string `json:"tags,omitempty" example:"유제품,자주구매"`
-	IsPinned *bool     `json:"is_pinned,omitempty" example:"true"`
+	IsPinned *bool `json:"is_pinned,omitempty" example:"true"`
 }
 
 // AddProductResponse 감시 대상 상품 등록 응답 데이터입니다.
@@ -593,14 +592,14 @@ func (h *WatchListHandler) GetCollectionStatusHandler(c echo.Context) error {
 }
 
 // UpdateProductPreferencesHandler godoc
-// @Summary 상품별 태그·즐겨찾기 설정 변경
-// @Description 특정 상품의 커스텀 분류 태그(`tags`), 즐겨찾기 고정 여부(`is_pinned`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)
+// @Summary 상품별 즐겨찾기 설정 변경
+// @Description 특정 상품의 즐겨찾기 고정 여부(`is_pinned`)를 저장하거나 해제합니다. (세션 쿠키 인증 필요)
 // @Tags Watch List
 // @Accept json
 // @Produce json
 // @Param task_id path string true "Task ID (예: KURLY)" example(KURLY)
 // @Param product_id path string true "상품 코드" example(1001472412)
-// @Param request body ProductPreferencesRequest true "커스텀 태그 또는 즐겨찾기 설정"
+// @Param request body ProductPreferencesRequest true "즐겨찾기 설정"
 // @Success 200 {object} response.DataResponse{data=contract.ProductPreferences} "저장된 상품 사용자 설정"
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청 또는 유효성 검증 실패"
 // @Failure 401 {object} response.ErrorResponse "인증 필요"
@@ -624,12 +623,11 @@ func (h *WatchListHandler) UpdateProductPreferencesHandler(c echo.Context) error
 	if err := c.Bind(req); err != nil {
 		return httputil.NewBadRequestError("요청 본문 형식이 올바르지 않습니다")
 	}
-	if req.Tags == nil && req.IsPinned == nil {
-		return httputil.NewBadRequestError("tags, is_pinned 중 하나 이상을 입력해주세요")
+	if req.IsPinned == nil {
+		return httputil.NewBadRequestError("is_pinned 값을 입력해주세요")
 	}
 
 	prefs, err := h.prefStore.UpdateProductPreferences(c.Request().Context(), taskID, productID, contract.ProductPreferencesUpdate{
-		Tags:     req.Tags,
 		IsPinned: req.IsPinned,
 	}, h.nowFunc().UTC())
 	if err != nil {

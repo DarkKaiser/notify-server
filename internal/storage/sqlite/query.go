@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -99,15 +98,8 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		lowerQ := strings.ToLower(q)
 		escaped := "%" + lowerQ + "%"
-		tagQ := strings.TrimSpace(strings.TrimPrefix(lowerQ, "#"))
-		if tagQ != "" {
-			escapedTag := "%" + tagQ + "%"
-			whereClauses = append(whereClauses, "(LOWER(p.name) LIKE ? OR LOWER(p.product_id) LIKE ? OR LOWER(p.tags) LIKE ?)")
-			args = append(args, escaped, escaped, escapedTag)
-		} else {
-			whereClauses = append(whereClauses, "(LOWER(p.name) LIKE ? OR LOWER(p.product_id) LIKE ?)")
-			args = append(args, escaped, escaped)
-		}
+		whereClauses = append(whereClauses, "(LOWER(p.name) LIKE ? OR LOWER(p.product_id) LIKE ?)")
+		args = append(args, escaped, escaped)
 	}
 
 	var orderBy string
@@ -139,7 +131,7 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.tags, p.is_pinned,
+			p.is_pinned,
 			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
@@ -187,7 +179,7 @@ func (s *Store) GetProductHistory(ctx context.Context, query contract.PriceHisto
 			p.highest_price, p.highest_price_at,
 			p.is_unavailable, p.is_watched,
 			CASE WHEN w.product_id IS NOT NULL THEN 1 ELSE 0 END,
-			p.tags, p.is_pinned,
+			p.is_pinned,
 			p.last_changed_at, p.last_recorded_at, p.last_checked_at
 		FROM products p
 		LEFT JOIN watch_list w
@@ -299,7 +291,6 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 		isUnavailableInt int
 		isWatchedInt     int
 		inWatchListInt   int
-		tagsRaw          string
 		isPinnedInt      int
 		lastChangedUnix  int64
 		lastRecordedUnix int64
@@ -313,7 +304,7 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 		&p.LowestPrice, &lowestAtUnix,
 		&p.HighestPrice, &highestAtUnix,
 		&isUnavailableInt, &isWatchedInt, &inWatchListInt,
-		&tagsRaw, &isPinnedInt,
+		&isPinnedInt,
 		&lastChangedUnix, &lastRecordedUnix, &lastCheckedUnix,
 	); err != nil {
 		return contract.ProductSummary{}, err
@@ -323,7 +314,6 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 	p.IsUnavailable = isUnavailableInt != 0
 	p.IsWatched = isWatchedInt != 0
 	p.InWatchList = inWatchListInt != 0
-	p.Tags = parseTagsColumn(tagsRaw)
 	p.IsPinned = isPinnedInt != 0
 
 	if prevEffective.Valid {
@@ -356,43 +346,6 @@ func scanProductSummary(scanner rowScanner) (contract.ProductSummary, error) {
 	p.IsLowestNow = !p.IsUnavailable && p.EffectivePrice > 0 && p.LowestPrice > 0 && p.EffectivePrice <= p.LowestPrice
 
 	return p, nil
-}
-
-func parseTagsColumn(raw string) []string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return nil
-	}
-
-	var tags []string
-	if err := json.Unmarshal([]byte(trimmed), &tags); err == nil {
-		return normalizeTagSlice(tags)
-	}
-
-	return nil
-}
-
-func normalizeTagSlice(raw []string) []string {
-	if len(raw) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(raw))
-	out := make([]string, 0, len(raw))
-	for _, t := range raw {
-		cleaned := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(t), "#"))
-		if cleaned == "" {
-			continue
-		}
-		if _, dup := seen[cleaned]; dup {
-			continue
-		}
-		seen[cleaned] = struct{}{}
-		out = append(out, cleaned)
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 func scanHistoryPoint(scanner rowScanner) (contract.PriceHistoryPoint, error) {

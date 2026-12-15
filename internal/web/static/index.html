@@ -106,7 +106,7 @@
             <button id="theme-toggle-btn" type="button" class="action-menu-item" role="menuitem" title="다크 모드 전환">다크 모드</button>
             <button id="shortcut-help-btn" type="button" class="action-menu-item" role="menuitem" title="키보드 단축키 안내 (?)">키보드 단축키 (?)</button>
             <div class="action-menu-divider" role="separator"></div>
-            <button id="export-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="즐겨찾기·태그·화면 설정을 JSON으로 백업합니다">설정 백업 (JSON)</button>
+            <button id="export-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="즐겨찾기·화면 설정을 JSON으로 백업합니다">설정 백업 (JSON)</button>
             <button id="import-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="백업한 JSON 설정 파일을 불러옵니다">설정 복원 (JSON)</button>
             <input id="import-prefs-file" type="file" accept=".json,application/json" class="hidden" />
             <div class="action-menu-divider mobile-only-menu-item" role="separator"></div>
@@ -175,7 +175,7 @@
         <div id="list-loading-bar" class="detail-loading-bar hidden" aria-hidden="true"></div>
         <div class="sidebar-controls">
           <div class="search-box">
-            <input id="search-input" type="search" placeholder="상품명, 상품코드, #태그 또는 컬리 URL 검색 (/)" aria-label="상품 검색" />
+            <input id="search-input" type="search" placeholder="상품명, 상품코드 또는 컬리 URL 검색 (/)" aria-label="상품 검색" />
             <button id="search-clear-btn" type="button" class="search-clear-btn hidden" aria-label="검색어 지우기" title="검색어 지우기">&times;</button>
           </div>
 
@@ -188,21 +188,14 @@
             <button type="button" class="chip" role="tab" aria-selected="false" data-status="all">전체 <span class="chip-count" data-chip-count="all">0</span></button>
           </div>
 
-          <div class="quick-filter-toggle-row">
-            <button type="button" id="toggle-quick-filters-btn" class="btn-inline" aria-expanded="false" aria-controls="quick-filters-panel">
-              세부 필터 <span id="active-quick-filter-badge" class="chip-count hidden">0</span> <span id="quick-filter-arrow" aria-hidden="true">▾</span>
-            </button>
-            <span id="quick-filter-summary" class="quick-filter-summary"></span>
-          </div>
-
-          <div id="quick-filters-panel" class="quick-filters-panel hidden">
+          <div id="quick-filters-panel" class="quick-filters-panel" role="group" aria-label="세부 필터">
+            <span class="quick-filter-label">세부 필터</span>
             <div class="quick-filters" aria-label="빠른 변동 필터">
               <button type="button" id="qf-pinned" class="quick-chip" aria-pressed="false" title="즐겨찾기(★)로 고정한 상품만 보기">★ 즐겨찾기 <span id="qf-count-pinned" class="chip-count">0</span></button>
               <button type="button" id="qf-changed-24h" class="quick-chip" aria-pressed="false" title="최근 24시간 내에 가격 또는 상태가 변동된 상품만 보기">24시간 변동 <span id="qf-count-24h" class="chip-count">0</span></button>
               <button type="button" id="qf-price-down" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 하락한 상품만 보기">가격 하락 <span id="qf-count-down" class="chip-count">0</span></button>
               <button type="button" id="qf-price-up" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 상승한 상품만 보기">가격 상승 <span id="qf-count-up" class="chip-count">0</span></button>
             </div>
-            <div id="tag-filters-row" class="tag-filters-row hidden" aria-label="커스텀 태그 필터"></div>
           </div>
 
           <div id="unavailable-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="판매 종료 경과 기간">
@@ -236,7 +229,7 @@
               <div class="list-toolbar-right-group">
                 <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">컴팩트</button>
                 <button id="bulk-mode-btn" type="button" class="btn-inline" aria-pressed="false" title="여러 상품을 선택해 일괄 감시 중지·재개·제거합니다">선택</button>
-                <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV</button>
+                <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV 내보내기</button>
               </div>
               <select id="sort-select" class="sort-select" aria-label="정렬 기준">
                 <option value="discount_rate">할인율 높은순</option>
@@ -286,9 +279,8 @@
             </div>
           </div>
           <div class="bulk-bar-actions">
-            <button id="bulk-prefs-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품의 태그를 일괄 설정합니다">태그</button>
             <button id="bulk-refresh-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
-            <button id="bulk-export-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV</button>
+            <button id="bulk-export-btn" type="button" class="btn btn-outline btn-xs" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV 내보내기</button>
             <button id="bulk-pause-btn" type="button" class="btn btn-outline btn-xs" disabled>감시 중지</button>
             <button id="bulk-resume-btn" type="button" class="btn btn-emerald btn-xs" disabled>감시 재개</button>
             <button id="bulk-remove-btn" type="button" class="btn btn-danger-outline btn-xs" disabled>제거</button>
@@ -357,24 +349,12 @@
                 <div class="detail-submeta">
                   <span class="meta-code-group">
                     상품코드: <strong id="detail-code" class="tabular-nums">-</strong>
-                    <button id="copy-code-btn" type="button" class="btn-icon-inline" title="상품코드 복사">복사</button>
+                    <button id="copy-code-btn" type="button" class="btn-icon-copy" aria-label="상품코드 복사" title="상품코드 복사"><span aria-hidden="true">⎘</span></button>
                   </span>
                   <span class="dot">·</span>
                   <span>최근 변동: <span id="detail-changed" class="tabular-nums">-</span></span>
                   <span class="dot">·</span>
                   <span>최근 확인: <span id="detail-checked" class="tabular-nums">-</span></span>
-                </div>
-                <div class="detail-prefs-row">
-                  <div class="detail-tags-wrap" aria-label="상품 태그">
-                    <div id="detail-tags-list" class="detail-tags-list"></div>
-                    <button id="add-tag-btn" type="button" class="pref-pill" title="상품 분류용 태그를 추가합니다">+ 태그</button>
-                    <form id="add-tag-form" class="inline-pref-form hidden">
-                      <input id="add-tag-input" type="text" list="known-tags-datalist" placeholder="태그 입력 후 Enter (쉼표로 구분)" aria-label="새 태그 이름" autocomplete="off" />
-                      <datalist id="known-tags-datalist"></datalist>
-                      <button id="save-tag-btn" type="submit" class="btn-inline active">추가</button>
-                      <button id="cancel-tag-btn" type="button" class="btn-inline">닫기</button>
-                    </form>
-                  </div>
                 </div>
               </div>
             </div>
@@ -585,15 +565,6 @@
               </div>
             </div>
             <p id="preview-notice" class="preview-notice hidden"></p>
-            <details id="add-prefs-details" class="add-prefs-details">
-              <summary class="add-prefs-summary">태그 함께 설정 (선택)</summary>
-              <div class="add-prefs-fields">
-                <div class="add-prefs-field">
-                  <label for="add-tags-input">태그 (쉼표로 구분)</label>
-                  <input id="add-tags-input" type="text" list="known-tags-datalist" placeholder="예: 유제품, 자주구매" autocomplete="off" />
-                </div>
-              </div>
-            </details>
           </div>
         </div>
 
@@ -714,7 +685,7 @@
       </div>
       <div class="modal-body">
         <ul class="shortcut-list">
-          <li><kbd>/</kbd><span>상품명·상품코드·#태그 검색창 포커스</span></li>
+          <li><kbd>/</kbd><span>상품명·상품코드 검색창 포커스</span></li>
           <li><kbd>↑</kbd> / <kbd>↓</kbd><span>목록·표·피드 이전/다음 이동 (<kbd>Enter</kbd> 상세 열기, 일괄 선택 시 <kbd>Space</kbd>)</span></li>
           <li><kbd>v</kbd><span>보기 방식 순환 (상세 분할 ↔ 전체 표 ↔ 변동 피드)</span></li>
           <li><kbd>b</kbd><span>일괄 선택 모드 전환 (<kbd>Shift</kbd> + 클릭으로 범위 선택)</span></li>
@@ -727,35 +698,6 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" data-close-modal="shortcut-modal">확인</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 일괄 태그 설정 모달 -->
-  <div id="bulk-prefs-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bulk-prefs-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="bulk-prefs-title">일괄 태그 설정</h2>
-        <button type="button" class="modal-close" data-close-modal="bulk-prefs-modal" aria-label="닫기">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p id="bulk-prefs-desc" class="modal-desc">선택한 상품에 태그를 일괄 적용합니다.</p>
-
-        <div class="bulk-prefs-section">
-          <div class="bulk-prefs-section-header">
-            <strong>태그 일괄 편집</strong>
-            <div class="view-switch" role="group" aria-label="태그 작업 방식">
-              <button type="button" class="view-switch-btn active" data-bulk-tag-mode="add">태그 추가</button>
-              <button type="button" class="view-switch-btn" data-bulk-tag-mode="remove">태그 제거</button>
-            </div>
-          </div>
-          <div id="bulk-prefs-existing-tags" class="tag-filters-row hidden"></div>
-          <input id="bulk-prefs-tag-input" type="text" class="bulk-prefs-input" placeholder="쉼표(,)로 구분해 입력 (예: 유제품, 자주구매)" autocomplete="off" />
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-close-modal="bulk-prefs-modal">취소</button>
-        <button id="confirm-bulk-prefs-btn" type="button" class="btn btn-primary" disabled>일괄 적용</button>
       </div>
     </div>
   </div>

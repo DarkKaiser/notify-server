@@ -162,17 +162,14 @@ func TestStore_ProductPreferences_UpdateAndPreservation(t *testing.T) {
 		},
 	}, t0))
 
-	tags := []string{" #유제품 ", "자주구매", "유제품", ""}
 	pinned := true
 	prefs, err := store.UpdateProductPreferences(ctx, taskID, "7001", contract.ProductPreferencesUpdate{
-		Tags:     &tags,
 		IsPinned: &pinned,
 	}, t0.Add(time.Minute))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"유제품", "자주구매"}, prefs.Tags)
 	assert.True(t, prefs.IsPinned)
 
-	// 이후 수집 배치가 돌더라도 tags, is_pinned가 보존되어야 함
+	// 이후 수집 배치가 돌더라도 is_pinned가 보존되어야 함
 	require.NoError(t, store.RecordBatch(ctx, taskID, []contract.ProductSnapshotInput{
 		{
 			ProductID:       "7001",
@@ -188,21 +185,14 @@ func TestStore_ProductPreferences_UpdateAndPreservation(t *testing.T) {
 	listRes, err := store.ListProducts(ctx, contract.ProductListFilter{TaskID: taskID})
 	require.NoError(t, err)
 	require.Len(t, listRes.Products, 1)
-	assert.Equal(t, []string{"유제품", "자주구매"}, listRes.Products[0].Tags)
 	assert.True(t, listRes.Products[0].IsPinned)
 
-	// 태그 통합 검색 (#유제품 또는 유제품 모두 매칭되어야 함)
-	tagSearchRes, err := store.ListProducts(ctx, contract.ProductListFilter{TaskID: taskID, Query: "#유제품"})
-	require.NoError(t, err)
-	assert.Len(t, tagSearchRes.Products, 1)
-
-	// 즐겨찾기만 해제 (기존 태그 유지)
+	// 즐겨찾기 해제
 	unpinned := false
 	prefs, err = store.UpdateProductPreferences(ctx, taskID, "7001", contract.ProductPreferencesUpdate{
 		IsPinned: &unpinned,
 	}, t0.Add(4*time.Minute))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"유제품", "자주구매"}, prefs.Tags)
 	assert.False(t, prefs.IsPinned)
 
 	// 존재하지 않는 상품 -> ErrPriceHistoryProductNotFound
@@ -210,4 +200,16 @@ func TestStore_ProductPreferences_UpdateAndPreservation(t *testing.T) {
 		IsPinned: &pinned,
 	}, t0)
 	assert.True(t, errors.Is(err, contract.ErrPriceHistoryProductNotFound))
+
+	// 기존 DB에 남아있던 tags 컬럼이 initSchema 실행 시 자동 제거되는지 검증
+	_, err = store.db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+	require.NoError(t, err)
+	hasTags, err := hasTableColumn(ctx, store.db, "products", "tags")
+	require.NoError(t, err)
+	assert.True(t, hasTags)
+
+	require.NoError(t, initSchema(ctx, store.db))
+	hasTags, err = hasTableColumn(ctx, store.db, "products", "tags")
+	require.NoError(t, err)
+	assert.False(t, hasTags)
 }
