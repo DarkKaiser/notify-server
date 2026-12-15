@@ -177,7 +177,6 @@
 
     briefingBar: document.getElementById('briefing-bar'),
     briefingChips: document.getElementById('briefing-chips'),
-    briefingFeedBtn: document.getElementById('briefing-feed-btn'),
 
     workspace: document.querySelector('.workspace'),
     sidebarPanel: document.querySelector('.sidebar-panel'),
@@ -2721,7 +2720,7 @@
       btns.push(`<button type="button" class="btn btn-outline btn-xs empty-quick-add-btn" data-add-code="${escapeHtml(candidateId)}">#${escapeHtml(candidateId)} 바로 감시 등록</button>`);
     }
     if (hasActiveFilters()) {
-      btns.push('<button type="button" class="btn btn-outline btn-xs empty-reset-btn">필터 초기화</button>');
+      btns.push('<button type="button" class="btn btn-blue-soft btn-xs empty-reset-btn">필터 초기화</button>');
     } else if (state.status === 'watched' && !state.query) {
       btns.push('<button type="button" class="btn btn-primary btn-xs empty-open-add-btn">+ 상품 등록</button>');
     }
@@ -3073,8 +3072,8 @@
                   <div class="feed-diff-prices">${diffPricesHtml}</div>
                   ${diffBadgeHtml}
                 </div>
+                ${badges.length > 0 ? `<div class="feed-card-badges">${badges.join('')}</div>` : ''}
                 <div class="feed-card-footer">
-                  <div class="table-product-badges">${badges.join('')}</div>
                   <div class="feed-card-actions">
                     <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
                     <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}">갱신</button>
@@ -3246,7 +3245,7 @@
     // 감시 상태별 액션 버튼 구성
     if (p.is_watched) {
       els.toggleWatchBtn.textContent = '감시 중지';
-      els.toggleWatchBtn.className = 'btn btn-outline';
+      els.toggleWatchBtn.className = 'btn btn-warn';
       els.toggleWatchBtn.classList.remove('hidden');
       els.readdWatchBtn.classList.add('hidden');
       els.removeWatchBtn.textContent = '감시 대상 제거';
@@ -4184,7 +4183,7 @@
       const ctaButtons = [];
       if (isZoomFilteredEmpty) {
         ctaButtons.push('<button type="button" id="empty-reset-zoom-filter-btn" class="btn btn-outline btn-xs">확대 구간 필터 해제</button>');
-        ctaButtons.push('<button type="button" id="empty-reset-chart-zoom-btn" class="btn btn-outline btn-xs">줌 초기화</button>');
+        ctaButtons.push('<button type="button" id="empty-reset-chart-zoom-btn" class="btn btn-blue-soft btn-xs">줌 초기화</button>');
       }
       if (state.historyFilter !== 'all') {
         ctaButtons.push('<button type="button" id="empty-reset-history-filter-btn" class="btn btn-outline btn-xs">전체 이력 보기</button>');
@@ -5049,31 +5048,6 @@
     if (els.viewSplitBtn) els.viewSplitBtn.addEventListener('click', () => setViewMode('split'));
     if (els.viewTableBtn) els.viewTableBtn.addEventListener('click', () => setViewMode('table'));
     if (els.viewFeedBtn) els.viewFeedBtn.addEventListener('click', () => setViewMode('feed'));
-    if (els.briefingFeedBtn) {
-      els.briefingFeedBtn.addEventListener('click', () => {
-        if (state.status !== 'watched' && state.status !== 'all') {
-          state.status = 'watched';
-        }
-        state.query = '';
-        state.pinnedOnly = false;
-        state.changed24h = false;
-        state.priceDir = '';
-        state.unavailableSub = 'all';
-        state.unwatchedSub = 'all';
-        state.clientSort = { key: '', dir: '' };
-        state.view = 'feed';
-        updateFilterUI();
-        if (state.lastFetchedKey !== `${state.status}|${state.sort}|${state.query}`) {
-          loadProducts(false, { historyMode: 'push', resetScroll: true });
-        } else {
-          renderProductsView({ resetScroll: true });
-          updateDrawerNav();
-          updateBulkBar();
-          syncUrlState('push');
-          scrollSelectedIntoView();
-        }
-      });
-    }
 
     // 분할 보기 스크롤 시 사이드바 높이 확장
     const updateSidebarStickyHeight = () => {
