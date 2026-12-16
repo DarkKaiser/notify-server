@@ -812,23 +812,79 @@
 
   <!-- 단축키 안내 모달 -->
   <div id="shortcut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcut-modal-title">
-    <div class="modal-card modal-card-sm">
+    <div class="modal-card">
       <div class="modal-header">
         <h2 id="shortcut-modal-title">키보드 단축키 안내</h2>
         <button type="button" class="modal-close" data-close-modal="shortcut-modal" aria-label="닫기">&times;</button>
       </div>
       <div class="modal-body">
-        <ul class="shortcut-list">
-          <li><kbd>/</kbd><span>상품명·상품코드 검색창 포커스</span></li>
-          <li><kbd>↑</kbd> / <kbd>↓</kbd><span>목록·표·피드 이전/다음 이동 (<kbd>Enter</kbd> 상세 열기, 일괄 선택 시 <kbd>Space</kbd>)</span></li>
-          <li><kbd>v</kbd><span>보기 방식 순환 (상세 분할 ↔ 전체 표 ↔ 변동 피드)</span></li>
-          <li><kbd>Shift</kbd> + 클릭<span>현재 표시 순서 기준 범위 선택/해제</span></li>
-          <li><kbd>r</kbd><span>최신 대시보드 데이터 새로고침</span></li>
-          <li><kbd>n</kbd><span>새 감시 상품 등록 창 열기</span></li>
-          <li><kbd>1</kbd> ~ <kbd>6</kbd><span>조회 기간 전환 (7일 · 30일 · 90일 · 6개월 · 1년 · 전체)</span></li>
-          <li><kbd>Esc</kbd><span>열린 모달·메뉴·드로어 닫기, 검색어 지우기 또는 일괄 선택 해제</span></li>
-          <li><kbd>?</kbd><span>이 단축키 안내 창 열기</span></li>
-        </ul>
+        <div class="shortcut-sections">
+          <section class="shortcut-section" aria-label="탐색 및 보기">
+            <h3 class="shortcut-section-title">탐색 및 보기</h3>
+            <ul class="shortcut-list">
+              <li>
+                <span class="shortcut-desc">상품명·상품코드·컬리 URL 검색창 포커스</span>
+                <span class="shortcut-keys"><kbd>/</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">목록·표·피드 및 상세 드로어 이전/다음 상품 이동</span>
+                <span class="shortcut-keys"><kbd>↑</kbd> / <kbd>↓</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">표·피드 상세 드로어 열기 (검색창에서는 첫 결과로 이동)</span>
+                <span class="shortcut-keys"><kbd>Enter</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">상태·기간·이력 필터 탭 포커스 시 좌/우 전환</span>
+                <span class="shortcut-keys"><kbd>←</kbd> / <kbd>→</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">보기 방식 순환 (상세 분할 → 전체 표 → 변동 피드)</span>
+                <span class="shortcut-keys"><kbd>v</kbd></span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="shortcut-section" aria-label="선택 및 일괄 작업">
+            <h3 class="shortcut-section-title">선택 및 일괄 작업</h3>
+            <ul class="shortcut-list">
+              <li>
+                <span class="shortcut-desc">현재 선택·포커스된 상품 일괄 선택/해제 토글</span>
+                <span class="shortcut-keys"><kbd>Space</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">현재 표시 순서 기준 범위 일괄 선택/해제</span>
+                <span class="shortcut-keys"><kbd>Shift</kbd> + 클릭 / <kbd>Space</kbd></span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="shortcut-section" aria-label="차트 및 전역 동작">
+            <h3 class="shortcut-section-title">차트 및 전역 동작</h3>
+            <ul class="shortcut-list">
+              <li>
+                <span class="shortcut-desc">차트 조회 기간 전환 (7일 · 30일 · 90일 · 6개월 · 1년 · 전체)</span>
+                <span class="shortcut-keys"><kbd>1</kbd> ~ <kbd>6</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">최신 대시보드 데이터 새로고침</span>
+                <span class="shortcut-keys"><kbd>r</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">새 감시 상품 등록 창 열기</span>
+                <span class="shortcut-keys"><kbd>n</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">모달·메뉴·드로어 닫기, 검색어 지우기, 일괄 선택 해제 또는 차트 드래그 취소</span>
+                <span class="shortcut-keys"><kbd>Esc</kbd></span>
+              </li>
+              <li>
+                <span class="shortcut-desc">이 단축키 안내 창 열기</span>
+                <span class="shortcut-keys"><kbd>?</kbd></span>
+              </li>
+            </ul>
+          </section>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" data-close-modal="shortcut-modal">확인</button>
