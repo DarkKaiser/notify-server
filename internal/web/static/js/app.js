@@ -6642,7 +6642,7 @@
       });
     });
 
-    // 전역 키보드 단축키 (/, ?, v, b, r, n, 1~6, Esc, ↑/↓, 모달 Tab 트랩)
+    // 전역 키보드 단축키 (/, ?, v, r, n, 1~6, Esc, ↑/↓, Enter/Space, 모달 Tab 트랩)
     document.addEventListener('keydown', (e) => {
       const isLoginOpen = Boolean(els.loginOverlay && !els.loginOverlay.classList.contains('hidden'));
       if (els.appShell.classList.contains('hidden') && !isLoginOpen) return;
@@ -6684,6 +6684,11 @@
         }
         if (activeModal) {
           closeModal(activeModal);
+          return;
+        }
+        if (els.autoRefreshMenu && !els.autoRefreshMenu.classList.contains('hidden')) {
+          closeAutoRefreshMenu();
+          els.autoRefreshMenuBtn?.focus();
           return;
         }
         if (els.settingsMenu && !els.settingsMenu.classList.contains('hidden')) {
