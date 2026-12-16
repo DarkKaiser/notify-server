@@ -1443,8 +1443,8 @@ body.is-overlay-open {
 
 .workspace.is-table-view .list-toolbar {
   flex: 1 0 100%;
-  min-height: 43px;
-  padding: 7px 0;
+  min-height: 37px;
+  padding: 4px 0;
   border-top: 1px dashed var(--border-color);
 }
 
