@@ -122,14 +122,21 @@
           </div>
         </div>
         <div class="action-menu-wrap settings-menu-wrap">
-          <button id="settings-menu-btn" type="button" class="btn btn-ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" title="테마, 단축키 및 설정 백업">보기 설정 ▾</button>
-          <div id="settings-menu" class="action-menu settings-menu hidden" role="menu" aria-label="보기 및 화면 설정">
+          <button id="settings-menu-btn" type="button" class="btn btn-ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="설정" title="테마, 설정 백업·복원 및 키보드 단축키">
+            <svg class="settings-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>설정 ▾</span>
+          </button>
+          <div id="settings-menu" class="action-menu settings-menu hidden" role="menu" aria-label="설정">
             <button id="theme-toggle-btn" type="button" class="action-menu-item" role="menuitem" title="다크 모드 전환">다크 모드</button>
-            <button id="shortcut-help-btn" type="button" class="action-menu-item" role="menuitem" title="키보드 단축키 안내 (?)">키보드 단축키 (?)</button>
             <div class="action-menu-divider" role="separator"></div>
             <button id="export-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="즐겨찾기·화면 설정을 JSON으로 백업합니다">설정 백업 (JSON)</button>
             <button id="import-prefs-btn" type="button" class="action-menu-item" role="menuitem" title="백업한 JSON 설정 파일을 불러옵니다">설정 복원 (JSON)</button>
             <input id="import-prefs-file" type="file" accept=".json,application/json" class="hidden" />
+            <div class="action-menu-divider" role="separator"></div>
+            <button id="shortcut-help-btn" type="button" class="action-menu-item" role="menuitem" title="키보드 단축키 안내 (?)">키보드 단축키 (?)</button>
             <div class="action-menu-divider mobile-only-menu-item" role="separator"></div>
             <button id="menu-refresh-btn" type="button" class="action-menu-item mobile-only-menu-item" role="menuitem">새로고침 (r)</button>
             <div id="menu-user-row" class="settings-menu-row mobile-only-menu-item">
@@ -267,7 +274,7 @@
           <div id="quick-filters-panel" class="quick-filters-panel" role="group" aria-label="세부 필터">
             <span class="quick-filter-label">세부 필터</span>
             <div class="quick-filters" aria-label="빠른 변동 필터">
-              <button type="button" id="qf-pinned" class="quick-chip" aria-pressed="false" aria-label="즐겨찾기" title="즐겨찾기(★)로 고정한 상품만 보기"><span class="qf-label-full">★ 즐겨찾기</span><span class="qf-label-compact">★</span> <span id="qf-count-pinned" class="chip-count">0</span></button>
+              <button type="button" id="qf-pinned" class="quick-chip" aria-pressed="false" aria-label="즐겨찾기" title="즐겨찾기(★)로 고정한 상품만 보기"><span class="qf-label-full">★ 즐겨찾기</span><span class="qf-label-compact">★ 즐겨찾기</span> <span id="qf-count-pinned" class="chip-count">0</span></button>
               <button type="button" id="qf-changed-24h" class="quick-chip" aria-pressed="false" title="최근 24시간 내에 가격 또는 상태가 변동된 상품만 보기"><span class="qf-label-full">24시간 변동</span><span class="qf-label-compact">24시간 변동</span> <span id="qf-count-24h" class="chip-count">0</span></button>
               <button type="button" id="qf-price-down" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 하락한 상품만 보기"><span class="qf-label-full">가격 하락</span><span class="qf-label-compact">가격 하락</span> <span id="qf-count-down" class="chip-count">0</span></button>
               <button type="button" id="qf-price-up" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 상승한 상품만 보기"><span class="qf-label-full">가격 상승</span><span class="qf-label-compact">가격 상승</span> <span id="qf-count-up" class="chip-count">0</span></button>
@@ -663,7 +670,7 @@
           <button type="button" id="tab-bulk-add" class="modal-tab" role="tab" aria-selected="false">일괄 등록</button>
         </div>
 
-        <div id="single-add-panel">
+        <div id="single-add-panel" class="single-add-panel">
           <p class="modal-desc">마켓컬리 상품 URL 또는 숫자 상품 코드를 입력하면 즉시 상품명과 현재 가격을 검증합니다.</p>
           <form id="lookup-form" class="lookup-form">
             <input id="add-product-input" type="text" placeholder="예: https://www.kurly.com/goods/1001472412 또는 1001472412" required autocomplete="off" />
