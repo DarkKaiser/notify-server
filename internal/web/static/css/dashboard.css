@@ -1170,6 +1170,24 @@ body.is-overlay-open {
   color: var(--brand);
 }
 
+.briefing-chip-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.briefing-chip-icon-down {
+  color: var(--emerald);
+}
+
+.briefing-chip-icon-up {
+  color: var(--red);
+}
+
+.briefing-chip-icon-lowest {
+  color: var(--amber);
+}
+
 .unwatched-subfilters {
   display: flex;
   align-items: center;
