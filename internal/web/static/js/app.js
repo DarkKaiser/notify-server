@@ -210,6 +210,7 @@
     toolbarSelectAllWrap: document.getElementById('toolbar-select-all-wrap'),
     toolbarSelectAll: document.getElementById('toolbar-select-all'),
     productCountLabel: document.getElementById('product-count-label'),
+    clientSortDivider: document.getElementById('client-sort-divider'),
     clientSortBadge: document.getElementById('client-sort-badge'),
     resetFiltersBtn: document.getElementById('reset-filters-btn'),
     resetFiltersFullBtn: document.getElementById('reset-filters-full-btn'),
@@ -1803,6 +1804,9 @@
         els.clientSortBadge.classList.add('hidden');
       }
     }
+    if (els.clientSortDivider) {
+      els.clientSortDivider.classList.toggle('hidden', !hasClientSort);
+    }
 
     const showReset = hasResettableFilterOrSort();
     if (els.resetFiltersBtn) {
@@ -2753,7 +2757,15 @@
       btns.push(`<button type="button" class="btn btn-outline btn-xs empty-quick-add-btn" data-add-code="${escapeHtml(candidateId)}">#${escapeHtml(candidateId)} 바로 감시 등록</button>`);
     }
     if (hasActiveFilters()) {
-      btns.push('<button type="button" class="btn btn-blue-soft btn-xs empty-reset-btn">필터 초기화</button>');
+      btns.push(
+        '<button type="button" class="btn btn-blue-soft btn-xs empty-reset-btn">' +
+          '<svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>' +
+            '<path d="M3 3v5h5"></path>' +
+          '</svg>' +
+          '<span>필터 초기화</span>' +
+        '</button>'
+      );
     } else if (state.status === 'watched' && !state.query) {
       btns.push('<button type="button" class="btn btn-primary btn-xs empty-open-add-btn">+ 상품 등록</button>');
     }
@@ -2998,7 +3010,7 @@
               <div class="table-actions-cell">
                 <button type="button" class="btn-pin-sm ${state.pinnedIds.has(p.product_id) ? 'active' : ''}" data-pin-id="${escapeHtml(p.product_id)}" aria-pressed="${state.pinnedIds.has(p.product_id)}" aria-label="${escapeHtml(displayName)} 즐겨찾기 ${state.pinnedIds.has(p.product_id) ? '해제' : '고정'}" title="${state.pinnedIds.has(p.product_id) ? '즐겨찾기 해제' : '즐겨찾기 고정'}">${state.pinnedIds.has(p.product_id) ? '★' : '☆'}</button>
                 <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
-                <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">실시간 갱신</button>
+                <button type="button" class="btn-inline btn-inline-teal table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">실시간 갱신</button>
                 <span class="table-actions-divider" aria-hidden="true"></span>
                 ${watchBtnHtml}
                 ${linkHtml}
@@ -3107,7 +3119,7 @@
                 <div class="feed-card-footer">
                   <div class="feed-card-actions">
                     <button type="button" class="btn-inline table-open-detail-btn" data-peek-id="${escapeHtml(p.product_id)}">상세</button>
-                    <button type="button" class="btn-inline table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">실시간 갱신</button>
+                    <button type="button" class="btn-inline btn-inline-teal table-refresh-btn" data-refresh-id="${escapeHtml(p.product_id)}" title="이 상품의 현재 가격을 실시간 조회해 반영합니다">실시간 갱신</button>
                     ${watchBtnHtml}
                     ${linkHtml}
                   </div>
@@ -3223,9 +3235,6 @@
     }
     if (els.bulkExportBtn) {
       els.bulkExportBtn.disabled = state.isBulkProcessing || removeCount === 0;
-      if (!state.isBulkProcessing) {
-        els.bulkExportBtn.textContent = 'CSV 내보내기';
-      }
     }
 
     if (!state.isBulkProcessing) {

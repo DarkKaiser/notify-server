@@ -194,7 +194,14 @@
         </button>
       </div>
       <div class="view-tabs-actions">
-        <button id="export-products-btn" type="button" class="btn-inline" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">CSV 내보내기</button>
+        <button id="export-products-btn" type="button" class="btn-inline" aria-label="CSV 내보내기" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">
+          <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>CSV</span>
+        </button>
       </div>
     </div>
 
@@ -236,14 +243,14 @@
             </div>
 
             <div id="unavailable-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="판매 종료 경과 기간">
-              <span class="subfilter-label">경과:</span>
+              <span class="subfilter-label">경과</span>
               <button type="button" class="quick-chip active" aria-pressed="true" data-unavailable-sub="all">전체 <span id="ua-count-all" class="chip-count">0</span></button>
               <button type="button" class="quick-chip" aria-pressed="false" data-unavailable-sub="30d" title="판매 종료 상태가 30일 이상 지속된 상품만 보기">30일+ 장기 <span id="ua-count-30d" class="chip-count">0</span></button>
               <button type="button" id="ua-bulk-select-old-btn" class="btn-inline hidden" title="30일 이상 판매 종료된 상품을 일괄 선택 모드로 선택합니다">장기 미판매 일괄 선택</button>
             </div>
 
             <div id="unwatched-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="감시 종료 세부 구분">
-              <span class="subfilter-label">구분:</span>
+              <span class="subfilter-label">구분</span>
               <button type="button" class="quick-chip active" aria-pressed="true" data-unwatched-sub="all">전체 <span id="uw-count-all" class="chip-count">0</span></button>
               <button type="button" class="quick-chip" aria-pressed="false" data-unwatched-sub="paused" title="감시 목록에 남아 있으며 1클릭으로 재개할 수 있는 상품">감시 중지 <span id="uw-count-paused" class="chip-count">0</span></button>
               <button type="button" class="quick-chip" aria-pressed="false" data-unwatched-sub="excluded" title="감시 목록에서 제거되었고 과거 가격 이력만 보관 중인 상품">감시 제외 <span id="uw-count-excluded" class="chip-count">0</span></button>
@@ -259,6 +266,7 @@
                 </label>
                 <span class="toolbar-divider" aria-hidden="true"></span>
                 <span id="product-count-label" class="count-label">0개 상품</span>
+                <span id="client-sort-divider" class="toolbar-divider hidden" aria-hidden="true"></span>
                 <button id="client-sort-badge" type="button" class="btn-inline active hidden" title="클릭하면 표 헤더 정렬을 기본 정렬로 되돌립니다"></button>
                 <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue reset-filters-split-btn hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">
                   <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -379,7 +387,7 @@
               </div>
             </div>
             <div class="detail-header-actions">
-              <button id="live-check-btn" type="button" class="btn btn-outline" title="마켓컬리에서 이 상품의 현재 가격과 판매 상태를 즉시 조회해 DB에 반영합니다">실시간 갱신</button>
+              <button id="live-check-btn" type="button" class="btn btn-teal-soft" title="마켓컬리에서 이 상품의 현재 가격과 판매 상태를 즉시 조회해 DB에 반영합니다">실시간 갱신</button>
               <button id="toggle-watch-btn" type="button" class="btn btn-warn hidden">감시 중지</button>
               <button id="readd-watch-btn" type="button" class="btn btn-primary hidden">다시 감시 등록</button>
               <a id="detail-url" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
@@ -808,8 +816,15 @@
       <span class="bulk-bar-divider" aria-hidden="true"></span>
 
       <div class="bulk-bar-actions">
-        <button id="bulk-refresh-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
-        <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled title="선택한 상품만 CSV 파일로 내보냅니다">CSV 내보내기</button>
+        <button id="bulk-refresh-btn" type="button" class="bulk-act-btn bulk-act-teal" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
+        <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled aria-label="CSV 내보내기" title="선택한 상품만 CSV 파일로 내보냅니다">
+          <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>CSV</span>
+        </button>
         <button id="bulk-pause-btn" type="button" class="bulk-act-btn bulk-act-warn" disabled>감시 중지</button>
         <button id="bulk-resume-btn" type="button" class="bulk-act-btn bulk-act-emerald" disabled>감시 재개</button>
         <button id="bulk-remove-btn" type="button" class="bulk-act-btn bulk-act-danger" disabled title="선택한 상품을 감시 대상 목록에서 제거합니다">감시 대상 제거</button>
