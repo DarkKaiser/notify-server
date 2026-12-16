@@ -90,19 +90,40 @@
       <div class="header-actions">
         <button id="open-add-modal-btn" type="button" class="btn btn-primary">+ 상품 등록</button>
         <button id="run-collect-btn" type="button" class="btn btn-outline" title="마켓컬리 전체 감시 상품 가격을 지금 즉시 수집합니다">지금 수집 실행</button>
-        <button id="refresh-btn" type="button" class="btn btn-ghost" title="새로고침 (r)">새로고침</button>
-        <div class="action-menu-wrap settings-menu-wrap">
-          <button id="settings-menu-btn" type="button" class="btn btn-ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" title="자동 갱신, 테마 및 단축키 설정">보기 설정 ▾</button>
-          <div id="settings-menu" class="action-menu settings-menu hidden" role="menu" aria-label="보기 및 화면 설정">
-            <div class="settings-menu-row" role="none">
-              <label for="auto-refresh-select" class="settings-menu-label">자동 갱신</label>
-              <select id="auto-refresh-select" class="sort-select header-auto-refresh" aria-label="자동 새로고침 주기" title="대시보드 자동 새로고침 주기">
-                <option value="0">끔</option>
-                <option value="60">1분</option>
-                <option value="300">5분</option>
-              </select>
+        <div id="refresh-split-group" class="refresh-split-group" data-countdown="">
+          <button id="refresh-btn" type="button" class="btn btn-ghost refresh-split-main" title="새로고침 (r)">
+            <svg class="refresh-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+              <polyline points="21 3 21 9 15 9"></polyline>
+            </svg>
+            <span id="refresh-btn-label">새로고침</span>
+          </button>
+          <span class="refresh-split-divider" aria-hidden="true"></span>
+          <div class="action-menu-wrap auto-refresh-menu-wrap">
+            <button id="auto-refresh-menu-btn" type="button" class="btn btn-ghost refresh-split-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="auto-refresh-menu" aria-label="자동 갱신 주기 설정" title="자동 갱신 주기 설정">
+              <span id="auto-refresh-dot" class="auto-refresh-dot hidden" aria-hidden="true"></span>
+              <span id="auto-refresh-label" class="auto-refresh-label">수동</span>
+              <span class="auto-refresh-caret" aria-hidden="true">▾</span>
+            </button>
+            <div id="auto-refresh-menu" class="action-menu auto-refresh-menu hidden" role="menu" aria-label="자동 갱신 주기">
+              <button type="button" class="action-menu-item auto-refresh-option active" role="menuitemradio" aria-checked="true" data-auto-refresh-sec="0">
+                <span>수동 (꺼짐)</span>
+                <span class="auto-refresh-check" aria-hidden="true">✓</span>
+              </button>
+              <button type="button" class="action-menu-item auto-refresh-option" role="menuitemradio" aria-checked="false" data-auto-refresh-sec="60">
+                <span>1분마다</span>
+                <span class="auto-refresh-check" aria-hidden="true">✓</span>
+              </button>
+              <button type="button" class="action-menu-item auto-refresh-option" role="menuitemradio" aria-checked="false" data-auto-refresh-sec="300">
+                <span>5분마다</span>
+                <span class="auto-refresh-check" aria-hidden="true">✓</span>
+              </button>
             </div>
-            <div class="action-menu-divider" role="separator"></div>
+          </div>
+        </div>
+        <div class="action-menu-wrap settings-menu-wrap">
+          <button id="settings-menu-btn" type="button" class="btn btn-ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" title="테마, 단축키 및 설정 백업">보기 설정 ▾</button>
+          <div id="settings-menu" class="action-menu settings-menu hidden" role="menu" aria-label="보기 및 화면 설정">
             <button id="theme-toggle-btn" type="button" class="action-menu-item" role="menuitem" title="다크 모드 전환">다크 모드</button>
             <button id="shortcut-help-btn" type="button" class="action-menu-item" role="menuitem" title="키보드 단축키 안내 (?)">키보드 단축키 (?)</button>
             <div class="action-menu-divider" role="separator"></div>
@@ -194,13 +215,13 @@
         </button>
       </div>
       <div class="view-tabs-actions">
-        <button id="export-products-btn" type="button" class="btn-inline" aria-label="CSV 내보내기" title="현재 필터링된 상품 목록을 CSV로 내보냅니다">
+        <button id="export-products-btn" type="button" class="btn-inline" aria-label="목록 CSV 저장" title="현재 필터링된 상품 목록을 CSV 파일로 저장합니다">
           <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span>CSV</span>
+          <span>목록 CSV 저장</span>
         </button>
       </div>
     </div>
@@ -211,9 +232,19 @@
       <aside class="sidebar-panel" aria-label="상품 목록">
         <div id="list-loading-bar" class="detail-loading-bar hidden" aria-hidden="true"></div>
         <div class="sidebar-controls">
-          <div class="search-box">
-            <input id="search-input" type="search" placeholder="상품명, 상품코드 또는 컬리 URL 검색 (/)" aria-label="상품 검색" />
-            <button id="search-clear-btn" type="button" class="search-clear-btn hidden" aria-label="검색어 지우기" title="검색어 지우기">&times;</button>
+          <div class="search-status-row">
+            <select id="split-status-select" class="split-status-select" aria-label="상태 필터" title="상품 상태 필터">
+              <option value="watched" data-status-label="감시 중">감시 중 (0)</option>
+              <option value="on_sale" data-status-label="할인 중">할인 중 (0)</option>
+              <option value="lowest" data-status-label="역대 최저가">역대 최저가 (0)</option>
+              <option value="unavailable" data-status-label="판매 종료">판매 종료 (0)</option>
+              <option value="unwatched" data-status-label="감시 종료">감시 종료 (0)</option>
+              <option value="all" data-status-label="전체">전체 (0)</option>
+            </select>
+            <div class="search-box">
+              <input id="search-input" type="search" placeholder="상품명, 상품코드 또는 컬리 URL 검색 (/)" aria-label="상품 검색" />
+              <button id="search-clear-btn" type="button" class="search-clear-btn hidden" aria-label="검색어 지우기" title="검색어 지우기">&times;</button>
+            </div>
           </div>
 
           <div class="filter-chips" role="tablist" aria-label="상태 필터">
@@ -236,11 +267,17 @@
           <div id="quick-filters-panel" class="quick-filters-panel" role="group" aria-label="세부 필터">
             <span class="quick-filter-label">세부 필터</span>
             <div class="quick-filters" aria-label="빠른 변동 필터">
-              <button type="button" id="qf-pinned" class="quick-chip" aria-pressed="false" title="즐겨찾기(★)로 고정한 상품만 보기">★ 즐겨찾기 <span id="qf-count-pinned" class="chip-count">0</span></button>
-              <button type="button" id="qf-changed-24h" class="quick-chip" aria-pressed="false" title="최근 24시간 내에 가격 또는 상태가 변동된 상품만 보기">24시간 변동 <span id="qf-count-24h" class="chip-count">0</span></button>
-              <button type="button" id="qf-price-down" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 하락한 상품만 보기">가격 하락 <span id="qf-count-down" class="chip-count">0</span></button>
-              <button type="button" id="qf-price-up" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 상승한 상품만 보기">가격 상승 <span id="qf-count-up" class="chip-count">0</span></button>
+              <button type="button" id="qf-pinned" class="quick-chip" aria-pressed="false" aria-label="즐겨찾기" title="즐겨찾기(★)로 고정한 상품만 보기"><span class="qf-label-full">★ 즐겨찾기</span><span class="qf-label-compact">★</span> <span id="qf-count-pinned" class="chip-count">0</span></button>
+              <button type="button" id="qf-changed-24h" class="quick-chip" aria-pressed="false" title="최근 24시간 내에 가격 또는 상태가 변동된 상품만 보기"><span class="qf-label-full">24시간 변동</span><span class="qf-label-compact">24h 변동</span> <span id="qf-count-24h" class="chip-count">0</span></button>
+              <button type="button" id="qf-price-down" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 하락한 상품만 보기"><span class="qf-label-full">가격 하락</span><span class="qf-label-compact">▼ 하락</span> <span id="qf-count-down" class="chip-count">0</span></button>
+              <button type="button" id="qf-price-up" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 상승한 상품만 보기"><span class="qf-label-full">가격 상승</span><span class="qf-label-compact">▲ 상승</span> <span id="qf-count-up" class="chip-count">0</span></button>
             </div>
+            <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue reset-filters-split-btn hidden" aria-label="필터 초기화" title="필터 초기화">
+              <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                <path d="M3 3v5h5"></path>
+              </svg>
+            </button>
 
             <div id="unavailable-subfilters" class="unwatched-subfilters hidden" role="group" aria-label="판매 종료 경과 기간">
               <span class="subfilter-label">경과</span>
@@ -268,17 +305,10 @@
                 <span id="product-count-label" class="count-label">0개 상품</span>
                 <span id="client-sort-divider" class="toolbar-divider hidden" aria-hidden="true"></span>
                 <button id="client-sort-badge" type="button" class="btn-inline active hidden" title="클릭하면 표 헤더 정렬을 기본 정렬로 되돌립니다"></button>
-                <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue reset-filters-split-btn hidden" title="검색어와 필터, 정렬을 기본값으로 초기화합니다">
-                  <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
-                    <path d="M3 3v5h5"></path>
-                  </svg>
-                  <span>필터 초기화</span>
-                </button>
               </div>
             </div>
             <div class="list-toolbar-right">
-              <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">간략 보기</button>
+              <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">간략히 보기</button>
               <select id="sort-select" class="sort-select" aria-label="정렬 기준">
                 <option value="discount_rate">할인율 높은순</option>
                 <option value="price_drop">가격 하락폭 큰순</option>
@@ -345,7 +375,13 @@
             <span class="info-banner-text">현재 검색·필터 결과에 포함되지 않은 상품이 표시되어 있습니다. 오조작에 유의하세요.</span>
             <div class="info-banner-actions">
               <button id="mismatch-first-btn" type="button" class="btn-inline hidden">목록 첫 상품 보기</button>
-              <button id="mismatch-reset-btn" type="button" class="btn-inline btn-inline-blue">필터 초기화</button>
+              <button id="mismatch-reset-btn" type="button" class="btn-inline btn-inline-blue">
+                <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                  <path d="M3 3v5h5"></path>
+                </svg>
+                <span>필터 초기화</span>
+              </button>
             </div>
           </div>
 
@@ -360,11 +396,6 @@
                 <div class="detail-badges" id="detail-badges"></div>
                 <div class="detail-name-row">
                   <h2 id="detail-name" class="detail-name">-</h2>
-                  <button id="detail-pin-btn" type="button" class="btn-pin" aria-pressed="false" aria-label="즐겨찾기 고정" title="즐겨찾기 고정">
-                    <svg class="pin-star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                    </svg>
-                  </button>
                 </div>
                 <div class="detail-submeta">
                   <span class="meta-code-group">
@@ -387,6 +418,11 @@
               </div>
             </div>
             <div class="detail-header-actions">
+              <button id="detail-pin-btn" type="button" class="btn btn-outline btn-pin" aria-pressed="false" aria-label="즐겨찾기 고정" title="즐겨찾기 고정">
+                <svg class="pin-star-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+              </button>
               <button id="live-check-btn" type="button" class="btn btn-teal-soft" title="마켓컬리에서 이 상품의 현재 가격과 판매 상태를 즉시 조회해 DB에 반영합니다">실시간 갱신</button>
               <button id="toggle-watch-btn" type="button" class="btn btn-warn hidden">감시 중지</button>
               <button id="readd-watch-btn" type="button" class="btn btn-primary hidden">다시 감시 등록</button>
@@ -495,13 +531,13 @@
                   <button id="chart-touch-zoom-btn" type="button" class="btn btn-outline btn-xs chart-touch-zoom-btn" aria-pressed="false" title="터치 화면에서 차트를 드래그해 구간 확대합니다">구간 확대</button>
                   <button id="reset-chart-zoom-btn" type="button" class="btn btn-blue-soft btn-xs hidden" title="차트 구간 확대를 원래 기간으로 되돌립니다 (차트 더블클릭 가능)">줌 초기화</button>
                   <span class="toolbar-group-divider" aria-hidden="true"></span>
-                  <button id="export-chart-png-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="PNG 이미지 저장" title="가격 추이 차트를 PNG 이미지로 저장합니다">
+                  <button id="export-chart-png-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="차트 PNG 저장" title="가격 추이 차트를 PNG 이미지로 저장합니다">
                     <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>PNG</span>
+                    <span>차트 PNG 저장</span>
                   </button>
                 </div>
               </div>
@@ -576,13 +612,13 @@
                 </label>
                 <div class="history-export-group">
                   <span class="toolbar-group-divider" aria-hidden="true"></span>
-                  <button id="export-history-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="CSV 내보내기" title="현재 표시된 가격 변동 이력을 CSV로 내보냅니다">
+                  <button id="export-history-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="이력 CSV 저장" title="현재 표시된 가격 변동 이력을 CSV 파일로 저장합니다">
                     <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>CSV</span>
+                    <span>이력 CSV 저장</span>
                   </button>
                 </div>
               </div>
@@ -806,31 +842,29 @@
         <span id="bulk-hidden-note" class="bulk-hidden-note hidden"></span>
       </label>
 
-      <span class="bulk-bar-divider" aria-hidden="true"></span>
-
       <div class="bulk-bar-sub-actions">
         <button id="bulk-view-selected-btn" type="button" class="bulk-bar-link-btn" aria-pressed="false" title="현재 선택된 상품만 모아서 검토합니다">선택만 보기</button>
-        <button id="bulk-clear-btn" type="button" class="bulk-bar-link-btn">선택 해제</button>
       </div>
 
       <span class="bulk-bar-divider" aria-hidden="true"></span>
 
       <div class="bulk-bar-actions">
         <button id="bulk-refresh-btn" type="button" class="bulk-act-btn bulk-act-teal" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
-        <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled aria-label="CSV 내보내기" title="선택한 상품만 CSV 파일로 내보냅니다">
+        <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled aria-label="선택 상품 CSV 내보내기" title="선택한 상품만 CSV 파일로 내보냅니다">
           <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span>CSV</span>
+          <span>CSV 내보내기</span>
         </button>
+        <span class="bulk-bar-action-divider" aria-hidden="true"></span>
         <button id="bulk-pause-btn" type="button" class="bulk-act-btn bulk-act-warn" disabled>감시 중지</button>
         <button id="bulk-resume-btn" type="button" class="bulk-act-btn bulk-act-emerald" disabled>감시 재개</button>
         <button id="bulk-remove-btn" type="button" class="bulk-act-btn bulk-act-danger" disabled title="선택한 상품을 감시 대상 목록에서 제거합니다">감시 대상 제거</button>
       </div>
 
-      <span class="bulk-bar-divider" aria-hidden="true"></span>
+      <span class="bulk-bar-divider bulk-bar-divider-close" aria-hidden="true"></span>
 
       <button id="bulk-cancel-btn" type="button" class="bulk-bar-close-btn" aria-label="전체 선택 해제 및 닫기" title="전체 선택 해제 (Esc)">✕</button>
     </div>

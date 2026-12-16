@@ -80,6 +80,8 @@
     searchTimer: null,
     relativeTimer: null,
     autoRefreshTimer: null,
+    autoRefreshCountdownTimer: null,
+    nextAutoRefreshAt: 0,
     productsAbort: null,
     detailAbort: null,
     liveCheckAbort: null,
@@ -157,10 +159,15 @@
     currentUserBadge: document.getElementById('current-user-badge'),
     openAddModalBtn: document.getElementById('open-add-modal-btn'),
     runCollectBtn: document.getElementById('run-collect-btn'),
+    refreshSplitGroup: document.getElementById('refresh-split-group'),
     refreshBtn: document.getElementById('refresh-btn'),
+    refreshBtnLabel: document.getElementById('refresh-btn-label'),
+    autoRefreshMenuBtn: document.getElementById('auto-refresh-menu-btn'),
+    autoRefreshMenu: document.getElementById('auto-refresh-menu'),
+    autoRefreshDot: document.getElementById('auto-refresh-dot'),
+    autoRefreshLabel: document.getElementById('auto-refresh-label'),
     settingsMenuBtn: document.getElementById('settings-menu-btn'),
     settingsMenu: document.getElementById('settings-menu'),
-    autoRefreshSelect: document.getElementById('auto-refresh-select'),
     shortcutHelpBtn: document.getElementById('shortcut-help-btn'),
     themeToggleBtn: document.getElementById('theme-toggle-btn'),
     exportPrefsBtn: document.getElementById('export-prefs-btn'),
@@ -183,6 +190,7 @@
     workspace: document.querySelector('.workspace'),
     sidebarPanel: document.querySelector('.sidebar-panel'),
     listLoadingBar: document.getElementById('list-loading-bar'),
+    splitStatusSelect: document.getElementById('split-status-select'),
     searchInput: document.getElementById('search-input'),
     searchClearBtn: document.getElementById('search-clear-btn'),
     sortSelect: document.getElementById('sort-select'),
@@ -230,7 +238,6 @@
     bulkSelectedCount: document.getElementById('bulk-selected-count'),
     bulkHiddenNote: document.getElementById('bulk-hidden-note'),
     bulkViewSelectedBtn: document.getElementById('bulk-view-selected-btn'),
-    bulkClearBtn: document.getElementById('bulk-clear-btn'),
     bulkCancelBtn: document.getElementById('bulk-cancel-btn'),
     bulkRefreshBtn: document.getElementById('bulk-refresh-btn'),
     bulkExportBtn: document.getElementById('bulk-export-btn'),
@@ -1197,17 +1204,77 @@
     return Boolean(getOpenModal());
   }
 
+  function formatAutoRefreshLabel(sec) {
+    if (sec <= 0) return '수동';
+    return sec >= 60 ? `${sec / 60}분` : `${sec}초`;
+  }
+
+  function formatAutoRefreshCountdown(remainSec) {
+    const safeSec = Math.max(1, Math.ceil(remainSec));
+    if (safeSec >= 60) {
+      const mins = Math.floor(safeSec / 60);
+      const secs = safeSec % 60;
+      return secs > 0 ? `다음 자동 갱신까지 ${mins}분 ${secs}초` : `다음 자동 갱신까지 ${mins}분`;
+    }
+    return `다음 자동 갱신까지 ${safeSec}초`;
+  }
+
+  function updateAutoRefreshCountdownTooltip() {
+    if (!els.refreshSplitGroup) return;
+    if (state.autoRefreshSec <= 0 || state.nextAutoRefreshAt <= 0) {
+      els.refreshSplitGroup.dataset.countdown = '';
+      if (els.autoRefreshMenuBtn) {
+        els.autoRefreshMenuBtn.title = '자동 갱신 주기 설정 (현재 수동)';
+      }
+      return;
+    }
+    const remainSec = Math.max(1, Math.ceil((state.nextAutoRefreshAt - Date.now()) / 1000));
+    const text = formatAutoRefreshCountdown(remainSec);
+    els.refreshSplitGroup.dataset.countdown = text;
+    if (els.autoRefreshMenuBtn) {
+      els.autoRefreshMenuBtn.title = text;
+    }
+  }
+
+  function updateAutoRefreshUI() {
+    const isActive = state.autoRefreshSec > 0;
+    if (els.refreshSplitGroup) {
+      els.refreshSplitGroup.classList.toggle('is-auto-active', isActive);
+    }
+    if (els.autoRefreshDot) {
+      els.autoRefreshDot.classList.toggle('hidden', !isActive);
+    }
+    if (els.autoRefreshLabel) {
+      els.autoRefreshLabel.textContent = formatAutoRefreshLabel(state.autoRefreshSec);
+    }
+    if (els.autoRefreshMenu) {
+      els.autoRefreshMenu.querySelectorAll('.auto-refresh-option').forEach((opt) => {
+        const active = Number(opt.dataset.autoRefreshSec) === state.autoRefreshSec;
+        opt.classList.toggle('active', active);
+        opt.setAttribute('aria-checked', active ? 'true' : 'false');
+      });
+    }
+    updateAutoRefreshCountdownTooltip();
+  }
+
   function stopAutoRefresh() {
     if (state.autoRefreshTimer) {
       clearInterval(state.autoRefreshTimer);
       state.autoRefreshTimer = null;
     }
+    if (state.autoRefreshCountdownTimer) {
+      clearInterval(state.autoRefreshCountdownTimer);
+      state.autoRefreshCountdownTimer = null;
+    }
+    state.nextAutoRefreshAt = 0;
+    updateAutoRefreshCountdownTooltip();
   }
 
   function canRunAutoRefresh() {
     const isPopoverOpen = Boolean(
       (els.collectStatusPopover && !els.collectStatusPopover.classList.contains('hidden')) ||
       (els.settingsMenu && !els.settingsMenu.classList.contains('hidden')) ||
+      (els.autoRefreshMenu && !els.autoRefreshMenu.classList.contains('hidden')) ||
       (els.detailMoreMenu && !els.detailMoreMenu.classList.contains('hidden'))
     );
     const isSearchFocused = document.activeElement === els.searchInput;
@@ -1235,12 +1302,21 @@
     const nextSec = VALID_AUTO_REFRESH.has(parsed) ? parsed : 0;
     state.autoRefreshSec = nextSec;
     localStorage.setItem(AUTO_REFRESH_KEY, String(nextSec));
-    if (els.autoRefreshSelect) {
-      els.autoRefreshSelect.value = String(nextSec);
+    if (nextSec <= 0) {
+      updateAutoRefreshUI();
+      return;
     }
-    if (nextSec <= 0) return;
+
+    state.nextAutoRefreshAt = Date.now() + nextSec * 1000;
+    updateAutoRefreshUI();
+
+    state.autoRefreshCountdownTimer = setInterval(() => {
+      updateAutoRefreshCountdownTooltip();
+    }, 1000);
 
     state.autoRefreshTimer = setInterval(() => {
+      state.nextAutoRefreshAt = Date.now() + nextSec * 1000;
+      updateAutoRefreshCountdownTooltip();
       if (!canRunAutoRefresh()) return;
       state.watchedBriefingLoaded = false;
       loadProducts(false, { historyMode: 'none', keepZoom: true, preserveLiveBanner: true, preserveEditingForms: true });
@@ -1271,9 +1347,7 @@
     }
     const savedRefresh = Number(localStorage.getItem(AUTO_REFRESH_KEY) || '0');
     state.autoRefreshSec = VALID_AUTO_REFRESH.has(savedRefresh) ? savedRefresh : 0;
-    if (els.autoRefreshSelect) {
-      els.autoRefreshSelect.value = String(state.autoRefreshSec);
-    }
+    updateAutoRefreshUI();
     state.compactList = localStorage.getItem(COMPACT_DENSITY_KEY) === '1';
     if (els.productList) {
       els.productList.classList.toggle('is-compact', state.compactList);
@@ -1297,6 +1371,12 @@
     if (els.settingsMenuBtn) els.settingsMenuBtn.setAttribute('aria-expanded', 'false');
   }
 
+  function closeAutoRefreshMenu() {
+    if (els.autoRefreshMenu) els.autoRefreshMenu.classList.add('hidden');
+    if (els.autoRefreshMenuBtn) els.autoRefreshMenuBtn.setAttribute('aria-expanded', 'false');
+    if (els.refreshSplitGroup) els.refreshSplitGroup.classList.remove('is-menu-open');
+  }
+
   function closeCollectPopover() {
     if (els.collectStatusPopover) els.collectStatusPopover.classList.add('hidden');
     if (els.collectStatusBadge) els.collectStatusBadge.setAttribute('aria-expanded', 'false');
@@ -1305,6 +1385,7 @@
   function closeAllPopovers(except = '') {
     if (except !== 'more') closeMoreMenu();
     if (except !== 'settings') closeSettingsMenu();
+    if (except !== 'autoRefresh') closeAutoRefreshMenu();
     if (except !== 'collect') closeCollectPopover();
   }
 
@@ -1345,6 +1426,7 @@
     }
     if (els.openAddModalBtn) els.openAddModalBtn.disabled = isLocked;
     if (els.settingsMenuBtn) els.settingsMenuBtn.disabled = isLocked;
+    if (els.autoRefreshMenuBtn) els.autoRefreshMenuBtn.disabled = isLocked;
     if (els.collectStatusBadge) els.collectStatusBadge.disabled = isLocked;
   }
 
@@ -1705,6 +1787,11 @@
       chip.classList.toggle('active', isActive);
       chip.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
+
+    if (els.splitStatusSelect) {
+      els.splitStatusSelect.value = state.status;
+      els.splitStatusSelect.classList.toggle('is-filtered', state.status !== 'watched');
+    }
 
     document.querySelectorAll('.kpi-card[data-status-jump]').forEach((card) => {
       const active = card.dataset.statusJump === state.status;
@@ -2674,6 +2761,12 @@
       const key = node.dataset.chipCount;
       node.textContent = krwFmt.format(counts[key] ?? 0);
     });
+    if (els.splitStatusSelect) {
+      Array.from(els.splitStatusSelect.options).forEach((opt) => {
+        const baseLabel = opt.dataset.statusLabel || opt.value;
+        opt.textContent = `${baseLabel} (${krwFmt.format(counts[opt.value] ?? 0)})`;
+      });
+    }
   }
 
   function buildProductBadges(p) {
@@ -3199,10 +3292,6 @@
       els.bulkViewSelectedBtn.classList.toggle('active', state.bulkOnly);
       els.bulkViewSelectedBtn.setAttribute('aria-pressed', state.bulkOnly ? 'true' : 'false');
       els.bulkViewSelectedBtn.disabled = state.isBulkProcessing;
-    }
-    if (els.bulkClearBtn) {
-      els.bulkClearBtn.classList.toggle('hidden', selectedCount === 0);
-      els.bulkClearBtn.disabled = state.isBulkProcessing;
     }
 
     els.bulkSelectAll.disabled = state.isBulkProcessing || total === 0;
@@ -4651,30 +4740,59 @@
       document.addEventListener('pointerdown', handleOutsideSettingsMenu);
     }
 
-    if (els.autoRefreshSelect) {
-      els.autoRefreshSelect.addEventListener('change', (e) => {
-        startAutoRefresh(e.target.value);
-        const sec = state.autoRefreshSec;
-        showToast(sec > 0 ? `대시보드를 ${sec >= 60 ? `${sec / 60}분` : `${sec}초`}마다 자동 새로고침합니다.` : '자동 새로고침을 껐습니다.', 'info');
+    if (els.autoRefreshMenuBtn && els.autoRefreshMenu) {
+      els.autoRefreshMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleActionMenu(els.autoRefreshMenu, els.autoRefreshMenuBtn, 'autoRefresh');
+        if (els.refreshSplitGroup) {
+          els.refreshSplitGroup.classList.toggle('is-menu-open', !els.autoRefreshMenu.classList.contains('hidden'));
+        }
       });
+      els.autoRefreshMenu.querySelectorAll('.auto-refresh-option').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          startAutoRefresh(opt.dataset.autoRefreshSec);
+          closeAutoRefreshMenu();
+          const sec = state.autoRefreshSec;
+          showToast(sec > 0 ? `대시보드를 ${sec >= 60 ? `${sec / 60}분` : `${sec}초`}마다 자동 새로고침합니다.` : '자동 새로고침을 껐습니다.', 'info');
+        });
+      });
+      const handleOutsideAutoRefreshMenu = (e) => {
+        if (!e.target.closest('.auto-refresh-menu-wrap')) {
+          closeAutoRefreshMenu();
+        }
+      };
+      document.addEventListener('click', handleOutsideAutoRefreshMenu);
+      document.addEventListener('pointerdown', handleOutsideAutoRefreshMenu);
+    }
+
+    if (els.refreshSplitGroup) {
+      els.refreshSplitGroup.addEventListener('mouseenter', updateAutoRefreshCountdownTooltip);
     }
 
     els.refreshBtn.addEventListener('click', async () => {
       if (state.isRefreshing || state.isCollecting) return;
       state.isRefreshing = true;
       els.refreshBtn.disabled = true;
-      const origText = els.refreshBtn.textContent;
-      els.refreshBtn.textContent = '갱신 중...';
+      els.refreshBtn.classList.add('is-spinning');
+      if (els.refreshBtnLabel) {
+        els.refreshBtnLabel.textContent = '갱신 중...';
+      }
       try {
         state.watchedBriefingLoaded = false;
         const ok = await loadProducts(false, { historyMode: 'none' });
         if (ok) {
+          if (state.autoRefreshSec > 0) {
+            startAutoRefresh(state.autoRefreshSec);
+          }
           showToast('최신 데이터를 불러왔습니다.', 'info');
         }
       } finally {
         state.isRefreshing = false;
-        els.refreshBtn.disabled = false;
-        els.refreshBtn.textContent = origText;
+        els.refreshBtn.disabled = state.isBulkProcessing || state.isCollecting;
+        els.refreshBtn.classList.remove('is-spinning');
+        if (els.refreshBtnLabel) {
+          els.refreshBtnLabel.textContent = '새로고침';
+        }
       }
     });
 
@@ -4698,6 +4816,8 @@
         Date.now() - state.lastLoadedAt >= state.autoRefreshSec * 1000
       ) {
         state.watchedBriefingLoaded = false;
+        state.nextAutoRefreshAt = Date.now() + state.autoRefreshSec * 1000;
+        updateAutoRefreshCountdownTooltip();
         loadProducts(false, { historyMode: 'none', keepZoom: true, preserveLiveBanner: true, preserveEditingForms: true });
       }
     });
@@ -5154,6 +5274,12 @@
       chip.addEventListener('click', () => setStatusFilter(chip.dataset.status));
     });
 
+    if (els.splitStatusSelect) {
+      els.splitStatusSelect.addEventListener('change', (e) => {
+        setStatusFilter(e.target.value);
+      });
+    }
+
     document.querySelectorAll('.kpi-sub-link[data-status-jump]').forEach((link) => {
       link.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -5314,10 +5440,6 @@
         renderProductsView();
         updateBulkBar();
       });
-    }
-
-    if (els.bulkClearBtn) {
-      els.bulkClearBtn.addEventListener('click', clearBulkSelection);
     }
 
     els.bulkSelectAll.addEventListener('change', (e) => {
