@@ -2373,6 +2373,12 @@
     return '';
   }
 
+  // 브리핑 칩 아이콘: 하락/상승은 드로어 '가격 변동 이력' 필터 아이콘과 동일한 추세선, 최저가 달성은 트로피 아이콘을 사용합니다.
+  const BRIEFING_ICON_ATTRS = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"';
+  const BRIEFING_ICON_DOWN = `<svg class="briefing-chip-icon briefing-chip-icon-down" ${BRIEFING_ICON_ATTRS} stroke-width="2.2"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"></polyline><polyline points="17 18 23 18 23 12"></polyline></svg>`;
+  const BRIEFING_ICON_UP = `<svg class="briefing-chip-icon briefing-chip-icon-up" ${BRIEFING_ICON_ATTRS} stroke-width="2.2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>`;
+  const BRIEFING_ICON_LOWEST = `<svg class="briefing-chip-icon briefing-chip-icon-lowest" ${BRIEFING_ICON_ATTRS} stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>`;
+
   function renderBriefingBar() {
     if (!els.briefingBar || !els.briefingChips) return;
     if (!state.summary || !state.watchedBriefingLoaded) {
@@ -2406,13 +2412,13 @@
       parts.push('<span class="count-label">최근 24시간 변동 없음</span>');
     }
     if (downCount > 0) {
-      parts.push(chipHtml('down', 'briefing-chip-down', '24시간 내 가격 하락 상품 보기', `▼ 하락 <strong>${krwFmt.format(downCount)}</strong>건`));
+      parts.push(chipHtml('down', 'briefing-chip-down', '24시간 내 가격 하락 상품 보기', `${BRIEFING_ICON_DOWN}하락 <strong>${krwFmt.format(downCount)}</strong>건`));
     }
     if (upCount > 0) {
-      parts.push(chipHtml('up', 'briefing-chip-up', '24시간 내 가격 상승 상품 보기', `▲ 상승 <strong>${krwFmt.format(upCount)}</strong>건`));
+      parts.push(chipHtml('up', 'briefing-chip-up', '24시간 내 가격 상승 상품 보기', `${BRIEFING_ICON_UP}상승 <strong>${krwFmt.format(upCount)}</strong>건`));
     }
     if (lowestCount > 0) {
-      parts.push(chipHtml('lowest', 'briefing-chip-down', '24시간 내 역대 최저가 달성 상품 보기', `★ 최저가 달성 <strong>${krwFmt.format(lowestCount)}</strong>건`));
+      parts.push(chipHtml('lowest', 'briefing-chip-down', '24시간 내 역대 최저가 달성 상품 보기', `${BRIEFING_ICON_LOWEST}최저가 달성 <strong>${krwFmt.format(lowestCount)}</strong>건`));
     }
     if (unavailCount > 0) {
       parts.push(chipHtml('unavailable', '', '24시간 내 판매 종료 상품 보기', `판매 종료 <strong>${krwFmt.format(unavailCount)}</strong>건`));
