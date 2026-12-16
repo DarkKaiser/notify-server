@@ -3091,7 +3091,7 @@
         if (p.is_watched) {
           watchBtnHtml = `<button type="button" class="btn-inline btn-inline-warn table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="false" title="이 상품의 가격 감시를 중지합니다">감시 중지</button>`;
         } else if (p.in_watch_list) {
-          watchBtnHtml = `<button type="button" class="btn-inline btn-inline-emerald table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="true" title="이 상품의 가격 감시를 재개합니다">재개</button>`;
+          watchBtnHtml = `<button type="button" class="btn-inline btn-inline-emerald table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="true" title="이 상품의 가격 감시를 재개합니다">감시 재개</button>`;
         } else {
           watchBtnHtml = `<button type="button" class="btn-inline btn-inline-brand table-readd-watch-btn" data-readd-id="${escapeHtml(p.product_id)}" title="감시 목록에 다시 등록합니다">재등록</button>`;
         }
@@ -3209,7 +3209,7 @@
             if (p.is_watched) {
               watchBtnHtml = `<button type="button" class="btn-inline btn-inline-warn table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="false" title="이 상품의 가격 감시를 중지합니다">감시 중지</button>`;
             } else if (p.in_watch_list) {
-              watchBtnHtml = `<button type="button" class="btn-inline btn-inline-emerald table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="true">재개</button>`;
+              watchBtnHtml = `<button type="button" class="btn-inline btn-inline-emerald table-toggle-watch-btn" data-toggle-id="${escapeHtml(p.product_id)}" data-next-enabled="true" title="이 상품의 가격 감시를 재개합니다">감시 재개</button>`;
             } else {
               watchBtnHtml = `<button type="button" class="btn-inline btn-inline-brand table-readd-watch-btn" data-readd-id="${escapeHtml(p.product_id)}">재등록</button>`;
             }
