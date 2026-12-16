@@ -1374,7 +1374,7 @@ body.is-overlay-open {
 }
 
 .workspace.is-table-view .sidebar-controls {
-  padding: 12px 14px;
+  padding: 12px 14px 0;
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
@@ -1443,8 +1443,8 @@ body.is-overlay-open {
 
 .workspace.is-table-view .list-toolbar {
   flex: 1 0 100%;
-  min-height: 30px;
-  padding-top: 12px;
+  min-height: 43px;
+  padding: 7px 0;
   border-top: 1px dashed var(--border-color);
 }
 
