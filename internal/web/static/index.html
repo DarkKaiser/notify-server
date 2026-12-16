@@ -215,13 +215,13 @@
         </button>
       </div>
       <div class="view-tabs-actions">
-        <button id="export-products-btn" type="button" class="btn-inline" aria-label="목록 CSV 저장" title="현재 필터링된 상품 목록을 CSV 파일로 저장합니다">
+        <button id="export-products-btn" type="button" class="btn-inline" aria-label="상품 목록 CSV 저장" title="현재 필터링된 상품 목록을 CSV 파일로 저장합니다">
           <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span>목록 CSV 저장</span>
+          <span>상품 목록 CSV 저장</span>
         </button>
       </div>
     </div>
@@ -303,12 +303,17 @@
                 </label>
                 <span class="toolbar-divider" aria-hidden="true"></span>
                 <span id="product-count-label" class="count-label">0개 상품</span>
-                <span id="client-sort-divider" class="toolbar-divider hidden" aria-hidden="true"></span>
-                <button id="client-sort-badge" type="button" class="btn-inline active hidden" title="클릭하면 표 헤더 정렬을 기본 정렬로 되돌립니다"></button>
               </div>
             </div>
             <div class="list-toolbar-right">
-              <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">간략히 보기</button>
+              <button id="density-toggle-btn" type="button" class="btn-inline" aria-pressed="false" title="좌측 상품 목록을 한 줄 요약 형태로 촘촘하게 봅니다">
+                <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="6" x2="20" y2="6"></line>
+                  <line x1="4" y1="12" x2="20" y2="12"></line>
+                  <line x1="4" y1="18" x2="20" y2="18"></line>
+                </svg>
+                <span>간략히 보기</span>
+              </button>
               <select id="sort-select" class="sort-select" aria-label="정렬 기준">
                 <option value="discount_rate">할인율 높은순</option>
                 <option value="price_drop">가격 하락폭 큰순</option>
@@ -531,13 +536,13 @@
                   <button id="chart-touch-zoom-btn" type="button" class="btn btn-outline btn-xs chart-touch-zoom-btn" aria-pressed="false" title="터치 화면에서 차트를 드래그해 구간 확대합니다">구간 확대</button>
                   <button id="reset-chart-zoom-btn" type="button" class="btn btn-blue-soft btn-xs hidden" title="차트 구간 확대를 원래 기간으로 되돌립니다 (차트 더블클릭 가능)">줌 초기화</button>
                   <span class="toolbar-group-divider" aria-hidden="true"></span>
-                  <button id="export-chart-png-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="차트 PNG 저장" title="가격 추이 차트를 PNG 이미지로 저장합니다">
+                  <button id="export-chart-png-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="PNG 저장" title="가격 변동 추이 차트를 PNG 이미지로 저장합니다">
                     <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>차트 PNG 저장</span>
+                    <span>PNG 저장</span>
                   </button>
                 </div>
               </div>
@@ -612,13 +617,13 @@
                 </label>
                 <div class="history-export-group">
                   <span class="toolbar-group-divider" aria-hidden="true"></span>
-                  <button id="export-history-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="이력 CSV 저장" title="현재 표시된 가격 변동 이력을 CSV 파일로 저장합니다">
+                  <button id="export-history-btn" type="button" class="btn btn-export-ghost btn-xs" aria-label="CSV 저장" title="현재 표시된 가격 변동 이력을 CSV 파일로 저장합니다">
                     <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="7 10 12 15 17 10"></polyline>
                       <line x1="12" y1="15" x2="12" y2="3"></line>
                     </svg>
-                    <span>이력 CSV 저장</span>
+                    <span>CSV 저장</span>
                   </button>
                 </div>
               </div>
@@ -850,13 +855,13 @@
 
       <div class="bulk-bar-actions">
         <button id="bulk-refresh-btn" type="button" class="bulk-act-btn bulk-act-teal" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
-        <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled aria-label="선택 상품 CSV 내보내기" title="선택한 상품만 CSV 파일로 내보냅니다">
+        <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled aria-label="CSV 저장" title="선택한 상품 목록을 CSV 파일로 저장합니다">
           <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span>CSV 내보내기</span>
+          <span>CSV 저장</span>
         </button>
         <span class="bulk-bar-action-divider" aria-hidden="true"></span>
         <button id="bulk-pause-btn" type="button" class="bulk-act-btn bulk-act-warn" disabled>감시 중지</button>

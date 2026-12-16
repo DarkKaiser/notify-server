@@ -20,9 +20,10 @@
   const VALID_UNWATCHED_SUBS = new Set(['all', 'paused', 'excluded']);
   const VALID_HISTORY_FILTERS = new Set(['all', 'down', 'up', 'status']);
   const VALID_AUTO_REFRESH = new Set([0, 60, 300]);
-  const VALID_CLIENT_SORT_KEYS = new Set(['name', 'price', 'orig_price', 'discount_rate', 'price_drop', 'lowest_price', 'lowest_gap', 'updated_at']);
+  const VALID_CLIENT_SORT_KEYS = new Set(['name', 'product_id', 'price', 'orig_price', 'discount_rate', 'price_drop', 'lowest_price', 'lowest_gap', 'updated_at']);
   const CLIENT_SORT_LABELS = {
     name: '이름',
+    product_id: '상품코드',
     price: '실구매가',
     orig_price: '정가',
     discount_rate: '할인율',
@@ -30,6 +31,15 @@
     lowest_price: '역대 최저가',
     lowest_gap: '최저가 격차',
     updated_at: '최근 변동',
+  };
+  const SERVER_SORT_MAP = {
+    'discount_rate:desc': 'discount_rate',
+    'price_drop:desc': 'price_drop',
+    'lowest_gap:asc': 'lowest_gap',
+    'updated_at:desc': 'updated_at',
+    'price:asc': 'price_asc',
+    'price:desc': 'price_desc',
+    'name:asc': 'name',
   };
   const MAX_BULK_REFRESH = 20;
   const RANGE_SHORTCUT_MAP = { '1': '7d', '2': '30d', '3': '90d', '4': '180d', '5': '1y', '6': 'all' };
@@ -218,8 +228,6 @@
     toolbarSelectAllWrap: document.getElementById('toolbar-select-all-wrap'),
     toolbarSelectAll: document.getElementById('toolbar-select-all'),
     productCountLabel: document.getElementById('product-count-label'),
-    clientSortDivider: document.getElementById('client-sort-divider'),
-    clientSortBadge: document.getElementById('client-sort-badge'),
     resetFiltersBtn: document.getElementById('reset-filters-btn'),
     resetFiltersFullBtn: document.getElementById('reset-filters-full-btn'),
     exportProductsBtn: document.getElementById('export-products-btn'),
@@ -577,6 +585,14 @@
     switch (key) {
       case 'name':
         return (a.name || a.product_id).localeCompare(b.name || b.product_id, 'ko') * mult;
+      case 'product_id': {
+        const an = Number(a.product_id);
+        const bn = Number(b.product_id);
+        if (Number.isFinite(an) && Number.isFinite(bn)) {
+          return numCmp(an, bn, false, false);
+        }
+        return String(a.product_id || '').localeCompare(String(b.product_id || ''), 'en', { numeric: true }) * mult;
+      }
       case 'price':
         return numCmp(a.effective_price, b.effective_price, a.is_unavailable || a.effective_price <= 0, b.is_unavailable || b.effective_price <= 0);
       case 'orig_price':
@@ -1712,9 +1728,10 @@
     if (historyMode === 'none') return;
     const params = new URLSearchParams();
     if (state.status !== 'watched') params.set('status', state.status);
-    if (state.sort !== 'discount_rate') params.set('sort', state.sort);
     if (state.clientSort.key && state.clientSort.dir) {
       params.set('csort', `${state.clientSort.key}:${state.clientSort.dir}`);
+    } else if (state.sort !== 'discount_rate') {
+      params.set('sort', state.sort);
     }
     if (state.query) params.set('q', state.query);
     if (state.range !== '30d') params.set('range', state.range);
@@ -1760,7 +1777,12 @@
     if (csort) {
       const [cKey, cDir] = csort.split(':');
       if (VALID_CLIENT_SORT_KEYS.has(cKey) && (cDir === 'asc' || cDir === 'desc')) {
-        state.clientSort = { key: cKey, dir: cDir };
+        const matched = SERVER_SORT_MAP[`${cKey}:${cDir}`];
+        if (matched) {
+          state.sort = matched;
+        } else {
+          state.clientSort = { key: cKey, dir: cDir };
+        }
       }
     }
     state.query = q ? q.trim() : '';
@@ -1777,10 +1799,28 @@
     updateFilterUI();
   }
 
+  function updateSortSelectUI() {
+    if (!els.sortSelect) return;
+    els.sortSelect.querySelectorAll('option[data-dynamic-sort="true"]').forEach((opt) => opt.remove());
+    const { key, dir } = state.clientSort;
+    if (key && dir) {
+      const label = CLIENT_SORT_LABELS[key] || key;
+      const dirLabel = dir === 'asc' ? '오름차순' : '내림차순';
+      const opt = document.createElement('option');
+      opt.value = `__client__:${key}:${dir}`;
+      opt.textContent = `${label} ${dirLabel}`;
+      opt.dataset.dynamicSort = 'true';
+      els.sortSelect.appendChild(opt);
+      els.sortSelect.value = opt.value;
+    } else {
+      els.sortSelect.value = state.sort;
+    }
+  }
+
   function updateFilterUI() {
     els.searchInput.value = state.query;
     updateSearchClearBtn();
-    els.sortSelect.value = state.sort;
+    updateSortSelectUI();
 
     document.querySelectorAll('.filter-chips .chip').forEach((chip) => {
       const isActive = chip.dataset.status === state.status;
@@ -1790,7 +1830,6 @@
 
     if (els.splitStatusSelect) {
       els.splitStatusSelect.value = state.status;
-      els.splitStatusSelect.classList.toggle('is-filtered', state.status !== 'watched');
     }
 
     document.querySelectorAll('.kpi-card[data-status-jump]').forEach((card) => {
@@ -1867,32 +1906,14 @@
     if (els.productList) els.productList.classList.toggle('hidden', !isSplit);
     if (els.productTableWrap) els.productTableWrap.classList.toggle('hidden', !isTable);
     if (els.productFeedWrap) els.productFeedWrap.classList.toggle('hidden', !isFeed);
-    const hasClientSort = !isFeed && Boolean(state.clientSort.key && state.clientSort.dir);
     if (els.sortSelect) {
       els.sortSelect.classList.toggle('hidden', isFeed);
-      els.sortSelect.classList.toggle('is-client-sorted', hasClientSort);
-      els.sortSelect.title = hasClientSort
-        ? `표 헤더 정렬(${CLIENT_SORT_LABELS[state.clientSort.key] || state.clientSort.key})이 우선 적용 중입니다. 드롭다운을 변경하면 기본 정렬로 전환됩니다.`
-        : '정렬 기준';
+      els.sortSelect.title = '정렬 기준';
     }
     if (els.densityToggleBtn) {
       els.densityToggleBtn.classList.toggle('hidden', !isSplit);
       els.densityToggleBtn.classList.toggle('active', state.compactList);
       els.densityToggleBtn.setAttribute('aria-pressed', state.compactList ? 'true' : 'false');
-    }
-
-    if (els.clientSortBadge) {
-      if (hasClientSort) {
-        const label = CLIENT_SORT_LABELS[state.clientSort.key] || state.clientSort.key;
-        const arrow = state.clientSort.dir === 'asc' ? '▲' : '▼';
-        els.clientSortBadge.textContent = `정렬: ${label} ${arrow} ×`;
-        els.clientSortBadge.classList.remove('hidden');
-      } else {
-        els.clientSortBadge.classList.add('hidden');
-      }
-    }
-    if (els.clientSortDivider) {
-      els.clientSortDivider.classList.toggle('hidden', !hasClientSort);
     }
 
     const showReset = hasResettableFilterOrSort();
@@ -3008,7 +3029,7 @@
       <tr>
         ${checkHeader}
         ${sortCol('name', '상품', false, 'col-sticky-product')}
-        <th>상품코드</th>
+        ${sortCol('product_id', '상품코드')}
         ${sortCol('price', '실구매가', true)}
         ${sortCol('orig_price', '정가', true)}
         ${sortCol('discount_rate', '할인율', true)}
@@ -5034,12 +5055,6 @@
     if (els.resetFiltersFullBtn) {
       els.resetFiltersFullBtn.addEventListener('click', resetFilters);
     }
-    if (els.clientSortBadge) {
-      els.clientSortBadge.addEventListener('click', () => {
-        state.clientSort = { key: '', dir: '' };
-        applyClientFilters();
-      });
-    }
     if (els.mismatchResetBtn) {
       els.mismatchResetBtn.addEventListener('click', resetFilters);
     }
@@ -5305,7 +5320,9 @@
 
     // 정렬 변경
     els.sortSelect.addEventListener('change', (e) => {
-      state.sort = e.target.value;
+      const nextSort = e.target.value;
+      if (!VALID_SORTS.has(nextSort)) return;
+      state.sort = nextSort;
       state.clientSort = { key: '', dir: '' };
       updateFilterUI();
       loadProducts(false, { historyMode: 'push', refreshDetail: false, resetScroll: true });
@@ -5541,17 +5558,7 @@
       }
     });
 
-    // 전체 표 보기 헤더 정렬(클라이언트 양방향) 및 행 클릭(우측 드로어) 이벤트 위임
-    const SERVER_SORT_MAP = {
-      'discount_rate:desc': 'discount_rate',
-      'price_drop:desc': 'price_drop',
-      'lowest_gap:asc': 'lowest_gap',
-      'updated_at:desc': 'updated_at',
-      'price:asc': 'price_asc',
-      'price:desc': 'price_desc',
-      'name:asc': 'name',
-    };
-
+    // 전체 표 보기 헤더 정렬(내림차순 → 오름차순 → 기본 정렬 3단계 순환) 및 행 클릭(우측 드로어) 이벤트 위임
     if (els.productsTableHead) {
       els.productsTableHead.addEventListener('change', (e) => {
         const selectAll = e.target.closest('#table-select-all');
@@ -5571,9 +5578,6 @@
         const btn = e.target.closest('[data-table-sort]');
         if (!btn) return;
         const key = btn.dataset.tableSort;
-        const defaultDir = key === 'name' || key === 'price' || key === 'orig_price' || key === 'lowest_price' || key === 'lowest_gap'
-          ? 'asc'
-          : 'desc';
 
         let curKey = state.clientSort.key;
         let curDir = state.clientSort.dir;
@@ -5590,17 +5594,27 @@
           }
         }
 
-        const nextDir = curKey === key ? (curDir === 'asc' ? 'desc' : 'asc') : defaultDir;
-        const matchedServerSort = SERVER_SORT_MAP[`${key}:${nextDir}`];
+        let nextKey = key;
+        let nextDir = 'desc';
+        if (curKey === key) {
+          if (curDir === 'desc') {
+            nextDir = 'asc';
+          } else {
+            nextKey = 'discount_rate';
+            nextDir = 'desc';
+          }
+        }
+
+        const matchedServerSort = SERVER_SORT_MAP[`${nextKey}:${nextDir}`];
         if (matchedServerSort) {
           state.sort = matchedServerSort;
           state.clientSort = { key: '', dir: '' };
           if (Array.isArray(state.products)) {
-            state.products.sort((a, b) => compareProductByCol(a, b, key, nextDir));
+            state.products.sort((a, b) => compareProductByCol(a, b, nextKey, nextDir));
             state.lastFetchedKey = `${state.status}|${state.sort}|${state.query}`;
           }
         } else {
-          state.clientSort = { key, dir: nextDir };
+          state.clientSort = { key: nextKey, dir: nextDir };
         }
         updateFilterUI();
         renderProductsView();
@@ -6467,11 +6481,11 @@
       document.addEventListener('pointerdown', handleOutsideMoreMenu);
     }
 
-    // CSV 내보내기 (상품 목록 / 가격 변동 이력)
+    // CSV 저장 (상품 목록 / 가격 변동 이력)
     els.exportProductsBtn.addEventListener('click', () => {
       const visible = getVisibleProducts();
       if (!exportProductsToCSV(visible, `kurly-products-${state.status}`)) return;
-      showToast(`${visible.length}개 상품 목록을 CSV로 내보냈습니다.`, 'success');
+      showToast(`${visible.length}개 상품 목록을 CSV로 저장했습니다.`, 'success');
     });
 
     els.exportHistoryBtn.addEventListener('click', () => {
@@ -6489,7 +6503,7 @@
         pt.is_unavailable || pt.deltaPct == null ? '' : pt.deltaPct,
       ]);
       downloadCSV(`kurly-history-${p.product_id}-${state.range}-${getTodayStamp()}.csv`, headers, rows);
-      showToast(`가격 변동 이력 ${rows.length}건을 CSV로 내보냈습니다.`, 'success');
+      showToast(`가격 변동 이력 ${rows.length}건을 CSV로 저장했습니다.`, 'success');
     });
 
     if (els.exportChartPngBtn) {
@@ -8011,7 +8025,7 @@
         title: `일괄 ${actionLabel} 확인`,
         message: `선택한 상품 중 ${candidates.length}건의 상태를 '${actionLabel}'로 변경하시겠습니까?`,
         submitLabel: `${candidates.length}건 ${actionLabel}`,
-        submitClass: enabled ? 'btn-emerald' : 'btn-primary',
+        submitClass: enabled ? 'btn-emerald' : 'btn-warn',
         onConfirm: async () => {
           state.isBulkProcessing = true;
           state.bulkAborted = false;
@@ -8125,7 +8139,7 @@
       els.bulkExportBtn.addEventListener('click', () => {
         const targets = getSelectedProductsForBulk();
         if (!exportProductsToCSV(targets, 'kurly-products-selected')) return;
-        showToast(`선택한 ${targets.length}개 상품을 CSV로 내보냈습니다.`, 'success');
+        showToast(`선택한 ${targets.length}개 상품을 CSV로 저장했습니다.`, 'success');
       });
     }
 
