@@ -177,8 +177,8 @@
         <span class="kpi-sub">수집 이력 중 최저</span>
       </div>
       <div class="kpi-card-stack">
-        <div role="button" tabindex="0" aria-pressed="false" class="kpi-card accent-muted" data-status-jump="unavailable">
-          <span class="kpi-label">판매 종료</span>
+        <div role="button" tabindex="0" aria-pressed="false" class="kpi-card accent-muted" data-status-jump="unavailable" title="현재 감시 중인 상품 중 판매 종료된 상품 보기">
+          <span class="kpi-label">판매 종료 (감시 중)</span>
           <strong id="kpi-unavailable" class="kpi-value">0</strong>
         </div>
         <div class="kpi-card-sub-overlay">
@@ -241,12 +241,16 @@
         <div class="sidebar-controls">
           <div class="search-status-row">
             <select id="split-status-select" class="split-status-select" aria-label="상태 필터" title="상품 상태 필터">
-              <option value="watched" data-status-label="감시 중">감시 중 (0)</option>
-              <option value="on_sale" data-status-label="할인 중">할인 중 (0)</option>
-              <option value="lowest" data-status-label="역대 최저가">역대 최저가 (0)</option>
-              <option value="unavailable" data-status-label="판매 종료">판매 종료 (0)</option>
-              <option value="unwatched" data-status-label="감시 종료">감시 종료 (0)</option>
-              <option value="all" data-status-label="전체">전체 (0)</option>
+              <optgroup label="활성 감시">
+                <option value="watched" data-status-label="감시 중">감시 중 (0)</option>
+                <option value="on_sale" data-status-label="할인 중">할인 중 (0)</option>
+                <option value="lowest" data-status-label="역대 최저가">역대 최저가 (0)</option>
+                <option value="unavailable" data-status-label="판매 종료">판매 종료 (0)</option>
+              </optgroup>
+              <optgroup label="기타">
+                <option value="unwatched" data-status-label="감시 종료">감시 종료 (0)</option>
+                <option value="all" data-status-label="전체">전체 (0)</option>
+              </optgroup>
             </select>
             <div class="search-box">
               <input id="search-input" type="search" placeholder="상품명, 상품코드 또는 컬리 URL 검색 (/)" aria-label="상품 검색" />
@@ -255,11 +259,15 @@
           </div>
 
           <div class="filter-chips" role="tablist" aria-label="상태 필터">
-            <button type="button" class="chip active" role="tab" aria-selected="true" data-status="watched">감시 중 <span class="chip-count" data-chip-count="watched">0</span></button>
-            <button type="button" class="chip" role="tab" aria-selected="false" data-status="on_sale">할인 중 <span class="chip-count" data-chip-count="on_sale">0</span></button>
-            <button type="button" class="chip" role="tab" aria-selected="false" data-status="lowest">역대 최저가 <span class="chip-count" data-chip-count="lowest">0</span></button>
-            <button type="button" class="chip" role="tab" aria-selected="false" data-status="unavailable">판매 종료 <span class="chip-count" data-chip-count="unavailable">0</span></button>
-            <button type="button" class="chip" role="tab" aria-selected="false" data-status="unwatched">감시 종료 <span class="chip-count" data-chip-count="unwatched">0</span></button>
+            <div class="filter-chip-group" role="none">
+              <span class="filter-chip-group-label" aria-hidden="true">활성 감시</span>
+              <button type="button" class="chip active" role="tab" aria-selected="true" data-status="watched">감시 중 <span class="chip-count" data-chip-count="watched">0</span></button>
+              <button type="button" class="chip" role="tab" aria-selected="false" data-status="on_sale">할인 중 <span class="chip-count" data-chip-count="on_sale">0</span></button>
+              <button type="button" class="chip" role="tab" aria-selected="false" data-status="lowest">역대 최저가 <span class="chip-count" data-chip-count="lowest">0</span></button>
+              <button type="button" class="chip" role="tab" aria-selected="false" data-status="unavailable" title="현재 감시 중인 상품 중 판매 종료된 상품">판매 종료 <span class="chip-count" data-chip-count="unavailable">0</span></button>
+            </div>
+            <span class="filter-chips-divider" aria-hidden="true"></span>
+            <button type="button" class="chip" role="tab" aria-selected="false" data-status="unwatched" title="감시 중지·제외된 보관 상품 (판매 종료 포함)">감시 종료 <span class="chip-count" data-chip-count="unwatched">0</span></button>
             <button type="button" class="chip" role="tab" aria-selected="false" data-status="all">전체 <span class="chip-count" data-chip-count="all">0</span></button>
           </div>
 
