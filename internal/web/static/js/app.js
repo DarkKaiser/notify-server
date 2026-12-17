@@ -1969,19 +1969,55 @@
     els.detailPinBtn.title = pinned ? '즐겨찾기 해제' : '즐겨찾기 고정';
   }
 
-  function scrollSelectedIntoView() {
+  function scrollSelectedIntoView(options = {}) {
     if (!state.selectedProductId) return;
+    const align = options.align || 'nearest';
     const escaped = CSS.escape(state.selectedProductId);
+
+    let container = null;
+    let target = null;
+    let topOffset = 8;
+
     if (state.view === 'table') {
-      const row = els.productsTableTbody?.querySelector(`tr[data-product-id="${escaped}"]`);
-      if (row) row.scrollIntoView({ block: 'nearest' });
+      container = els.productTableWrap;
+      target = els.productsTableTbody?.querySelector(`tr[data-product-id="${escaped}"]`);
+      topOffset = (els.productsTableHead?.offsetHeight || 0) + 4;
     } else if (state.view === 'feed') {
-      const card = els.productFeedWrap?.querySelector(`.feed-card[data-product-id="${escaped}"]`);
-      if (card) card.scrollIntoView({ block: 'nearest' });
+      container = els.productFeedWrap;
+      target = els.productFeedWrap?.querySelector(`.feed-card[data-product-id="${escaped}"]`);
+      topOffset = 14;
     } else {
-      const item = els.productList?.querySelector(`.product-item[data-product-id="${escaped}"]`);
-      if (item) item.scrollIntoView({ block: 'nearest' });
+      container = els.productList;
+      target = els.productList?.querySelector(`.product-item[data-product-id="${escaped}"]`);
+      topOffset = 8;
     }
+
+    if (!container || !target) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    if (containerRect.height === 0 || targetRect.height === 0) return;
+
+    const targetTop = targetRect.top - containerRect.top + container.scrollTop;
+    const targetBottom = targetTop + targetRect.height;
+    const visibleTop = container.scrollTop + topOffset;
+    const visibleBottom = container.scrollTop + container.clientHeight - 8;
+
+    // 이미 컨테이너 가시 영역 안에 완전히 보이면 불필요하게 스크롤하지 않음
+    if (targetTop >= visibleTop && targetBottom <= visibleBottom) return;
+
+    let nextScrollTop;
+    if (align === 'center') {
+      const usableHeight = Math.max(0, container.clientHeight - topOffset);
+      nextScrollTop = targetTop - topOffset - Math.max(0, (usableHeight - targetRect.height) / 2);
+    } else if (targetTop < visibleTop) {
+      nextScrollTop = targetTop - topOffset;
+    } else {
+      nextScrollTop = targetBottom - container.clientHeight + 8;
+    }
+
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    container.scrollTop = Math.max(0, Math.min(maxScrollTop, Math.round(nextScrollTop)));
   }
 
   function updateMismatchBanner() {
@@ -2734,6 +2770,9 @@
       if (state.detailAbort !== controller) return;
 
       state.selectedHistory = body.data;
+      if (state.selectedHistory) {
+        state.selectedHistory._loadedRange = state.range;
+      }
       if (body.data?.product) {
         state.allProductsCache.set(body.data.product.product_id, body.data.product);
       }
@@ -5248,22 +5287,43 @@
       viewFadeTimer = setTimeout(() => els.workspace.classList.remove('is-view-fading'), 260);
     };
 
+    // 분할 보기 스크롤 시 사이드바 높이 확장
+    const updateSidebarStickyHeight = () => {
+      if (!els.sidebarPanel) return;
+      const shouldStick = state.view === 'split' && window.scrollY > 150 && !window.matchMedia('(max-width: 1120px)').matches;
+      els.sidebarPanel.classList.toggle('is-stuck', shouldStick);
+    };
+
     const setViewMode = (view) => {
       if (!VALID_VIEWS.has(view) || state.view === view) return;
-      // 모드 전환 후에도 페이지(윈도우) 스크롤 위치를 그대로 유지합니다.
-      const savedScrollY = window.scrollY;
       setTouchChartZoom(false);
       state.view = view;
       playViewFade();
       updateFilterUI();
+      updateSidebarStickyHeight();
       renderProductsView();
       updateDrawerNav();
       updateBulkBar();
       if (state.scrollTopBtnUpdater) state.scrollTopBtnUpdater();
       syncUrlState('push');
+
       if (view === 'split') {
         if (state.selectedProductId) {
-          selectProduct(state.selectedProductId, { historyMode: 'none' });
+          const hasLoadedDetail =
+            state.selectedHistory?.product?.product_id === state.selectedProductId &&
+            state.selectedHistory?._loadedRange === state.range &&
+            els.detailContent &&
+            !els.detailContent.classList.contains('hidden');
+
+          if (hasLoadedDetail) {
+            highlightSelectedItem();
+            updateMismatchBanner();
+            requestAnimationFrame(() => {
+              if (state.chart) state.chart.resize();
+            });
+          } else {
+            selectProduct(state.selectedProductId, { historyMode: 'none' });
+          }
         } else {
           const visible = getVisibleProducts();
           if (visible.length > 0) {
@@ -5271,23 +5331,16 @@
           }
         }
       }
-      scrollSelectedIntoView();
-      // 목록 내부 스크롤(scrollIntoView)이 창 스크롤까지 움직이지 않도록 저장해 둔 위치로 복원합니다.
-      window.scrollTo(0, savedScrollY);
-      requestAnimationFrame(() => {
-        if (window.scrollY !== savedScrollY) window.scrollTo(0, savedScrollY);
-      });
+
+      // 변동 피드는 최신 변동 타임라인 유지, 상세 분할·전체 표만 선택 항목으로 내부 스크롤 정렬
+      if (view !== 'feed') {
+        scrollSelectedIntoView({ align: 'center' });
+      }
     };
     if (els.viewSplitBtn) els.viewSplitBtn.addEventListener('click', () => setViewMode('split'));
     if (els.viewTableBtn) els.viewTableBtn.addEventListener('click', () => setViewMode('table'));
     if (els.viewFeedBtn) els.viewFeedBtn.addEventListener('click', () => setViewMode('feed'));
 
-    // 분할 보기 스크롤 시 사이드바 높이 확장
-    const updateSidebarStickyHeight = () => {
-      if (!els.sidebarPanel) return;
-      const shouldStick = state.view === 'split' && window.scrollY > 150 && !window.matchMedia('(max-width: 1120px)').matches;
-      els.sidebarPanel.classList.toggle('is-stuck', shouldStick);
-    };
     window.addEventListener('scroll', updateSidebarStickyHeight, { passive: true });
     window.addEventListener('resize', updateSidebarStickyHeight, { passive: true });
 
