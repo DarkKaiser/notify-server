@@ -1,35 +1,26 @@
 # ------------------------------------------
-# 1. Build Image
+# 1. Test & Code Generation Image
 # ------------------------------------------
-FROM golang:1.24.0-alpine AS builder
-
-# 빌드 메타데이터 인자
-ARG APP_NAME=notify-server
-ARG APP_VERSION=unknown
-ARG GIT_COMMIT_HASH=unknown
-ARG GIT_TREE_STATE=clean
-ARG BUILD_DATE=unknown
-ARG BUILD_NUMBER=unknown
-ARG TARGETARCH
+FROM golang:1.24-alpine AS tester
 
 WORKDIR /go/src/app/
 
-# 의존성 캐싱 최적화: go.mod와 go.sum을 먼저 복사
+# 코드 생성·Swagger 도구 선설치 (소스 변경 시 재설치 방지)
+RUN apk add --no-cache git && \
+    go install golang.org/x/tools/cmd/stringer@v0.42.0 && \
+    go install github.com/swaggo/swag/cmd/swag@v1.16.6
+
+# 의존성 캐싱 최적화 (go.mod, go.sum 변경 시에만 재다운로드)
 COPY go.mod go.sum ./
 RUN go mod download
 
 # 소스 코드 복사
 COPY . .
 
-# 빌드 도구 설치, Swagger 문서 및 코드 생성 (레이어 최적화)
-RUN apk add --no-cache git && \
-    go install golang.org/x/tools/cmd/stringer@v0.42.0 && \
-    go install github.com/swaggo/swag/cmd/swag@v1.16.6 && \
-    go generate ./... && \
-    swag init -g cmd/notify-server/main.go
-
-# 테스트 실행 (빌드 전 품질 검증)
-RUN go test ./... -v -coverprofile=coverage.out
+# 코드 생성, Swagger 문서 갱신 및 테스트·커버리지 검증 (실패 시 빌드 중단)
+RUN go generate ./... && \
+    swag init -g cmd/notify-server/main.go && \
+    go test ./... -v -coverprofile=coverage.out
 
 # golangci-lint 설치 및 실행
 # 현재 다수의 린트 오류(errcheck, gosimple 등)로 인해 비활성화
@@ -39,7 +30,19 @@ RUN go test ./... -v -coverprofile=coverage.out
 # 린트 검사 실행 (실패 시 빌드 중단)
 # RUN golangci-lint run ./...
 
-# 빌드 정보를 바이너리에 주입
+# ------------------------------------------
+# 2. Build Image (메타데이터 주입 및 Pure Go ARM64 정적 바이너리 컴파일)
+# ------------------------------------------
+FROM tester AS builder
+
+ARG APP_NAME=notify-server
+ARG APP_VERSION=unknown
+ARG GIT_COMMIT_HASH=unknown
+ARG GIT_TREE_STATE=clean
+ARG BUILD_DATE=unknown
+ARG BUILD_NUMBER=unknown
+ARG TARGETARCH
+
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
     -ldflags="-s -w \
     -X 'github.com/darkkaiser/notify-server/internal/pkg/version.appVersion=${APP_VERSION}' \
@@ -50,18 +53,36 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
     -o ${APP_NAME} ./cmd/notify-server
 
 # ------------------------------------------
-# 2. Production Image
+# 3. Production Image
 # ------------------------------------------
 FROM alpine:3.20
 
-# 빌드 메타데이터 인자
 ARG APP_NAME=notify-server
+
+# 필수 패키지 설치 및 비루트 사용자(1000:1000) 생성
+RUN apk --no-cache add bash ca-certificates tzdata wget jq && \
+    addgroup -g 1000 appuser && \
+    adduser -D -u 1000 -G appuser appuser && \
+    mkdir -p /docker-entrypoint/dist /usr/local/app && \
+    chown -R appuser:appuser /docker-entrypoint /usr/local/app
+
+WORKDIR /docker-entrypoint/dist/
+
+# 빌드 바이너리 및 엔트리포인트 복사
+COPY --from=builder --chown=appuser:appuser /go/src/app/${APP_NAME} .
+COPY --chown=appuser:appuser --chmod=755 docker-entrypoint.sh /docker-entrypoint/
+
+# SSL 인증서 복사 (불필요)
+# Alpine 이미지에서는 'apk add ca-certificates'를 통해 이미 최신 인증서가 설치되므로
+# 빌더 이미지에서 별도로 복사할 필요가 없습니다.
+
+# 빌드 메타데이터 주입 (매 빌드마다 바뀌므로 파일 복사 이후 마지막에 배치)
 ARG APP_VERSION=unknown
 ARG GIT_COMMIT_HASH=unknown
+ARG GIT_TREE_STATE=clean
 ARG BUILD_DATE=unknown
 ARG BUILD_NUMBER=unknown
 
-# OCI 표준 레이블 추가
 LABEL org.opencontainers.image.created="${BUILD_DATE}" \
     org.opencontainers.image.authors="DarkKaiser" \
     org.opencontainers.image.url="https://github.com/DarkKaiser/notify-server" \
@@ -72,43 +93,22 @@ LABEL org.opencontainers.image.created="${BUILD_DATE}" \
     org.opencontainers.image.description="웹 페이지 스크래핑을 통해 정보를 수집하고 텔레그램으로 알림을 전송하는 서버" \
     build.number="${BUILD_NUMBER}"
 
-# 필수 패키지 설치 및 사용자 생성을 하나의 레이어로 통합
-RUN apk --no-cache add bash ca-certificates tzdata wget jq && \
-    addgroup -g 1000 appuser && \
-    adduser -D -u 1000 -G appuser appuser && \
-    mkdir -p /docker-entrypoint/dist /usr/local/app && \
-    chown -R appuser:appuser /docker-entrypoint /usr/local/app
+ENV TZ=Asia/Seoul \
+    APP_NAME="${APP_NAME}" \
+    APP_VERSION="${APP_VERSION}" \
+    GIT_COMMIT_HASH="${GIT_COMMIT_HASH}" \
+    GIT_TREE_STATE="${GIT_TREE_STATE}" \
+    BUILD_DATE="${BUILD_DATE}" \
+    BUILD_NUMBER="${BUILD_NUMBER}"
 
-WORKDIR /docker-entrypoint/dist/
-
-# 빌드 결과물 복사 (권한 설정 포함)
-COPY --from=builder --chown=appuser:appuser /go/src/app/${APP_NAME} .
-
-# 스크립트 복사 및 실행 권한 부여
-COPY --chown=appuser:appuser --chmod=755 docker-entrypoint.sh /docker-entrypoint/
-
-# 설정 파일 복사
-COPY --chown=appuser:appuser ./secrets/${APP_NAME}.운영.json /docker-entrypoint/dist/${APP_NAME}.json
-
-# SSL 인증서 복사 (불필요)
-# Alpine 이미지에서는 'apk add ca-certificates'를 통해 이미 최신 인증서가 설치되므로
-# 빌더 이미지에서 별도로 복사할 필요가 없습니다.
-# COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-
-# 작업 디렉토리 변경
 WORKDIR /usr/local/app/
 
-# 비루트 사용자로 전환
 USER appuser
 
-# 헬스체크 추가
-# /health 엔드포인트를 사용하여 서버 상태 확인
-# HTTPS를 먼저 시도하고 실패하면 HTTP로 fallback (TLS 설정에 따라 자동 대응)
-# 간격: 20초, 타임아웃: 5초, 시작 대기: 30초, 재시도: 3회
+# /health 엔드포인트로 서버 상태 확인 (HTTPS 우선, 실패 시 HTTP 폴백)
 HEALTHCHECK --interval=20s --timeout=5s --start-period=30s --retries=3 \
-    CMD wget -q --no-check-certificate -O - https://localhost:2443/health || wget -q -O - http://localhost:2443/health || exit 1
+    CMD wget --no-check-certificate -qO /dev/null --timeout=3 https://127.0.0.1:2443/health || wget -qO /dev/null --timeout=3 http://127.0.0.1:2443/health || exit 1
 
-# 포트 노출
 EXPOSE 2443
 
 ENTRYPOINT ["/docker-entrypoint/docker-entrypoint.sh"]
