@@ -138,7 +138,8 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 		LEFT JOIN watch_list w
 			ON p.task_id = w.task_id AND p.product_id = w.product_id
 		WHERE ` + strings.Join(whereClauses, " AND ") + `
-		ORDER BY ` + orderBy
+		ORDER BY ` + orderBy + `
+		LIMIT 10000`
 
 	rows, err := s.db.QueryContext(ctx, querySQL, args...)
 	if err != nil {
@@ -222,10 +223,16 @@ func (s *Store) GetProductHistory(ctx context.Context, query contract.PriceHisto
 		SELECT
 			recorded_at, price, discounted_price, effective_price,
 			discount_rate, is_unavailable, record_reason
-		FROM price_history
-		WHERE ` + strings.Join(whereClauses, " AND ") + `
+		FROM (
+			SELECT
+				id, recorded_at, price, discounted_price, effective_price,
+				discount_rate, is_unavailable, record_reason
+			FROM price_history
+			WHERE ` + strings.Join(whereClauses, " AND ") + `
+			ORDER BY recorded_at DESC, id DESC
+			LIMIT 10000
+		) sub
 		ORDER BY recorded_at ASC, id ASC
-		LIMIT 10000
 	`
 
 	rows, err := s.db.QueryContext(ctx, historySQL, args...)

@@ -136,9 +136,18 @@ func (m *SessionManager) RevokeCookie(c echo.Context) {
 	}
 
 	if len(m.revoked) >= maxRevokedSessionItems {
-		for jti := range m.revoked {
-			delete(m.revoked, jti)
-			break
+		var (
+			oldestJTI string
+			oldestExp int64
+		)
+		for jti, exp := range m.revoked {
+			if oldestJTI == "" || exp < oldestExp {
+				oldestJTI = jti
+				oldestExp = exp
+			}
+		}
+		if oldestJTI != "" {
+			delete(m.revoked, oldestJTI)
 		}
 	}
 
@@ -219,7 +228,7 @@ func (m *SessionManager) parseAndVerifyPayload(token string) (sessionPayload, er
 		return sessionPayload{}, ErrUnauthorizedSession
 	}
 
-	if strings.TrimSpace(payload.Username) == "" {
+	if strings.TrimSpace(payload.Username) == "" || strings.TrimSpace(payload.JTI) == "" {
 		return sessionPayload{}, ErrUnauthorizedSession
 	}
 

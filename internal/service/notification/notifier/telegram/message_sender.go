@@ -328,6 +328,7 @@ func (n *telegramNotifier) attemptSendWithRetry(ctx context.Context, message str
 		// ----------------------------------------
 		// 3-4. 실패 처리 및 에러 분석
 		// ----------------------------------------
+		err = sanitizeTelegramError(err, n.botToken)
 		lastErr = err
 		applog.WithComponentAndFields(component, applog.Fields{
 			"notifier_id":    n.ID(),
@@ -388,13 +389,16 @@ func (n *telegramNotifier) attemptSendWithRetry(ctx context.Context, message str
 		// 텔레그램 서버가 Retry-After 헤더로 대기 시간을 명시할 수 있습니다.
 		// 이 경우 서버가 요청한 시간만큼 정확히 대기해야 합니다.
 		if errCode == 429 && retryAfter > 0 {
-			applog.WithComponentAndFields(component, applog.Fields{
+			fields := applog.Fields{
 				"notifier_id": n.ID(),
 				"retry_after": retryAfter,
 				"attempt":     attempt,
-				"limit":       n.rateLimiter.Limit(),
-				"burst":       n.rateLimiter.Burst(),
-			}).Warn("재시도 대기: 429 Rate Limit 감지 (Retry-After 준수)")
+			}
+			if n.rateLimiter != nil {
+				fields["limit"] = n.rateLimiter.Limit()
+				fields["burst"] = n.rateLimiter.Burst()
+			}
+			applog.WithComponentAndFields(component, fields).Warn("재시도 대기: 429 Rate Limit 감지 (Retry-After 준수)")
 		}
 
 		backoff := n.delayForRetry(retryAfter)

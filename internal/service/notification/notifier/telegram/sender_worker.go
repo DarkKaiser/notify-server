@@ -188,6 +188,9 @@ func (n *telegramNotifier) sendNotifications(serviceStopCtx context.Context) {
 // shutdownTimeout 값을 적절히 조정해야 합니다. 타임아웃이 너무 길면 배포 시간이 늘어나고,
 // 너무 짧으면 메시지 손실이 증가합니다.
 func (n *telegramNotifier) drainRemainingNotifications() {
+	// 종료 시점의 신규 Send/pendingSendsWG.Add(1) 진입을 차단한 뒤 대기해야 WaitGroup Race가 발생하지 않습니다.
+	n.Close()
+
 	// ═════════════════════════════════════════════════════════════════════════════
 	// 1. Drain 전용 컨텍스트 생성 (Time-bound)
 	// ═════════════════════════════════════════════════════════════════════════════

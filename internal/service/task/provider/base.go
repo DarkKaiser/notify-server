@@ -404,7 +404,12 @@ func (b *Base) Run(ctx context.Context, notificationSender contract.Notification
 	// cancel 함수를 Base 구조체에 저장하여 외부(Cancel 메서드)에서 접근 가능하도록 합니다.
 	b.ctxCancelMu.Lock()
 	b.ctxCancel = cancel
+	alreadyCanceled := b.canceled.Load()
 	b.ctxCancelMu.Unlock()
+
+	if alreadyCanceled {
+		cancel()
+	}
 
 	// Run() 종료 시 cancel 함수 참조를 정리하여 메모리 누수를 방지합니다.
 	// 이후 Cancel() 호출은 이미 종료된 Task에 영향을 주지 않습니다.
@@ -456,7 +461,8 @@ func (b *Base) Run(ctx context.Context, notificationSender contract.Notification
 					//
 					// 따라서 cancel()을 명시적으로 호출하지 않고, notifySendTimeout(60초) 경과 시
 					// 컨텍스트가 자동으로 해제되도록 합니다.
-					notifyCtx, _ := context.WithTimeout(context.WithoutCancel(ctx), notifySendTimeout)
+					notifyCtx, notifyCancel := context.WithTimeout(context.WithoutCancel(ctx), notifySendTimeout)
+					time.AfterFunc(notifySendTimeout, notifyCancel)
 
 					// 사용자에게 전달할 패닉 메시지를 생성합니다.
 					message := b.formatTaskErrorMessage(fmt.Sprintf("시스템 내부 오류(Panic)가 발생하였습니다.\n\n[오류 상세 내용]\n%v", r))
@@ -709,6 +715,7 @@ func (b *Base) finalizeExecution(ctx context.Context, notificationSender contrac
 	if newSnapshot != nil {
 		if b.storage != nil {
 			if saveErr := b.storage.Save(b.ID(), b.CommandID(), newSnapshot); saveErr != nil {
+				b.setOutcomeResult(saveErr, false)
 				// 비즈니스 로직(execute)은 성공했으므로, Snapshot 저장 실패와 무관하게 중요 정보(message)는
 				// 사용자에게 반드시 전달되어야 합니다. 저장 실패로 인해 사용자가 중요한 비즈니스 결과를
 				// 놓치는 일을 방지하기 위해 에러 알림에 실행 결과를 포함하여 전송합니다.
@@ -726,6 +733,7 @@ func (b *Base) finalizeExecution(ctx context.Context, notificationSender contrac
 				return
 			}
 		} else {
+			b.setOutcomeResult(newErrStorageNotInitialized(b.id, b.commandID), false)
 			// Task가 작업 결과(Snapshot)를 생성했으나 저장할 Storage가 없는 것은 명백한 설정 오류(버그)입니다.
 			// 개발 단계에서 검출되어야 할 문제이나, 만약 프로덕션 환경에서 발생할 경우를 대비하여
 			// 사용자에게 에러를 알리고 운영자가 신속히 인지할 수 있도록 로그를 남깁니다.
@@ -760,7 +768,8 @@ func (b *Base) finalizeExecution(ctx context.Context, notificationSender contrac
 		//
 		// 따라서 cancel()을 명시적으로 호출하지 않고, notifySendTimeout(60초) 경과 시
 		// 컨텍스트가 자동으로 해제되도록 합니다.
-		notifyCtx, _ := context.WithTimeout(context.WithoutCancel(ctx), notifySendTimeout)
+		notifyCtx, notifyCancel := context.WithTimeout(context.WithoutCancel(ctx), notifySendTimeout)
+		time.AfterFunc(notifySendTimeout, notifyCancel)
 
 		// 알림 전송 실패는 로그로만 기록하고 Task 실행 자체는 성공으로 간주합니다.
 		// 이는 "알림 실패가 비즈니스 로직 실패로 전파되지 않도록" 하는 설계 원칙을 따릅니다.
@@ -792,7 +801,8 @@ func (b *Base) sendErrorNotification(ctx context.Context, notificationSender con
 	//
 	// 따라서 cancel()을 명시적으로 호출하지 않고, notifySendTimeout(60초) 경과 시
 	// 컨텍스트가 자동으로 해제되도록 합니다.
-	notifyCtx, _ := context.WithTimeout(context.WithoutCancel(ctx), notifySendTimeout)
+	notifyCtx, notifyCancel := context.WithTimeout(context.WithoutCancel(ctx), notifySendTimeout)
+	time.AfterFunc(notifySendTimeout, notifyCancel)
 
 	if err := notificationSender.Notify(notifyCtx, b.newNotification(message, true)); err != nil {
 		b.Log(component, applog.ErrorLevel, "에러 알림 발송 실패: 전송 에러", err, nil)

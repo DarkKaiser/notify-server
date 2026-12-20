@@ -1,11 +1,59 @@
 package telegram
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
 
 	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
 	"github.com/darkkaiser/notify-server/internal/service/contract"
+	"github.com/darkkaiser/notify-server/pkg/strutil"
 )
+
+var telegramBotTokenURLRegex = regexp.MustCompile(`(/bot)(\d+:[A-Za-z0-9_-]+)`)
+
+// sanitizeTelegramError 텔레그램 API 호출 에러(*url.Error 등)에 포함된 봇 토큰이 로그나 외부 에러 메시지에 평문으로 노출되지 않도록 마스킹합니다.
+func sanitizeTelegramError(err error, botToken string) error {
+	if err == nil {
+		return nil
+	}
+
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) && urlErr != nil {
+		maskedURL := maskTelegramToken(urlErr.URL, botToken)
+		if maskedURL != urlErr.URL {
+			sanitized := *urlErr
+			sanitized.URL = maskedURL
+			return &sanitized
+		}
+	}
+
+	errMsg := err.Error()
+	maskedMsg := maskTelegramToken(errMsg, botToken)
+	if maskedMsg != errMsg {
+		return errors.New(maskedMsg)
+	}
+
+	return err
+}
+
+func maskTelegramToken(s, botToken string) string {
+	if s == "" {
+		return s
+	}
+	if botToken != "" && strings.Contains(s, botToken) {
+		s = strings.ReplaceAll(s, botToken, strutil.Mask(botToken))
+	}
+	return telegramBotTokenURLRegex.ReplaceAllStringFunc(s, func(match string) string {
+		sub := telegramBotTokenURLRegex.FindStringSubmatch(match)
+		if len(sub) == 3 {
+			return sub[1] + strutil.Mask(sub[2])
+		}
+		return match
+	})
+}
 
 // NewErrInvalidBotToken 제공된 Bot Token이 유효하지 않아 텔레그램 API 클라이언트 초기화가 실패하였을 때 반환하는 에러를 생성합니다.
 func NewErrInvalidBotToken(err error, notifierID contract.NotifierID) error {

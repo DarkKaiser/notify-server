@@ -2,6 +2,7 @@ package kurly
 
 import (
 	"context"
+	"errors"
 
 	"github.com/darkkaiser/notify-server/internal/config"
 	"github.com/darkkaiser/notify-server/internal/service/contract"
@@ -51,9 +52,21 @@ func newTask(params provider.NewTaskParams) (provider.Task, error) {
 	// Command에 따른 실행 함수를 미리 바인딩합니다
 	switch params.Request.CommandID {
 	case WatchProductPriceCommand:
-		commandSettings, err := provider.FindCommandSettings[watchProductPriceSettings](params.AppConfig, params.Request.TaskID, params.Request.CommandID)
-		if err != nil {
-			return nil, err
+		var watchListFile string
+		if params.WatchList != nil {
+			// SQLite 감시 목록 모드에서는 watch_list_file이 비어 있어도 허용합니다.
+			commandSettings, err := provider.FindCommandSettings[watchProductPriceSettings](params.AppConfig, params.Request.TaskID, params.Request.CommandID)
+			if err == nil {
+				watchListFile = commandSettings.WatchListFile
+			} else if !errors.Is(err, ErrWatchListFileEmpty) {
+				return nil, err
+			}
+		} else {
+			commandSettings, err := provider.FindCommandSettings[watchProductPriceSettings](params.AppConfig, params.Request.TaskID, params.Request.CommandID)
+			if err != nil {
+				return nil, err
+			}
+			watchListFile = commandSettings.WatchListFile
 		}
 
 		kurlyTask.SetExecute(func(ctx context.Context, previousSnapshot any, supportsHTML bool) (string, any, error) {
@@ -66,9 +79,9 @@ func newTask(params provider.NewTaskParams) (provider.Task, error) {
 			// 미주입 시 기존 CSV 파일 로더를 사용합니다.
 			var loader WatchListLoader
 			if params.WatchList != nil {
-				loader = NewSQLiteWatchListLoader(ctx, params.WatchList, TaskID, commandSettings.WatchListFile)
+				loader = NewSQLiteWatchListLoader(ctx, params.WatchList, TaskID, watchListFile)
 			} else {
-				loader = NewCSVWatchListLoader(commandSettings.WatchListFile)
+				loader = NewCSVWatchListLoader(watchListFile)
 			}
 
 			return kurlyTask.executeWatchProductPrice(ctx, loader, prevSnapshot, supportsHTML)

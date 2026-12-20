@@ -144,7 +144,13 @@ func maskSensitiveQueryParams(uri string) string {
 		return "[REDACTED_INVALID_URI]"
 	}
 
-	q := u.Query()
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		// 잘못된 퍼센트 인코딩이 포함된 쿼리스트링도 민감 파라미터가 평문 노출되지 않도록 원시 토큰 단위로 마스킹합니다.
+		u.RawQuery = maskRawQueryParams(u.RawQuery)
+		return u.String()
+	}
+
 	masked := false
 
 	for key, values := range q {
@@ -167,4 +173,25 @@ func maskSensitiveQueryParams(uri string) string {
 	}
 
 	return uri
+}
+
+func maskRawQueryParams(rawQuery string) string {
+	if rawQuery == "" {
+		return ""
+	}
+	parts := strings.Split(rawQuery, "&")
+	for i, part := range parts {
+		eqIdx := strings.IndexByte(part, '=')
+		if eqIdx <= 0 {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(part[:eqIdx]))
+		for _, param := range sensitiveQueryParams {
+			if key == param {
+				parts[i] = part[:eqIdx+1] + strutil.Mask(part[eqIdx+1:])
+				break
+			}
+		}
+	}
+	return strings.Join(parts, "&")
 }

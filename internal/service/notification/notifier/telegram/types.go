@@ -25,7 +25,7 @@ const (
 //
 // 이 시간 동안 Drain 로직이 실행되어 버퍼에 쌓인 미전송 메시지를 최대한 처리합니다.
 // 타임아웃이 경과하면 남은 메시지는 손실될 수 있으므로, 버퍼 크기와 전송 속도를 고려하여
-// 충분히 여유있게 설정해야 합니다 (권장: 버퍼크기 / 초당전송속도 * 2 이상).
+// 충분히 여유있게 설정해야 합니다.
 var shutdownTimeout = 60 * time.Second
 
 // client 텔레그램 봇 API와의 통신을 추상화한 인터페이스입니다.
@@ -62,6 +62,9 @@ type telegramNotifier struct {
 
 	// chatID 메시지를 전송할 텔레그램 채팅방의 고유 식별자입니다.
 	chatID int64
+
+	// botToken 에러 메시지 마스킹에 사용하는 텔레그램 봇 토큰입니다.
+	botToken string
 
 	// client 텔레그램 봇 API와의 통신을 담당하는 클라이언트입니다.
 	client client

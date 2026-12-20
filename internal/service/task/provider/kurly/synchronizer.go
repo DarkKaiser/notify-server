@@ -90,12 +90,14 @@ func mergeWithPreviousState(currentProducts []*product, prevSnapshot *watchProdu
 						currentProduct.DiscountRate = prevProduct.DiscountRate
 						currentProduct.IsUnavailable = prevProduct.IsUnavailable
 					}
-				} else if currentProduct.IsUnavailable && currentProduct.Name == "" {
-					// [이름 유실 방지] 단종·판매 중지 상품의 이름을 이전 스냅샷에서 복원합니다.
-					// fetchProduct는 상품이 단종임을 감지하면 이름 추출 이전에 조기 반환하므로, 반환된 객체의 Name 필드는 빈 문자열("")인 상태입니다.
-					// 이 상태를 그대로 저장하면 이후 사이클에서는 이름 정보를 영영 복구할 수 없습니다.
-					// 따라서 이전 스냅샷에 기록된 이름을 현재 객체에 이월하여 영구 유실을 차단합니다.
-					currentProduct.Name = prevProduct.Name
+				} else if currentProduct.IsUnavailable {
+					// [이름·이미지 유실 방지] 단종·판매 중지 상품의 이름과 썸네일 URL을 이전 스냅샷에서 복원합니다.
+					if currentProduct.Name == "" {
+						currentProduct.Name = prevProduct.Name
+					}
+					if currentProduct.ImageURL == "" {
+						currentProduct.ImageURL = prevProduct.ImageURL
+					}
 				}
 			}
 		}

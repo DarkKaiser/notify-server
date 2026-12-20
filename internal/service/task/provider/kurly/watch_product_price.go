@@ -331,6 +331,12 @@ fetchLoop:
 	currentSnapshot.Products = validProducts
 	t.SetExecutionStats(succeededCount+failedCount, succeededCount, failedCount, failedItems)
 
+	// 활성 상품이 2건 이상인데 단 한 건도 정상 수집하지 못한 전면 실패(네트워크 단절, IP 차단 등) 시에는
+	// FetchFailedCount 누적에 의한 일괄 단종 오판을 막기 위해 전체 실행 에러로 처리합니다.
+	if succeededCount == 0 && failedCount >= 2 {
+		return "", nil, newErrPriceExtractionFailed("all", fmt.Sprintf("전체 감시 상품(%d건) 수집에 모두 실패했습니다", failedCount))
+	}
+
 	t.Log(component, applog.InfoLevel, "상품 정보 수집 종료: 전체 수집 작업 완료", nil, applog.Fields{
 		"total_count":     len(records) + len(duplicateRecords),
 		"target_count":    len(records),

@@ -129,6 +129,26 @@ func (s *Service) Start(serviceStopCtx context.Context, serviceStopWG *sync.Wait
 	defaultNotifierID := contract.NotifierID(s.appConfig.Notifier.DefaultNotifierID)
 
 	// ========================================
+	// 2.5단계: 기본 Notifier 존재 여부 사전 검증
+	// ========================================
+	// 고루틴을 기동하기 전에 기본 Notifier가 존재하는지 먼저 검증하여,
+	// 검증 실패 시 실행 중인 Notifier 고루틴이 누수되지 않도록 합니다.
+	hasDefaultNotifier := false
+	for _, n := range notifiers {
+		if n.ID() == defaultNotifierID {
+			hasDefaultNotifier = true
+			break
+		}
+	}
+	if !hasDefaultNotifier {
+		defer serviceStopWG.Done()
+		for _, n := range notifiers {
+			n.Close()
+		}
+		return NewErrDefaultNotifierNotFound(string(defaultNotifierID))
+	}
+
+	// ========================================
 	// 3단계: Notifier 등록 및 고루틴 실행
 	// ========================================
 	// 생성된 각 Notifier를 서비스에 등록하고, 독립적인 고루틴에서 실행합니다.
@@ -170,32 +190,7 @@ func (s *Service) Start(serviceStopCtx context.Context, serviceStopWG *sync.Wait
 	}
 
 	// ========================================
-	// 4단계: 기본 Notifier 검증
-	// ========================================
-	// 설정 파일에 기본 Notifier ID가 지정되어 있지만 실제로 해당 ID를 가진
-	// Notifier가 존재하지 않으면 설정 오류로 간주합니다.
-	//
-	// 중요: 이 시점에서 일부 Notifier 고루틴은 이미 실행 중입니다.
-	// 에러 반환 시 호출자는 반드시 serviceStopCtx를 취소하여 Notifier 고루틴에 종료 신호를 보내야 합니다.
-	// (Context 취소만이 실행 중인 Run 루프를 멈추고 리소스를 해제할 수 있는 유일한 방법입니다)
-	//
-	// 리소스 정리 메커니즘:
-	// 1. 호출자가 Context 취소 -> 2. Notifier.Run() 루프 종료 -> 3. defer cleanup() 실행 -> 4. Notifier.Close() 호출
-	// 이 과정을 통해 실행 중인 고루틴과 리소스가 안전하게 정리됩니다.
-	if s.defaultNotifier == nil {
-		defer serviceStopWG.Done()
-
-		// 여기서 별도의 리소스 정리를 하지 않는 이유:
-		// 1. 에러가 발생하면 프로그램이 바로 종료되므로 별도의 정리가 불필요합니다.
-		// 2. 또한 호출자가 에러 감지 후 serviceStopCtx를 취소하므로,
-		//    이미 실행된 Notifier들은 Run() 루프 종료 -> defer cleanup() 흐름을 타게 되어
-		//    자동으로 안전하게 종료됩니다. 따라서 여기서 중복으로 정리할 필요가 없습니다.
-
-		return NewErrDefaultNotifierNotFound(string(defaultNotifierID))
-	}
-
-	// ========================================
-	// 5단계: 종료 처리 고루틴 시작
+	// 4단계: 종료 처리 고루틴 시작
 	// ========================================
 	// 서비스 종료 신호(serviceStopCtx 취소)를 감지하고, 모든 Notifier를 안전하게
 	// 종료하는 별도의 고루틴을 시작합니다.

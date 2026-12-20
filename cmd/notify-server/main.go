@@ -100,7 +100,8 @@ const component = "main"
 
 const (
 	// shutdownTimeout 종료 시그널 수신 후 최대 대기 시간
-	shutdownTimeout = 30 * time.Second
+	// 텔레그램 Notifier Drain + 고루틴 정리 대기(최대 65초)가 완료될 수 있도록 70초로 설정합니다.
+	shutdownTimeout = 70 * time.Second
 )
 
 func main() {

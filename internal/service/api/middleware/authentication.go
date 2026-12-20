@@ -161,6 +161,10 @@ func extractApplicationID(c echo.Context) (string, error) {
 
 	// 우선순위 2: Request Body (레거시, 호환성 유지)
 	// 헤더가 없는 경우에만 불가피하게 Body를 파싱합니다.
+	if c.Request().Body == nil {
+		return "", ErrEmptyBody
+	}
+
 	bodyBytes, err := io.ReadAll(c.Request().Body)
 	if err != nil {
 		// 413 Request Entity Too Large 처리

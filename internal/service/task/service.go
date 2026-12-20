@@ -581,20 +581,24 @@ func (s *Service) registerAndRunTask(serviceStopCtx context.Context, req *contra
 		NewSnapshot:  cfg.Command.NewSnapshot,
 	})
 	if task == nil {
+		errMsg := "Task 생성 실패: 알 수 없는 오류"
+		if err != nil {
+			errMsg = err.Error()
+		}
 		applog.WithComponentAndFields(component, applog.Fields{
 			"task_id":     req.TaskID,
 			"command_id":  req.CommandID,
 			"notifier_id": req.NotifierID,
 			"instance_id": instanceID,
 			"error":       err,
-		}).Error(err)
+		}).Error(errMsg)
 
 		go s.notificationSender.Notify(serviceStopCtx, contract.Notification{
 			NotifierID:    req.NotifierID,
 			TaskID:        req.TaskID,
 			CommandID:     req.CommandID,
 			InstanceID:    "",
-			Message:       err.Error(),
+			Message:       errMsg,
 			Elapsed:       0,
 			ErrorOccurred: true,
 			Cancelable:    false,
@@ -610,8 +614,9 @@ func (s *Service) registerAndRunTask(serviceStopCtx context.Context, req *contra
 	// =====================================================================
 	// [단계 4] Task 실행
 	// =====================================================================
+	sender := s.notificationSender
 	s.taskStopWG.Add(1)
-	go func(t provider.Task) {
+	go func(t provider.Task, sender contract.NotificationSender) {
 		defer s.taskStopWG.Done()
 		defer func() {
 			s.taskDoneC <- t.InstanceID()
@@ -620,8 +625,8 @@ func (s *Service) registerAndRunTask(serviceStopCtx context.Context, req *contra
 		// context.Background()를 전달하는 이유:
 		// serviceStopCtx가 취소되더라도 Task 내부의 알림 전송이 중단되지 않도록 하기 위함입니다.
 		// Task의 중단은 context가 아닌 task.Cancel()을 통해 명시적으로 처리합니다.
-		t.Run(context.Background(), s.notificationSender)
-	}(task)
+		t.Run(context.Background(), sender)
+	}(task, sender)
 
 	// =====================================================================
 	// [단계 5] 시작 알림 전송 (선택적)

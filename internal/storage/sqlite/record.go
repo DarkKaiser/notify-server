@@ -307,6 +307,11 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 		return err
 	}
 
+	activeWatchIDs, hasWatchList, err := loadActiveWatchIDsTx(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+
 	upsertStmt, err := tx.PrepareContext(ctx, upsertProductSQL)
 	if err != nil {
 		return apperrors.Wrap(err, apperrors.System, "상품 UPSERT 쿼리 준비 실패")
@@ -333,6 +338,13 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 		}
 		seenIDs[productID] = struct{}{}
 
+		// 수집 도중 대시보드에서 감시 중지 또는 삭제된 상품은 재활성화/부활하지 않도록 건너뜁니다.
+		if hasWatchList {
+			if _, active := activeWatchIDs[productID]; !active {
+				continue
+			}
+		}
+
 		prev, exists := existingByID[productID]
 		if _, err := resolveAndWriteProductSnapshot(ctx, upsertStmt, insertHistoryStmt, productSnapshotWriteParams{
 			TaskID:             taskID,
@@ -348,7 +360,7 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 	}
 
 	// 이번 배치에 포함되지 않은 기존 활성 상품은 감시 종료(is_watched=0)로 표시하되, 과거 이력은 보존합니다.
-	if err := markUnwatchedProductsTx(ctx, tx, taskID, existingByID, seenIDs, nowUnix); err != nil {
+	if err := markUnwatchedProductsTx(ctx, tx, taskID, existingByID, seenIDs, activeWatchIDs, hasWatchList, nowUnix); err != nil {
 		return err
 	}
 
@@ -451,27 +463,25 @@ func markUnwatchedProductsTx(
 	taskID contract.TaskID,
 	existingByID map[string]existingProductState,
 	seenIDs map[string]struct{},
+	activeWatchIDs map[string]struct{},
+	hasWatchList bool,
 	nowUnix int64,
 ) error {
 	// watch_list 테이블에 해당 Task의 항목이 존재하는 경우, 실제 감시 활성(enabled=1) 목록을 기준으로
 	// 감시 종료 여부를 판별합니다. (수집 도중 신규 등록되거나 일시 수집 실패로 이번 배치에서 누락된 상품을 보호)
-	activeWatchIDs, hasWatchList, err := loadActiveWatchIDsTx(ctx, tx, taskID)
-	if err != nil {
-		return err
-	}
-
 	var toUnwatch []string
 	for id, state := range existingByID {
-		if !state.IsWatched {
-			continue
-		}
 		if hasWatchList {
 			if _, activeInWatchList := activeWatchIDs[id]; !activeInWatchList {
-				toUnwatch = append(toUnwatch, id)
+				if state.IsWatched {
+					toUnwatch = append(toUnwatch, id)
+				}
 			}
 		} else {
-			if _, stillWatched := seenIDs[id]; !stillWatched {
-				toUnwatch = append(toUnwatch, id)
+			if state.IsWatched {
+				if _, stillWatched := seenIDs[id]; !stillWatched {
+					toUnwatch = append(toUnwatch, id)
+				}
 			}
 		}
 	}

@@ -211,10 +211,14 @@ func fetchProductByScraper(ctx context.Context, scr scraper.Scraper, id int) (*p
 
 		product.Name = strutil.NormalizeSpace(nameSel.Text())
 
-		// 상품 가격 정보(정가, 할인가, 할인율)를 추출합니다.
-		price, discountedPrice, discountRate, err := extractPriceDetails(productSection, targetURL)
-		if err != nil {
-			return nil, err
+		// 상품 가격 정보(정가, 할인가, 할인율)를 추출합니다. (__NEXT_DATA__ 우선, DOM 폴백)
+		price, discountedPrice, discountRate, ok := extractPriceDetailsFromNextData(nextDataJSON)
+		if !ok {
+			var err error
+			price, discountedPrice, discountRate, err = extractPriceDetails(productSection, targetURL)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		product.Price = price
@@ -295,13 +299,36 @@ func normalizeImageURL(raw string) string {
 //   - discountedPrice: 할인가 (할인이 없는 경우 0)
 //   - discountRate: 할인율 (예: 10% -> 10. 할인이 없는 경우 0)
 //   - err: DOM 구조를 찾을 수 없거나 데이터 변환에 실패한 경우의 에러
+func extractPriceDetailsFromNextData(nextDataJSON string) (price, discountedPrice, discountRate int, ok bool) {
+	baseVal := gjson.Get(nextDataJSON, "props.pageProps.product.basePrice")
+	if !baseVal.Exists() || baseVal.Int() <= 0 {
+		return 0, 0, 0, false
+	}
+
+	price = int(baseVal.Int())
+	discVal := gjson.Get(nextDataJSON, "props.pageProps.product.discountedPrice")
+	if discVal.Exists() && discVal.Int() > 0 && int(discVal.Int()) <= price {
+		discountedPrice = int(discVal.Int())
+	} else {
+		discountedPrice = price
+	}
+
+	rateVal := gjson.Get(nextDataJSON, "props.pageProps.product.discountRate")
+	if rateVal.Exists() && rateVal.Int() >= 0 && discountedPrice < price {
+		discountRate = int(rateVal.Int())
+	}
+
+	return price, discountedPrice, discountRate, true
+}
+
 func extractPriceDetails(productSection *goquery.Selection, targetURL string) (price, discountedPrice, discountRate int, err error) {
 	var rates []int
-	var prices []int
+	var wonPrices []int
+	var fallbackPrices []int
 
 	productSection.Find("span").Each(func(i int, s *goquery.Selection) {
 		text := strings.TrimSpace(s.Text())
-		
+
 		if strings.HasSuffix(text, "%") && len(text) <= 4 {
 			if rate, err := strconv.Atoi(strings.TrimSuffix(text, "%")); err == nil {
 				rates = append(rates, rate)
@@ -311,10 +338,20 @@ func extractPriceDetails(productSection *goquery.Selection, targetURL string) (p
 		if matches := kurlyPriceRegex.FindStringSubmatch(text); len(matches) == 2 {
 			priceStr := strings.ReplaceAll(matches[1], ",", "")
 			if p, err := strconv.Atoi(priceStr); err == nil && p > 0 { // 0원(총 상품금액 등) 제외
-				prices = append(prices, p)
+				hasWonUnit := strings.HasSuffix(text, "원") || strings.TrimSpace(s.Next().Text()) == "원"
+				if hasWonUnit {
+					wonPrices = append(wonPrices, p)
+				} else {
+					fallbackPrices = append(fallbackPrices, p)
+				}
 			}
 		}
 	})
+
+	prices := wonPrices
+	if len(prices) == 0 {
+		prices = fallbackPrices
+	}
 
 	if len(rates) > 1 {
 		return 0, 0, 0, newErrPriceStructureInvalid(targetURL)

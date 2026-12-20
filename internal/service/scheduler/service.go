@@ -84,10 +84,13 @@ func (s *Service) Start(serviceStopCtx context.Context, serviceStopWG *sync.Wait
 
 	// 1. Cron 엔진 초기화
 	// - StandardParser: 초 단위 스케줄링 지원 (6개 필드: 초 분 시 일 월 요일)
+	// - WithLocation: 컨테이너/OS TZ 설정에 무관하게 한국 표준시(KST, UTC+9)로 일관되게 실행
 	// - Recover: Panic 발생 시 복구하여 다른 작업에 영향을 주지 않음
 	// - SkipIfStillRunning: 이전 실행이 끝나지 않았으면 다음 실행을 건너뜀
+	kstLocation := time.FixedZone("KST", 9*60*60)
 	s.cron = cron.New(
 		cron.WithParser(cronx.StandardParser()),
+		cron.WithLocation(kstLocation),
 		cron.WithLogger(cron.VerbosePrintfLogger(applog.StandardLogger())),
 		cron.WithChain(
 			cron.Recover(cron.VerbosePrintfLogger(applog.StandardLogger())),
