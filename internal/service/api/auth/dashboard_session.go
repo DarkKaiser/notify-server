@@ -14,16 +14,12 @@ import (
 
 	"github.com/darkkaiser/notify-server/internal/config"
 	"github.com/labstack/echo/v4"
-	"golang.org/x/crypto/pbkdf2"
 )
 
 const (
 	// defaultSessionTTL 세션 쿠키 기본 유효기간 (7일)입니다.
 	defaultSessionTTL = 7 * 24 * time.Hour
 
-	sessionKeyDomain       = "notify-server:dashboard-session:v2"
-	sessionKDFSaltDomain   = "notify-server:dashboard-session-salt:v2"
-	sessionKDFIterations   = 100000
 	sessionKeyLength       = 32
 	maxRevokedSessionItems = 10000
 )
@@ -45,13 +41,13 @@ type SessionManager struct {
 	revoked   map[string]int64
 }
 
-// NewSessionManager 대시보드 계정 설정으로부터 서명 키를 파생해 SessionManager를 생성합니다.
+// NewSessionManager 매 기동 시 암호학적 랜덤 서명 키를 생성해 SessionManager를 초기화합니다.
 //
-// 대시보드 아이디 또는 비밀번호가 변경되면 기존 세션 쿠키가 자동으로 무효화되며,
-// 설정이 유지되는 동안에는 서버 재시작 후에도 로그인 상태가 보존됩니다.
-func NewSessionManager(cfg config.DashboardConfig, secureCookie bool) *SessionManager {
+// 인메모리 폐기(Revoke) 목록과 일관되게 동작하도록 서버 재시작 시 이전 세션 쿠키를 일괄 무효화하여,
+// 로그아웃으로 폐기된 토큰이 재시작 후 부활하는 보안 취약점을 원천 차단합니다.
+func NewSessionManager(_ config.DashboardConfig, secureCookie bool) *SessionManager {
 	return &SessionManager{
-		secretKey:    deriveSessionSecret(cfg),
+		secretKey:    generateSessionSecret(),
 		secureCookie: secureCookie,
 		ttl:          defaultSessionTTL,
 		nowFunc:      time.Now,
@@ -59,18 +55,12 @@ func NewSessionManager(cfg config.DashboardConfig, secureCookie bool) *SessionMa
 	}
 }
 
-func deriveSessionSecret(cfg config.DashboardConfig) []byte {
-	username := strings.TrimSpace(cfg.Username)
-	password := strings.TrimSpace(cfg.Password)
-	if username == "" || password == "" {
-		buf := make([]byte, sessionKeyLength)
-		_, _ = rand.Read(buf)
-		return buf
+func generateSessionSecret() []byte {
+	buf := make([]byte, sessionKeyLength)
+	if _, err := rand.Read(buf); err != nil {
+		panic("세션 서명 키 생성 실패: " + err.Error())
 	}
-
-	// 오프라인 고속 SHA-256 브루트포스를 방어하기 위해 PBKDF2-SHA256(100,000회)으로 서명 키를 파생합니다.
-	salt := sha256.Sum256([]byte(sessionKDFSaltDomain + "|" + username))
-	return pbkdf2.Key([]byte(sessionKeyDomain+"|"+password), salt[:], sessionKDFIterations, sessionKeyLength, sha256.New)
+	return buf
 }
 
 // IssueCookie 인증된 사용자에 대한 서명 세션 쿠키를 응답에 설정합니다.

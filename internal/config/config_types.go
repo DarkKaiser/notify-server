@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -9,7 +10,9 @@ import (
 	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
 	"github.com/darkkaiser/notify-server/pkg/cronx"
 	"github.com/darkkaiser/notify-server/pkg/strutil"
+	"github.com/darkkaiser/notify-server/pkg/validation"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // AppConfig 애플리케이션의 모든 설정을 포함하는 최상위 구조체
@@ -224,10 +227,12 @@ func (c *NotifyAPIConfig) lint() []string {
 
 // WSConfig 웹 서비스의 포트 및 TLS(HTTPS) 보안 설정을 정의하는 구조체
 type WSConfig struct {
-	TLSServer   bool   `json:"tls_server"`
-	TLSCertFile string `json:"tls_cert_file" validate:"required_if=TLSServer true,omitempty,file"`
-	TLSKeyFile  string `json:"tls_key_file" validate:"required_if=TLSServer true,omitempty,file"`
-	ListenPort  int    `json:"listen_port" validate:"min=1,max=65535"`
+	TLSServer      bool     `json:"tls_server"`
+	TLSCertFile    string   `json:"tls_cert_file" validate:"required_if=TLSServer true"`
+	TLSKeyFile     string   `json:"tls_key_file" validate:"required_if=TLSServer true"`
+	ListenPort     int      `json:"listen_port" validate:"min=1,max=65535"`
+	TrustedProxies []string `json:"trusted_proxies,omitempty"`
+	SecureCookie   *bool    `json:"secure_cookie,omitempty"`
 }
 
 func (c *WSConfig) validate(v *validator.Validate) error {
@@ -235,6 +240,28 @@ func (c *WSConfig) validate(v *validator.Validate) error {
 	if err := checkStruct(v, c, "웹 서비스 설정"); err != nil {
 		return err
 	}
+
+	if c.TLSServer {
+		if err := validation.ValidateFile(c.TLSCertFile); err != nil {
+			return apperrors.Wrap(err, apperrors.InvalidInput, "지정된 TLS 인증서 파일(tls_cert_file)을 찾을 수 없습니다")
+		}
+		if err := validation.ValidateFile(c.TLSKeyFile); err != nil {
+			return apperrors.Wrap(err, apperrors.InvalidInput, "지정된 TLS 키 파일(tls_key_file)을 찾을 수 없습니다")
+		}
+	}
+
+	for _, proxy := range c.TrustedProxies {
+		trimmed := strings.TrimSpace(proxy)
+		if trimmed == "" {
+			return apperrors.New(apperrors.InvalidInput, "trusted_proxies 항목은 비어있을 수 없습니다")
+		}
+		if _, _, err := net.ParseCIDR(trimmed); err != nil {
+			if ip := net.ParseIP(trimmed); ip == nil {
+				return apperrors.New(apperrors.InvalidInput, fmt.Sprintf("유효하지 않은 trusted_proxies IP/CIDR 형식입니다: %s", trimmed))
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -304,6 +331,15 @@ func (c *DashboardConfig) validate() error {
 
 	if hasUser != hasPass {
 		return apperrors.New(apperrors.InvalidInput, "대시보드 설정(notify_api.dashboard)에서 username과 password는 함께 설정되어야 합니다")
+	}
+
+	if hasPass {
+		trimmedPass := strings.TrimSpace(c.Password)
+		if strings.HasPrefix(trimmedPass, "$2a$") || strings.HasPrefix(trimmedPass, "$2b$") || strings.HasPrefix(trimmedPass, "$2y$") {
+			if _, err := bcrypt.Cost([]byte(trimmedPass)); err != nil {
+				return apperrors.Wrap(err, apperrors.InvalidInput, "대시보드 비밀번호(notify_api.dashboard.password)의 bcrypt 해시 형식이 올바르지 않습니다")
+			}
+		}
 	}
 
 	return nil

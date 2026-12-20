@@ -51,17 +51,17 @@ func RegisterRoutes(e *echo.Echo, h *handler.Handler, authenticator *auth.Authen
 	// 2. 인증 미들웨어 생성 (app_key 검증)
 	authMiddleware := middleware.RequireAuthentication(authenticator)
 
-	// 3. 권장 엔드포인트 등록 (인증 미들웨어 적용 + Content-Type 검증)
+	// 3. 권장 엔드포인트 등록 (Content-Type 검증 -> 인증 미들웨어)
 	v1Group.POST("/notifications", h.PublishNotificationHandler,
-		authMiddleware,
 		middleware.ValidateContentType(echo.MIMEApplicationJSON),
+		authMiddleware,
 	)
 
-	// 4. 레거시 엔드포인트 등록 (인증 + deprecated 경고 미들웨어 적용 + Content-Type 검증)
+	// 4. 레거시 엔드포인트 등록 (Content-Type 검증 -> 인증 + deprecated 경고 미들웨어)
 	v1Group.POST("/notice/message", h.PublishNotificationHandler,
+		middleware.ValidateContentType(echo.MIMEApplicationJSON),
 		authMiddleware,
 		middleware.DeprecatedEndpoint("/api/v1/notifications"),
-		middleware.ValidateContentType(echo.MIMEApplicationJSON),
 	)
 }
 

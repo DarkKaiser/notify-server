@@ -231,20 +231,32 @@ func run() error {
 	taskService.SetNotificationSender(notificationService)
 
 	// 8. 서비스 생명주기 관리 컨텍스트 설정
-	// 전체 서비스의 종료 신호를 전파하는 Context(serviceStopCtx)와
-	// 모든 서비스가 안전하게 종료될 때까지 대기하는 WaitGroup(serviceStopWG)을 초기화합니다.
-	serviceStopCtx, serviceStopCancel := context.WithCancel(context.Background())
-	serviceStopWG := &sync.WaitGroup{}
+	// Graceful Shutdown 시 Producer 서비스(Task, API, Scheduler)가 종료 직전에 발송하는 알림이
+	// Notification 서비스에 안전하게 전달·배출(Drain)될 수 있도록 종료 단계를 2단계로 분리합니다.
+	producerStopCtx, producerStopCancel := context.WithCancel(context.Background())
+	producerStopWG := &sync.WaitGroup{}
+
+	notificationStopCtx, notificationStopCancel := context.WithCancel(context.Background())
+	notificationStopWG := &sync.WaitGroup{}
 
 	// 9. 서비스 병렬 기동
-	// 준비된 모든 서비스를 별도의 고루틴 또는 비동기 컨텍스트에서 시작합니다.
+	// Consumer(notificationService)를 먼저 기동하고, 이어서 Producer 서비스들을 기동합니다.
 	// 하나라도 초기화에 실패하면 즉시 전체 서버 구동을 중단하고 롤백(종료) 절차를 밟습니다.
-	services := []service.Service{taskService, notificationService, apiService, schedulerService}
-	for _, s := range services {
-		serviceStopWG.Add(1)
-		if err := s.Start(serviceStopCtx, serviceStopWG); err != nil {
-			serviceStopCancel()  // 다른 서비스들도 종료
-			serviceStopWG.Wait() // 이미 시작된 서비스들의 종료를 대기
+	notificationStopWG.Add(1)
+	if err := notificationService.Start(notificationStopCtx, notificationStopWG); err != nil {
+		notificationStopCancel()
+		notificationStopWG.Wait()
+		return fmt.Errorf("핵심 서비스(%T)를 시작하는 중 치명적인 오류가 발생했습니다: %w", notificationService, err)
+	}
+
+	producerServices := []service.Service{taskService, apiService, schedulerService}
+	for _, s := range producerServices {
+		producerStopWG.Add(1)
+		if err := s.Start(producerStopCtx, producerStopWG); err != nil {
+			producerStopCancel()
+			producerStopWG.Wait()
+			notificationStopCancel()
+			notificationStopWG.Wait()
 			return fmt.Errorf("핵심 서비스(%T)를 시작하는 중 치명적인 오류가 발생했습니다: %w", s, err)
 		}
 	}
@@ -264,31 +276,45 @@ func run() error {
 		"signal": sig,
 	}).Info("종료 신호(Signal)를 수신했습니다. Graceful Shutdown 프로세스를 시작합니다")
 
-	// 12. 서비스 종료 전파
-	// 취소 함수(serviceStopCancel)를 호출하여 `serviceStopCtx`를 대기하고 있는 모든 하위 서비스에 종료를 알립니다.
-	// 각 서비스는 이를 감지하고 리소스 정리, 연결 해제 등의 정리 작업을 수행해야 합니다.
-	serviceStopCancel()
-
-	// 13. 종료 타임아웃 프로세스
-	// 서비스들이 무한정 종료되지 않는 상황(Deadlock 등)을 방지하기 위해 강제 종료 타임아웃(30초)을 설정합니다.
-	// `serviceStopCtx`는 이미 취소되었으므로, 타임아웃 카운트는 별도의 독립적인 Context(Background)에서 시작해야 합니다.
+	// 12. 2단계 서비스 종료 전파 및 타임아웃 감시
+	// 전체 종료 타임아웃(shutdownTimeout) 내에서
+	// 1단계: Producer 서비스(API, Scheduler, Task) 종료 완료 대기
+	// 2단계: Notification 서비스 종료 및 잔여 알림 Drain 완료 대기
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer shutdownCancel()
 
-	// 메인 고루틴이 Select 절에서 타임아웃을 감지할 수 있도록, Wait() 호출을 별도 고루틴으로 위임합니다.
-	done := make(chan struct{})
+	producerStopCancel()
+
+	producerDone := make(chan struct{})
 	go func() {
-		serviceStopWG.Wait()
-		close(done)
+		producerStopWG.Wait()
+		close(producerDone)
 	}()
 
-	// 14. 종료 완료 대기 또는 강제 종료
 	select {
-	case <-done:
+	case <-producerDone:
+		applog.WithComponent(component).Info("1단계 종료 완료: API·스케줄러·작업 서비스가 종료되었습니다. 알림 서비스 Drain을 시작합니다")
+	case <-shutdownCtx.Done():
+		notificationStopCancel()
+		applog.WithComponent(component).Error("종료 타임아웃 발생: Producer 서비스가 응답하지 않아 강제 종료합니다")
+		return fmt.Errorf("종료 제한 시간(%v)을 초과하여 프로세스를 강제 종료합니다", shutdownTimeout)
+	}
+
+	notificationStopCancel()
+
+	notificationDone := make(chan struct{})
+	go func() {
+		notificationStopWG.Wait()
+		close(notificationDone)
+	}()
+
+	// 13. 최종 종료 완료 대기 또는 강제 종료
+	select {
+	case <-notificationDone:
 		applog.WithComponent(component).Info("모든 서비스가 리소스를 정리하고 정상적으로 종료되었습니다")
 
 	case <-shutdownCtx.Done():
-		applog.WithComponent(component).Error("종료 타임아웃 발생: 일부 서비스가 응답하지 않아 강제 종료합니다")
+		applog.WithComponent(component).Error("종료 타임아웃 발생: 알림 서비스가 응답하지 않아 강제 종료합니다")
 		return fmt.Errorf("종료 제한 시간(%v)을 초과하여 프로세스를 강제 종료합니다", shutdownTimeout)
 	}
 

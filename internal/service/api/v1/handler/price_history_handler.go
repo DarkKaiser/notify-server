@@ -79,8 +79,8 @@ func (h *PriceHistoryHandler) ListProductsHandler(c echo.Context) error {
 		SortBy: sortBy,
 	})
 	if err != nil {
-		if apperrors.Is(err, apperrors.InvalidInput) {
-			return httputil.NewBadRequestError(err.Error())
+		if msg, ok := extractInvalidInputMessage(err); ok {
+			return httputil.NewBadRequestError(msg)
 		}
 
 		applog.WithComponentAndFields(componentPriceHistoryHandler, applog.Fields{
@@ -142,8 +142,8 @@ func (h *PriceHistoryHandler) GetProductHistoryHandler(c echo.Context) error {
 		if errors.Is(err, contract.ErrPriceHistoryProductNotFound) {
 			return httputil.NewNotFoundError("요청한 상품의 가격 이력을 찾을 수 없습니다")
 		}
-		if apperrors.Is(err, apperrors.InvalidInput) {
-			return httputil.NewBadRequestError(err.Error())
+		if msg, ok := extractInvalidInputMessage(err); ok {
+			return httputil.NewBadRequestError(msg)
 		}
 
 		applog.WithComponentAndFields(componentPriceHistoryHandler, applog.Fields{
@@ -213,4 +213,15 @@ func resolveRangeStart(now time.Time, rangeParam string) (*time.Time, bool) {
 	default:
 		return nil, false
 	}
+}
+
+func extractInvalidInputMessage(err error) (string, bool) {
+	if !apperrors.Is(err, apperrors.InvalidInput) {
+		return "", false
+	}
+	var appErr *apperrors.AppError
+	if errors.As(err, &appErr) && strings.TrimSpace(appErr.Message()) != "" {
+		return appErr.Message(), true
+	}
+	return "요청 파라미터가 올바르지 않습니다", true
 }

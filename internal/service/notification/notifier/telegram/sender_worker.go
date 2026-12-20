@@ -128,7 +128,11 @@ func (n *telegramNotifier) sendNotifications(serviceStopCtx context.Context) {
 				}()
 
 				// 실제 텔레그램 API 호출을 통한 메시지 발송
-				n.sendNotification(req.Ctx, &req.Notification)
+				// 이미 큐에서 꺼낸 메시지가 종료 시점에 유실되지 않도록 req.Ctx를 기반으로 하되,
+				// 단건 발송 상한(30초)을 부여해 429 대량 Retry-After 등으로 인한 종료 행(Hang)을 방지합니다.
+				sendCtx, sendCancel := context.WithTimeout(req.Ctx, defaultSendTimeout)
+				defer sendCancel()
+				n.sendNotification(sendCtx, &req.Notification)
 			}()
 
 		// ═════════════════════════════════════════════════════════════════════

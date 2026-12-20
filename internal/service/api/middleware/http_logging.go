@@ -179,19 +179,40 @@ func maskRawQueryParams(rawQuery string) string {
 	if rawQuery == "" {
 		return ""
 	}
-	parts := strings.Split(rawQuery, "&")
-	for i, part := range parts {
-		eqIdx := strings.IndexByte(part, '=')
-		if eqIdx <= 0 {
+	var b strings.Builder
+	b.Grow(len(rawQuery))
+
+	start := 0
+	for i := 0; i <= len(rawQuery); i++ {
+		if i < len(rawQuery) && rawQuery[i] != '&' && rawQuery[i] != ';' {
 			continue
 		}
-		key := strings.ToLower(strings.TrimSpace(part[:eqIdx]))
-		for _, param := range sensitiveQueryParams {
-			if key == param {
-				parts[i] = part[:eqIdx+1] + strutil.Mask(part[eqIdx+1:])
-				break
+		part := rawQuery[start:i]
+		if eqIdx := strings.IndexByte(part, '='); eqIdx > 0 {
+			rawKey := strings.TrimSpace(part[:eqIdx])
+			key := strings.ToLower(rawKey)
+			if unescaped, err := url.QueryUnescape(rawKey); err == nil {
+				key = strings.ToLower(strings.TrimSpace(unescaped))
 			}
+			masked := false
+			for _, param := range sensitiveQueryParams {
+				if key == param {
+					b.WriteString(part[:eqIdx+1])
+					b.WriteString(strutil.Mask(part[eqIdx+1:]))
+					masked = true
+					break
+				}
+			}
+			if !masked {
+				b.WriteString(part)
+			}
+		} else {
+			b.WriteString(part)
 		}
+		if i < len(rawQuery) {
+			b.WriteByte(rawQuery[i])
+		}
+		start = i + 1
 	}
-	return strings.Join(parts, "&")
+	return b.String()
 }

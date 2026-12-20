@@ -139,7 +139,7 @@ func TestRegisterRoutes_Wiring(t *testing.T) {
 				"X-App-Key":            "valid-key",
 			},
 			body:           `raw-text`,
-			expectedStatus: http.StatusBadRequest, // 400 (Middleware might skip if CL=0, then Handler Bind fails)
+			expectedStatus: http.StatusUnsupportedMediaType,
 			verify: func(t *testing.T, rec *httptest.ResponseRecorder, m *mocks.MockNotificationSender) {
 				m.AssertNotCalled(t, "Notify", mock.Anything, mock.Anything)
 				// 415(Middleware) or 400(Bind) are both acceptable rejections
@@ -172,7 +172,7 @@ func TestRegisterRoutes_Wiring(t *testing.T) {
 				"X-App-Key":            "valid-key",
 			},
 			body:           `raw-legacy`,
-			expectedStatus: http.StatusBadRequest,
+			expectedStatus: http.StatusUnsupportedMediaType,
 			verify: func(t *testing.T, rec *httptest.ResponseRecorder, m *mocks.MockNotificationSender) {
 				m.AssertNotCalled(t, "Notify", mock.Anything, mock.Anything)
 			},

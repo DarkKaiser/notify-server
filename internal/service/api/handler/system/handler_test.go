@@ -231,6 +231,7 @@ func TestHandler_VersionHandler(t *testing.T) {
 
 			h := New(mockSender, tt.buildInfo)
 			e := echo.New()
+			e.Debug = true
 
 			req := httptest.NewRequest(http.MethodGet, "/version", nil)
 			rec := httptest.NewRecorder()

@@ -1,7 +1,9 @@
 package api
 
 import (
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/darkkaiser/notify-server/internal/service/api/httputil"
@@ -61,6 +63,10 @@ type ServerConfig struct {
 	// - 운영 환경: ["https://example.com"]과 같이 신뢰할 수 있는 특정 도메인만 명시해야 합니다.
 	// 무분별한 허용은 악의적인 웹사이트가 사용자의 브라우저를 통해 API를 호출하는 보안 위협을 초래할 수 있습니다.
 	AllowOrigins []string
+
+	// TrustedProxies 리버스 프록시 뒤에서 배포 시 X-Forwarded-For 헤더를 신뢰할 프록시 IP/CIDR 목록입니다.
+	// 비어 있으면 직접 연결된 RemoteAddr만 신뢰합니다(echo.ExtractIPDirect).
+	TrustedProxies []string
 }
 
 // NewEchoServer 설정된 미들웨어를 포함한 Echo 인스턴스를 생성합니다.
@@ -122,8 +128,8 @@ func NewEchoServer(cfg ServerConfig) *echo.Echo {
 	}
 
 	// X-Forwarded-For / X-Real-IP 헤더 스푸핑으로 인한 Rate Limit 우회를 방지하기 위해
-	// 기본적으로 직접 연결된 RemoteAddr만 신뢰합니다.
-	e.IPExtractor = echo.ExtractIPDirect()
+	// TrustedProxies가 명시된 경우에만 해당 대역의 XFF 헤더를 신뢰하고, 기본은 직접 연결(RemoteAddr)만 신뢰합니다.
+	e.IPExtractor = buildIPExtractor(cfg.TrustedProxies)
 
 	// Echo 프레임워크의 내부 로그를 애플리케이션 로거로 통합합니다.
 	// 이를 통해 모든 로그가 동일한 형식과 출력 대상을 사용하게 됩니다.
@@ -175,4 +181,48 @@ func NewEchoServer(cfg ServerConfig) *echo.Echo {
 	e.Use(middleware.BodyLimit(defaultMaxBodySize))
 
 	return e
+}
+
+func buildIPExtractor(trustedProxies []string) echo.IPExtractor {
+	if len(trustedProxies) == 0 {
+		return echo.ExtractIPDirect()
+	}
+
+	opts := make([]echo.TrustOption, 0, len(trustedProxies)+3)
+	opts = append(opts,
+		echo.TrustLoopback(false),
+		echo.TrustLinkLocal(false),
+		echo.TrustPrivateNet(false),
+	)
+
+	validCount := 0
+	for _, raw := range trustedProxies {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		if _, ipNet, err := net.ParseCIDR(trimmed); err == nil {
+			opts = append(opts, echo.TrustIPRange(ipNet))
+			validCount++
+			continue
+		}
+		if ip := net.ParseIP(trimmed); ip != nil {
+			maskBits := 128
+			if ip4 := ip.To4(); ip4 != nil {
+				ip = ip4
+				maskBits = 32
+			}
+			opts = append(opts, echo.TrustIPRange(&net.IPNet{
+				IP:   ip,
+				Mask: net.CIDRMask(maskBits, maskBits),
+			}))
+			validCount++
+		}
+	}
+
+	if validCount == 0 {
+		return echo.ExtractIPDirect()
+	}
+
+	return echo.ExtractIPFromXFFHeader(opts...)
 }

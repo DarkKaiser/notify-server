@@ -175,6 +175,8 @@ func (s *Service) Start(serviceStopCtx context.Context, serviceStopWG *sync.Wait
 						"notifier_id": notifier.ID(),
 						"error":       r,
 					}).Error("Notifier 패닉 복구: 런타임 에러 발생 (안정성 점검 필요)")
+					// 패닉으로 워커가 중단된 Notifier를 명시적으로 닫아 Silent Failure 및 큐 블로킹을 방지합니다.
+					notifier.Close()
 				}
 			}()
 
@@ -445,6 +447,14 @@ func (s *Service) Health() error {
 		return ErrServiceNotRunning
 	}
 
+	if s.defaultNotifier != nil {
+		select {
+		case <-s.defaultNotifier.Done():
+			return ErrNotifierUnavailable
+		default:
+		}
+	}
+
 	return nil
 }
 
@@ -452,6 +462,10 @@ func (s *Service) Health() error {
 func (s *Service) SupportsHTML(notifierID contract.NotifierID) bool {
 	s.runningMu.RLock()
 	defer s.runningMu.RUnlock()
+
+	if notifierID == "" && s.defaultNotifier != nil {
+		return s.defaultNotifier.SupportsHTML()
+	}
 
 	if n, exists := s.notifiers[notifierID]; exists {
 		return n.SupportsHTML()

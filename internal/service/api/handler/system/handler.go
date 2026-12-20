@@ -139,10 +139,15 @@ func (h *Handler) VersionHandler(c echo.Context) error {
 		"remote_ip": c.RealIP(),
 	}).Debug("버전 정보 조회")
 
+	goVersion := ""
+	if c.Echo() != nil && c.Echo().Debug {
+		goVersion = runtime.Version()
+	}
+
 	return c.JSON(http.StatusOK, system.VersionResponse{
 		Version:     h.buildInfo.Version,
 		BuildDate:   h.buildInfo.BuildDate,
 		BuildNumber: h.buildInfo.BuildNumber,
-		GoVersion:   runtime.Version(),
+		GoVersion:   goVersion,
 	})
 }

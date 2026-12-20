@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/darkkaiser/notify-server/internal/config"
-	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
 	"github.com/darkkaiser/notify-server/internal/service/api/httputil"
 	"github.com/darkkaiser/notify-server/internal/service/api/model/response"
 	"github.com/darkkaiser/notify-server/internal/service/contract"
@@ -70,6 +69,7 @@ type RefreshProductResponse struct {
 type WatchListHandler struct {
 	appConfig        *config.AppConfig
 	store            contract.WatchListStore
+	historyReader    contract.PriceHistoryReader
 	prefStore        contract.ProductPreferenceStore
 	snapshotRecorder contract.PriceSnapshotRecorder
 	lookupFunc       contract.ProductLookupFunc
@@ -95,6 +95,9 @@ func NewWatchListHandler(
 		lookupFunc:   lookupFunc,
 		taskExecutor: taskExecutor,
 		nowFunc:      time.Now,
+	}
+	if hr, ok := store.(contract.PriceHistoryReader); ok {
+		h.historyReader = hr
 	}
 	if sr, ok := store.(contract.PriceSnapshotRecorder); ok {
 		h.snapshotRecorder = sr
@@ -159,8 +162,8 @@ func (h *WatchListHandler) LookupProductHandler(c echo.Context) error {
 
 	preview, err := h.lookupFunc(c.Request().Context(), taskID, rawInput)
 	if err != nil {
-		if apperrors.Is(err, apperrors.InvalidInput) {
-			return httputil.NewBadRequestError(err.Error())
+		if msg, ok := extractInvalidInputMessage(err); ok {
+			return httputil.NewBadRequestError(msg)
 		}
 
 		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
@@ -222,8 +225,8 @@ func (h *WatchListHandler) AddProductHandler(c echo.Context) error {
 
 	preview, err := h.lookupFunc(c.Request().Context(), taskID, rawInput)
 	if err != nil {
-		if apperrors.Is(err, apperrors.InvalidInput) {
-			return httputil.NewBadRequestError(err.Error())
+		if msg, ok := extractInvalidInputMessage(err); ok {
+			return httputil.NewBadRequestError(msg)
 		}
 
 		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
@@ -488,10 +491,32 @@ func (h *WatchListHandler) RefreshProductHandler(c echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+
+	// 미등록 상품에 대한 불필요한 외부 스크래핑을 방지하기 위해 DB 존재 여부를 먼저 확인합니다.
+	if h.historyReader != nil {
+		if _, err := h.historyReader.GetProductHistory(ctx, contract.PriceHistoryQuery{
+			TaskID:    taskID,
+			ProductID: productID,
+		}); err != nil {
+			if errors.Is(err, contract.ErrPriceHistoryProductNotFound) {
+				return httputil.NewNotFoundError("해당 상품을 찾을 수 없습니다")
+			}
+			if msg, ok := extractInvalidInputMessage(err); ok {
+				return httputil.NewBadRequestError(msg)
+			}
+			applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
+				"task_id":    taskID,
+				"product_id": productID,
+				"error":      err,
+			}).Error("단건 실시간 갱신 전 상품 존재 확인 실패")
+			return httputil.NewInternalServerError("상품 정보를 확인하는 중 오류가 발생했습니다")
+		}
+	}
+
 	preview, err := h.lookupFunc(ctx, taskID, productID)
 	if err != nil {
-		if apperrors.Is(err, apperrors.InvalidInput) {
-			return httputil.NewBadRequestError(err.Error())
+		if msg, ok := extractInvalidInputMessage(err); ok {
+			return httputil.NewBadRequestError(msg)
 		}
 
 		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
@@ -518,8 +543,8 @@ func (h *WatchListHandler) RefreshProductHandler(c echo.Context) error {
 		if errors.Is(err, contract.ErrPriceHistoryProductNotFound) {
 			return httputil.NewNotFoundError("이력 저장소에서 해당 상품을 찾을 수 없습니다")
 		}
-		if apperrors.Is(err, apperrors.InvalidInput) {
-			return httputil.NewBadRequestError(err.Error())
+		if msg, ok := extractInvalidInputMessage(err); ok {
+			return httputil.NewBadRequestError(msg)
 		}
 
 		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
@@ -634,8 +659,8 @@ func (h *WatchListHandler) UpdateProductPreferencesHandler(c echo.Context) error
 		if errors.Is(err, contract.ErrPriceHistoryProductNotFound) {
 			return httputil.NewNotFoundError("해당 상품을 찾을 수 없습니다")
 		}
-		if apperrors.Is(err, apperrors.InvalidInput) {
-			return httputil.NewBadRequestError(err.Error())
+		if msg, ok := extractInvalidInputMessage(err); ok {
+			return httputil.NewBadRequestError(msg)
 		}
 
 		applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{

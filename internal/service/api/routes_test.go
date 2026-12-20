@@ -42,6 +42,7 @@ func setupTestHandler(t *testing.T) *systemhandler.Handler {
 func TestRegisterRoutes(t *testing.T) {
 	// Given
 	e := setupTestEcho()
+	e.Debug = true
 	h := setupTestHandler(t)
 
 	// When

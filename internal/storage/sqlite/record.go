@@ -540,6 +540,21 @@ func loadActiveWatchIDsTx(ctx context.Context, tx *sql.Tx, taskID contract.TaskI
 		return nil, false, apperrors.Wrap(err, apperrors.System, "감시 목록 활성 상태 순회 실패")
 	}
 
+	// watch_list가 비어 있더라도 이미 CSV 자동 이관 등 감시 목록 관리가 활성화된 Task라면
+	// hasWatchList = true로 취급하여, 사용자가 마지막 감시 상품을 삭제한 직후 배치가 완료되어도
+	// 삭제된 상품이 재활성화(부활)되지 않도록 보호합니다.
+	if !hasAny {
+		var imported int
+		metaErr := tx.QueryRowContext(ctx, `
+			SELECT imported_from_csv
+			FROM watch_list_meta
+			WHERE task_id = ?
+		`, string(taskID)).Scan(&imported)
+		if metaErr == nil && imported != 0 {
+			hasAny = true
+		}
+	}
+
 	return activeIDs, hasAny, nil
 }
 

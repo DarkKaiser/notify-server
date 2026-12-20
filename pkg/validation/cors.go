@@ -54,16 +54,20 @@ func ValidateCORSOrigin(origin string) error {
 		return fmt.Errorf("CORS Origin 포맷 오류: 경로(Path)를 포함할 수 없습니다 (input=%q)", trimmedOrigin)
 	}
 
-	if parsedURL.RawQuery != "" {
+	if parsedURL.RawQuery != "" || parsedURL.ForceQuery || strings.Contains(trimmedOrigin, "?") {
 		return fmt.Errorf("CORS Origin 포맷 오류: 쿼리 파라미터를 포함할 수 없습니다 (input=%q)", trimmedOrigin)
 	}
 
-	if parsedURL.Fragment != "" {
+	if parsedURL.Fragment != "" || strings.Contains(trimmedOrigin, "#") {
 		return fmt.Errorf("CORS Origin 포맷 오류: URL Fragment(#)를 포함할 수 없습니다 (input=%q)", trimmedOrigin)
 	}
 
 	if parsedURL.User != nil {
 		return fmt.Errorf("CORS Origin 포맷 오류: 보안 정책상 사용자 자격 증명(UserInfo)을 포함할 수 없습니다 (input=%q)", trimmedOrigin)
+	}
+
+	if strings.HasSuffix(parsedURL.Host, ":") {
+		return fmt.Errorf("CORS Origin 포트 오류: 빈 포트 구분자(':')로 끝날 수 없습니다 (input=%q)", trimmedOrigin)
 	}
 
 	// 3. Port 검증 (포트가 명시된 경우)

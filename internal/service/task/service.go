@@ -498,18 +498,24 @@ func (s *Service) handleStop() {
 // 중복이 없다면 false를 반환합니다.
 func (s *Service) rejectIfAlreadyRunning(serviceStopCtx context.Context, req *contract.TaskSubmitRequest) bool {
 	for _, task := range s.tasks {
-		if task.ID() == req.TaskID && task.CommandID() == req.CommandID && !task.IsCanceled() {
-			// 동일한 작업이 이미 실행 중임을 사용자에게 알립니다.
-			// 사용자가 직접 요청한 경우(TaskRunByUser)에만 이전 작업 취소 버튼을 노출합니다.
+		if task.ID() == req.TaskID && task.CommandID() == req.CommandID {
+			isCanceling := task.IsCanceled()
+			msg := "요청하신 작업은 이미 진행중입니다.\n이전 작업을 취소하시려면 아래 명령어를 클릭하여 주세요."
+			if isCanceling {
+				msg = "요청하신 작업은 현재 종료 정리 중입니다. 잠시 후 다시 시도해주세요."
+			}
+
+			// 동일한 작업이 이미 실행 중(또는 취소 정리 중)임을 사용자에게 알립니다.
+			// 사용자가 직접 요청한 경우(TaskRunByUser)이면서 아직 취소되지 않은 경우에만 이전 작업 취소 버튼을 노출합니다.
 			go s.notificationSender.Notify(serviceStopCtx, contract.Notification{
 				NotifierID:    req.NotifierID,
 				TaskID:        req.TaskID,
 				CommandID:     req.CommandID,
 				InstanceID:    task.InstanceID(),
-				Message:       "요청하신 작업은 이미 진행중입니다.\n이전 작업을 취소하시려면 아래 명령어를 클릭하여 주세요.",
+				Message:       msg,
 				Elapsed:       task.Elapsed(),
 				ErrorOccurred: false,
-				Cancelable:    req.RunBy == contract.TaskRunByUser,
+				Cancelable:    req.RunBy == contract.TaskRunByUser && !isCanceling,
 			})
 
 			return true

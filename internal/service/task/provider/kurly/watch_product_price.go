@@ -394,9 +394,13 @@ fetchLoop:
 	// 병합이 완료된 상품 목록으로 현재 스냅샷의 상품 목록을 교체합니다.
 	currentSnapshot.Products = mergedProducts
 
-	// 시계열 가격 이력 저장소에 이번 수집 결과를 기록합니다.
-	// 이력 기록 오류가 기존 텔레그램 알림 발송 흐름을 막지 않도록 내부에서 격리 처리합니다.
-	t.recordPriceHistory(ctx, currentSnapshot.Products, records)
+	// 시계열 가격 이력 저장은 JSON 스냅샷 저장 성공 직후(postSave 훅)로 지연 실행하여,
+	// 작업 취소 또는 스냅샷 저장 실패 시 SQLite DB와 JSON 스냅샷 간 불일치를 방지합니다.
+	productsToRecord := currentSnapshot.Products
+	recordsToRecord := records
+	t.SetPostSave(func(postCtx context.Context) {
+		t.recordPriceHistory(postCtx, productsToRecord, recordsToRecord)
+	})
 
 	// =========================================================================
 	// [5단계] 변경 사항 분석 및 결과 반환

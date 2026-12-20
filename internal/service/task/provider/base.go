@@ -139,6 +139,10 @@ type Base struct {
 	// SetExecute() 메서드를 통해 개별 Task 구현체에서 주입됩니다.
 	execute ExecuteFunc
 
+	// postSave Snapshot 저장이 성공적으로 완료된 직후 실행되는 선택적 사후 훅입니다.
+	// (예: JSON 스냅샷 저장 성공 후 SQLite 시계열 이력 커밋으로 두 저장소 간 정합성 보장)
+	postSave func(ctx context.Context)
+
 	// scraper 웹 요청(HTTP) 및 HTML/JSON 파싱을 수행하는 컴포넌트입니다.
 	// requireScraper가 true인 경우에만 초기화됩니다.
 	scraper scraper.Scraper
@@ -301,6 +305,20 @@ func (b *Base) IsCanceled() bool {
 
 func (b *Base) RunBy() contract.TaskRunBy {
 	return b.runBy
+}
+
+// SetPostSave Snapshot 저장이 성공적으로 완료된 직후 실행할 사후 훅을 등록합니다.
+func (b *Base) SetPostSave(fn func(ctx context.Context)) {
+	b.postSave = fn
+}
+
+// RunPostSave 등록된 사후 훅을 1회 실행하고 초기화합니다.
+func (b *Base) RunPostSave(ctx context.Context) {
+	if b.postSave != nil {
+		fn := b.postSave
+		b.postSave = nil
+		fn(ctx)
+	}
 }
 
 func (b *Base) Elapsed() time.Duration {
@@ -650,9 +668,9 @@ func (b *Base) prepareExecution(ctx context.Context, notificationSender contract
 					"notification_message": message,
 				})
 
-				// 사용자가 명시적으로 작업을 취소하거나(Canceled), 작업이 타임아웃된 경우(DeadlineExceeded)에는
-				// 불필요한 알림 소음을 방지하기 위해 에러 알림 전송을 생략합니다.
-				if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+				// 사용자가 명시적으로 작업을 취소한 경우(Canceled)에만 불필요한 알림 소음을 방지하기 위해 에러 알림을 생략합니다.
+				// 타임아웃(DeadlineExceeded)은 운영 장애 징후이므로 정상적으로 에러 알림을 발송합니다.
+				if !errors.Is(err, context.Canceled) {
 					b.sendErrorNotification(ctx, notificationSender, message)
 				}
 
@@ -698,9 +716,9 @@ func (b *Base) finalizeExecution(ctx context.Context, notificationSender contrac
 			"notification_message": notifyMsg,
 		})
 
-		// 사용자가 명시적으로 작업을 취소하거나(Canceled), 작업이 타임아웃된 경우(DeadlineExceeded)에는
-		// 불필요한 알림 소음을 방지하기 위해 에러 알림 전송을 생략합니다.
-		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		// 사용자가 명시적으로 작업을 취소한 경우(Canceled)에만 불필요한 알림 소음을 방지하기 위해 에러 알림을 생략합니다.
+		// 타임아웃(DeadlineExceeded)은 운영 장애 징후이므로 정상적으로 에러 알림을 발송합니다.
+		if !errors.Is(err, context.Canceled) {
 			b.sendErrorNotification(ctx, notificationSender, notifyMsg)
 		}
 
@@ -751,6 +769,11 @@ func (b *Base) finalizeExecution(ctx context.Context, notificationSender contrac
 			return
 		}
 	}
+
+	// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+	// 2-1단계: Snapshot 저장 이후 사후 훅(postSave) 실행
+	// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+	b.RunPostSave(ctx)
 
 	// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 	// 3단계: 성공 알림 전송

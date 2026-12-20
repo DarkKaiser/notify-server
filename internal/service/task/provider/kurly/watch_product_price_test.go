@@ -373,6 +373,8 @@ func TestExecuteWatchProductPrice_PriceHistoryRecording(t *testing.T) {
 		assert.NotEmpty(t, msg)
 		assert.NotNil(t, snapshot)
 
+		testTask.RunPostSave(context.Background())
+
 		require.True(t, recorder.called)
 		assert.Equal(t, TaskID, recorder.taskID)
 		require.Len(t, recorder.items, 1)
@@ -414,6 +416,9 @@ func TestExecuteWatchProductPrice_PriceHistoryRecording(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotEmpty(t, msg)
 		assert.NotNil(t, snapshot)
+
+		testTask.RunPostSave(context.Background())
+
 		assert.True(t, recorder.called)
 	})
 }

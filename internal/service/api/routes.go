@@ -10,10 +10,12 @@ import (
 //
 // 이 함수는 다음과 같은 공통 엔드포인트들을 설정합니다:
 //   - 시스템 엔드포인트: 서비스 상태 확인(/health) 및 버전 정보(/version) (인증 불필요)
-//   - API 문서: Swagger UI (/swagger/*) 제공
+//   - API 문서: Swagger UI (/swagger/*) — Debug 모드에서만 등록하여 운영 환경 API 스펙 노출을 방지합니다.
 func RegisterRoutes(e *echo.Echo, h *system.Handler) {
 	registerSystemRoutes(e, h)
-	registerSwaggerRoutes(e)
+	if e.Debug {
+		registerSwaggerRoutes(e)
+	}
 }
 
 func registerSystemRoutes(e *echo.Echo, h *system.Handler) {

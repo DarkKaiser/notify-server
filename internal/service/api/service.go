@@ -187,9 +187,10 @@ func (s *Service) setupServer() *echo.Echo {
 
 	// 3. Echo 서버 생성 (미들웨어 체인 포함)
 	e := NewEchoServer(ServerConfig{
-		Debug:        s.appConfig.Debug,
-		EnableHSTS:   s.appConfig.NotifyAPI.WS.TLSServer,
-		AllowOrigins: s.appConfig.NotifyAPI.CORS.AllowOrigins,
+		Debug:          s.appConfig.Debug,
+		EnableHSTS:     s.appConfig.NotifyAPI.WS.TLSServer,
+		AllowOrigins:   s.appConfig.NotifyAPI.CORS.AllowOrigins,
+		TrustedProxies: s.appConfig.NotifyAPI.WS.TrustedProxies,
 	})
 
 	// 4. 라우트 등록
@@ -197,8 +198,12 @@ func (s *Service) setupServer() *echo.Echo {
 	v1.RegisterRoutes(e, v1Handler, authenticator)
 
 	if s.priceHistoryReader != nil {
+		secureCookie := s.appConfig.NotifyAPI.WS.TLSServer
+		if s.appConfig.NotifyAPI.WS.SecureCookie != nil {
+			secureCookie = *s.appConfig.NotifyAPI.WS.SecureCookie
+		}
 		dashboardAuthenticator := auth.NewDashboardAuthenticator(s.appConfig.NotifyAPI.Dashboard)
-		sessionManager := auth.NewSessionManager(s.appConfig.NotifyAPI.Dashboard, s.appConfig.NotifyAPI.WS.TLSServer)
+		sessionManager := auth.NewSessionManager(s.appConfig.NotifyAPI.Dashboard, secureCookie)
 
 		var watchListHandler *v1handler.WatchListHandler
 		if s.watchListStore != nil {

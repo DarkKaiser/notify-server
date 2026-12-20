@@ -970,8 +970,8 @@
 
   function escapeCSVCell(val) {
     let str = String(val ?? '');
-    // CSV 수식 인젝션(Formula Injection) 방어: 문자열 셀이 =, +, -, @, 탭, CR로 시작하면 선행 작은따옴표 추가
-    if (typeof val === 'string' && /^[=+\-@\t\r]/.test(str)) {
+    // CSV 수식 인젝션(Formula Injection) 방어: 선행 공백/개행 포함 =, +, -, @, 탭, CR로 시작하면 선행 작은따옴표 추가
+    if (typeof val === 'string' && (/^\s*[=+\-@]|^[\t\r\n]/.test(str))) {
       str = `'${str}`;
     }
     if (/[",\r\n]/.test(str)) {
@@ -1201,7 +1201,7 @@
   let isMigratingPinnedIds = false;
   function syncPinnedIdsFromProducts(products) {
     if (!Array.isArray(products) || products.length === 0) return;
-    const migratePending = !isMigratingPinnedIds && localStorage.getItem(PINNED_MIGRATED_KEY) !== '1';
+    const migratePending = !isMigratingPinnedIds && safeStorageGet(PINNED_MIGRATED_KEY) !== '1';
     const toMigrate = [];
     let changed = false;
 
@@ -1232,7 +1232,7 @@
         Array.from(state.pinnedIds).every((id) => products.some((p) => p.product_id === id && p.is_pinned));
       if (toMigrate.length === 0) {
         if (allLocalPinnedConfirmed) {
-          localStorage.setItem(PINNED_MIGRATED_KEY, '1');
+          safeStorageSet(PINNED_MIGRATED_KEY, '1');
         }
       } else {
         isMigratingPinnedIds = true;
@@ -1251,7 +1251,7 @@
             }
           }
           if (allOk) {
-            localStorage.setItem(PINNED_MIGRATED_KEY, '1');
+            safeStorageSet(PINNED_MIGRATED_KEY, '1');
           }
           isMigratingPinnedIds = false;
         })();
@@ -1377,7 +1377,7 @@
     const parsed = Number(sec);
     const nextSec = VALID_AUTO_REFRESH.has(parsed) ? parsed : 0;
     state.autoRefreshSec = nextSec;
-    localStorage.setItem(AUTO_REFRESH_KEY, String(nextSec));
+    safeStorageSet(AUTO_REFRESH_KEY, String(nextSec));
     if (nextSec <= 0) {
       updateAutoRefreshUI();
       return;
@@ -1400,13 +1400,13 @@
   }
 
   function initUserPrefs() {
-    const savedHeartbeat = localStorage.getItem(SHOW_HEARTBEAT_KEY);
+    const savedHeartbeat = safeStorageGet(SHOW_HEARTBEAT_KEY);
     if (savedHeartbeat === '1') {
       state.showHeartbeat = true;
       if (els.showHeartbeatToggle) els.showHeartbeatToggle.checked = true;
     }
     try {
-      const savedHidden = JSON.parse(localStorage.getItem(HIDDEN_DATASETS_KEY) || '[]');
+      const savedHidden = JSON.parse(safeStorageGet(HIDDEN_DATASETS_KEY) || '[]');
       if (Array.isArray(savedHidden)) {
         state.hiddenDatasets = new Set(savedHidden.filter((n) => Number.isInteger(n) && n >= 0 && n <= 4));
       }
@@ -1414,17 +1414,17 @@
       state.hiddenDatasets = new Set();
     }
     try {
-      const savedPinned = JSON.parse(localStorage.getItem(PINNED_IDS_KEY) || '[]');
+      const savedPinned = JSON.parse(safeStorageGet(PINNED_IDS_KEY) || '[]');
       if (Array.isArray(savedPinned)) {
         state.pinnedIds = new Set(savedPinned.map((id) => String(id).trim()).filter(Boolean));
       }
     } catch {
       state.pinnedIds = new Set();
     }
-    const savedRefresh = Number(localStorage.getItem(AUTO_REFRESH_KEY) || '0');
+    const savedRefresh = Number(safeStorageGet(AUTO_REFRESH_KEY) || '0');
     state.autoRefreshSec = VALID_AUTO_REFRESH.has(savedRefresh) ? savedRefresh : 0;
     updateAutoRefreshUI();
-    state.compactList = localStorage.getItem(COMPACT_DENSITY_KEY) === '1';
+    state.compactList = safeStorageGet(COMPACT_DENSITY_KEY) === '1';
     if (els.productList) {
       els.productList.classList.toggle('is-compact', state.compactList);
     }
@@ -1432,7 +1432,7 @@
       els.densityToggleBtn.classList.toggle('active', state.compactList);
       els.densityToggleBtn.setAttribute('aria-pressed', state.compactList ? 'true' : 'false');
     }
-    const savedLineMode = localStorage.getItem(CHART_LINE_MODE_KEY);
+    const savedLineMode = safeStorageGet(CHART_LINE_MODE_KEY);
     state.chartLineMode = VALID_CHART_LINE_MODES.has(savedLineMode) ? savedLineMode : 'smooth';
     updateChartLineModeUI();
   }
@@ -1676,7 +1676,7 @@
 
   // --- 인증 화면 전환 ---
   function restoreSavedUsername() {
-    const saved = localStorage.getItem(SAVED_USERNAME_KEY);
+    const saved = safeStorageGet(SAVED_USERNAME_KEY);
     if (saved) {
       els.loginUsername.value = saved;
       els.rememberUsername.checked = true;
@@ -2764,8 +2764,10 @@
       }
       return false;
     } finally {
-      if (state.productsAbort === controller) {
-        state.productsAbort = null;
+      if (state.productsAbort === controller || state.productsAbort === null) {
+        if (state.productsAbort === controller) {
+          state.productsAbort = null;
+        }
         setListLoading(false);
         if (!state.isBulkProcessing) {
           setSidebarControlsLocked(false);
@@ -2859,8 +2861,10 @@
         showToast(`상품 이력을 불러오지 못했습니다: ${err.message}`, 'error');
       }
     } finally {
-      if (state.detailAbort === controller) {
-        state.detailAbort = null;
+      if (state.detailAbort === controller || state.detailAbort === null) {
+        if (state.detailAbort === controller) {
+          state.detailAbort = null;
+        }
         els.detailLoadingBar.classList.add('hidden');
         els.detailContent.classList.remove('is-loading');
         els.detailContent.inert = false;
@@ -5155,7 +5159,6 @@
           updatePinnedFlag(state.selectedHistory.product);
         }
       } catch (err) {
-        if (err.status === 401) return;
         if (nextPinned) {
           state.pinnedIds.delete(productId);
         } else {
@@ -5165,7 +5168,9 @@
         updateQuickFilterCounts();
         renderDetailPinState();
         renderProductsView();
-        showToast(`즐겨찾기 저장 실패: ${err.message}`, 'error');
+        if (err.status !== 401) {
+          showToast(`즐겨찾기 저장 실패: ${err.message}`, 'error');
+        }
       } finally {
         inFlightPinIds.delete(productId);
       }
@@ -5299,7 +5304,7 @@
     if (els.densityToggleBtn) {
       els.densityToggleBtn.addEventListener('click', () => {
         state.compactList = !state.compactList;
-        localStorage.setItem(COMPACT_DENSITY_KEY, state.compactList ? '1' : '0');
+        safeStorageSet(COMPACT_DENSITY_KEY, state.compactList ? '1' : '0');
         if (els.productList) {
           els.productList.classList.toggle('is-compact', state.compactList);
         }
@@ -6261,8 +6266,10 @@
             showToast(`실시간 갱신 실패: ${err.message}`, 'error');
           }
         } finally {
-          if (state.liveCheckAbort === controller) {
-            state.liveCheckAbort = null;
+          if (state.liveCheckAbort === controller || state.liveCheckAbort === null) {
+            if (state.liveCheckAbort === controller) {
+              state.liveCheckAbort = null;
+            }
             els.liveCheckBtn.disabled = false;
             els.liveCheckBtn.textContent = '실시간 갱신';
           }
@@ -6363,7 +6370,7 @@
               }
               if (typeof parsed.compactList === 'boolean') {
                 state.compactList = parsed.compactList;
-                localStorage.setItem(COMPACT_DENSITY_KEY, state.compactList ? '1' : '0');
+                safeStorageSet(COMPACT_DENSITY_KEY, state.compactList ? '1' : '0');
                 if (els.productList) els.productList.classList.toggle('is-compact', state.compactList);
               }
               if (VALID_CHART_LINE_MODES.has(parsed.chartLineMode)) {
@@ -6654,7 +6661,7 @@
         pt.is_unavailable ? '' : pt.price,
         pt.is_unavailable ? '' : pt.discount_rate,
         pt.is_unavailable || pt.delta == null ? '' : pt.delta,
-        pt.is_unavailable || pt.deltaPct == null ? '' : pt.deltaPct,
+        pt.is_unavailable || pt.deltaPct == null ? '' : Number(pt.deltaPct),
       ]);
       downloadCSV(`kurly-history-${p.product_id}-${state.range}-${getTodayStamp()}.csv`, headers, rows);
       showToast(`가격 변동 이력 ${rows.length}건을 CSV로 저장했습니다.`, 'success');
@@ -7588,8 +7595,10 @@
           els.addModalError.classList.remove('hidden');
         }
       } finally {
-        if (state.lookupAbort === controller) {
-          state.lookupAbort = null;
+        if (state.lookupAbort === controller || state.lookupAbort === null) {
+          if (state.lookupAbort === controller) {
+            state.lookupAbort = null;
+          }
           els.lookupBtn.disabled = false;
           els.lookupBtn.textContent = '상품 조회';
         }
@@ -7734,6 +7743,8 @@
 
       const nextEnabled = !p.is_watched;
       const targetId = p.product_id;
+      if (state.inFlightProductActionIds.has(targetId)) return;
+      state.inFlightProductActionIds.add(targetId);
       const targetName = p.name || `상품 #${targetId}`;
       const origToggleText = els.toggleWatchBtn.textContent;
       els.toggleWatchBtn.disabled = true;
@@ -7773,12 +7784,15 @@
         }
         state.watchedBriefingLoaded = false;
         await loadProducts(false, { skipAutoDetail: true });
-        await selectProduct(targetId);
+        if (state.selectedProductId === targetId && (state.view === 'split' || state.tableDrawerOpen)) {
+          await selectProduct(targetId);
+        }
       } catch (err) {
         if (err.status !== 401) {
           showToast(err.message, 'error');
         }
       } finally {
+        state.inFlightProductActionIds.delete(targetId);
         els.toggleWatchBtn.disabled = false;
         if (els.toggleWatchBtn.textContent === '재개 중...' || els.toggleWatchBtn.textContent === '중지 중...') {
           els.toggleWatchBtn.textContent = origToggleText;
@@ -7791,23 +7805,29 @@
       const p = state.selectedHistory?.product;
       if (!p) return;
 
+      const targetId = p.product_id;
+      if (state.inFlightProductActionIds.has(targetId)) return;
+      state.inFlightProductActionIds.add(targetId);
       els.readdWatchBtn.disabled = true;
       els.readdWatchBtn.textContent = '검증 중...';
       try {
         await apiFetch(`/api/v1/watch-list/${TASK_ID}/products`, {
           method: 'POST',
-          body: JSON.stringify({ input: p.product_id }),
+          body: JSON.stringify({ input: targetId }),
         });
-        syncProductWatchStateInCache(p.product_id, true, true);
+        syncProductWatchStateInCache(targetId, true, true);
         showToast('감시 목록에 다시 등록했습니다.', 'success');
         state.watchedBriefingLoaded = false;
         await loadProducts(false, { skipAutoDetail: true });
-        await selectProduct(p.product_id, { historyMode: 'none' });
+        if (state.selectedProductId === targetId && (state.view === 'split' || state.tableDrawerOpen)) {
+          await selectProduct(targetId, { historyMode: 'none' });
+        }
       } catch (err) {
         if (err.status !== 401) {
           showToast(err.message, 'error');
         }
       } finally {
+        state.inFlightProductActionIds.delete(targetId);
         els.readdWatchBtn.disabled = false;
         els.readdWatchBtn.textContent = '다시 감시 등록';
       }
@@ -8045,7 +8065,8 @@
               if (successCount > 0) {
                 state.watchedBriefingLoaded = false;
               }
-              closeRemoveModal();
+              setRemoveModalLocked(false);
+              closeModal(els.removeModal);
               return;
             }
             failCount++;

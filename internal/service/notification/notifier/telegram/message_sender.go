@@ -468,10 +468,22 @@ func shouldRetry(statusCode int) bool {
 //
 // 반환값:
 //   - time.Duration: 다음 재시도까지의 대기 시간
+const (
+	// defaultSendTimeout 개별 알림 발송 시 허용하는 최대 시간 (재시도·대기 포함)
+	defaultSendTimeout = 30 * time.Second
+
+	// maxRetryAfterDelay 텔레그램 429 Retry-After 헤더에 적용하는 최대 대기 상한
+	maxRetryAfterDelay = 30 * time.Second
+)
+
 func (n *telegramNotifier) delayForRetry(retryAfter int) time.Duration {
 	// 서버가 명시적으로 대기 시간을 지정한 경우 (429 에러 시)
 	if retryAfter > 0 {
-		return time.Duration(retryAfter) * time.Second
+		delay := time.Duration(retryAfter) * time.Second
+		if delay <= 0 || delay > maxRetryAfterDelay {
+			return maxRetryAfterDelay
+		}
+		return delay
 	}
 
 	// 기본 대기 시간 사용 (일반적인 재시도)

@@ -79,6 +79,9 @@ func mergeWithPreviousState(currentProducts []*product, prevSnapshot *watchProdu
 						// 연속 3회 이상 실패: 일시적 장애가 아닌 단종 또는 영구적 접근 불가 상태로 판단합니다.
 						// IsUnavailable = true로 강제 전환하여 좀비 데이터로 남지 않도록 합니다.
 						currentProduct.IsUnavailable = true
+						if currentProduct.ImageURL == "" {
+							currentProduct.ImageURL = prevProduct.ImageURL
+						}
 					} else {
 						// 연속 3회 미만 실패: 일시적 네트워크 장애로 간주합니다.
 						// 이번 사이클에는 유효한 데이터가 없으므로, 이전 정상 수집 데이터를 그대로 승계합니다.
