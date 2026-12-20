@@ -234,9 +234,11 @@ func run() error {
 	// Graceful Shutdown 시 Producer 서비스(Task, API, Scheduler)가 종료 직전에 발송하는 알림이
 	// Notification 서비스에 안전하게 전달·배출(Drain)될 수 있도록 종료 단계를 2단계로 분리합니다.
 	producerStopCtx, producerStopCancel := context.WithCancel(context.Background())
+	defer producerStopCancel()
 	producerStopWG := &sync.WaitGroup{}
 
 	notificationStopCtx, notificationStopCancel := context.WithCancel(context.Background())
+	defer notificationStopCancel()
 	notificationStopWG := &sync.WaitGroup{}
 
 	// 9. 서비스 병렬 기동

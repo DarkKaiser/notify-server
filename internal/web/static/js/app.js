@@ -7474,9 +7474,9 @@
         showToast(`상품 #${targetId} 감시를 재개했습니다.`, 'success');
         await loadProducts(false, { historyMode: 'none' });
       } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '재개';
         if (err.status !== 401) {
-          btn.disabled = false;
-          btn.textContent = '재개';
           showToast(`감시 재개 실패: ${err.message}`, 'error');
         }
       }
