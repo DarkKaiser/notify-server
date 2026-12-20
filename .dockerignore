@@ -38,7 +38,6 @@ notify-server-task-*.json
 *.local.json
 *.dev.json
 secrets/*
-!secrets/notify-server.운영.json
 
 # AI 에이전트 설정
 .agent/

@@ -6,7 +6,7 @@ on:
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
-      - 'docs/**'
+      - 'docs/*.md'
       - '**/*.md'
   workflow_dispatch: # GitHub 웹 UI에서 수동 실행 지원
 
@@ -25,6 +25,7 @@ jobs:
   # ============================================================================
   build-and-push:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -173,9 +174,9 @@ jobs:
           ${RUN_URL}
           EOF
           )
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          curl -s --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             -d "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=${MESSAGE}" > /dev/null
+            --data-urlencode "text=${MESSAGE}" > /dev/null || true
 
   # ============================================================================
   # 2단계: 라즈베리파이 SSH 접속 및 컨테이너 교체·헬스체크
@@ -183,6 +184,7 @@ jobs:
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: 라즈베리파이 SSH 배포 및 헬스체크
@@ -192,6 +194,7 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          command_timeout: 5m
           script: |
             set -e
             CONTAINER_NAME="notify-server"
@@ -206,18 +209,18 @@ jobs:
 
             echo "컨테이너 상태 및 /health 응답 확인 중..."
             HEALTH_OK=0
-            for i in $(seq 1 10); do
+            for i in $(seq 1 15); do
               if ! docker ps --filter "name=^/${CONTAINER_NAME}$" --filter "status=running" --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
-                echo "[${i}/10] 컨테이너가 아직 실행 상태가 아닙니다. 2초 후 재확인합니다..."
+                echo "[${i}/15] 컨테이너가 아직 실행 상태가 아닙니다. 2초 후 재확인합니다..."
                 sleep 2
                 continue
               fi
               if docker exec "${CONTAINER_NAME}" sh -c "wget --no-check-certificate -qO /dev/null --timeout=3 https://127.0.0.1:${SERVICE_PORT}/health || wget -qO /dev/null --timeout=3 http://127.0.0.1:${SERVICE_PORT}/health"; then
-                echo "/health 응답 확인 성공 (시도 ${i}/10)"
+                echo "/health 응답 확인 성공 (시도 ${i}/15)"
                 HEALTH_OK=1
                 break
               fi
-              echo "[${i}/10] 서버 기동 대기 중..."
+              echo "[${i}/15] 서버 기동 대기 중..."
               sleep 2
             done
 
@@ -256,9 +259,9 @@ jobs:
           ${RUN_URL}
           EOF
           )
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          curl -s --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             -d "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=${MESSAGE}" > /dev/null
+            --data-urlencode "text=${MESSAGE}" > /dev/null || true
 
       - name: 텔레그램 배포 실패 알림
         if: failure()
@@ -281,6 +284,6 @@ jobs:
           ${RUN_URL}
           EOF
           )
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+          curl -s --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
             -d "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=${MESSAGE}" > /dev/null
+            --data-urlencode "text=${MESSAGE}" > /dev/null || true
