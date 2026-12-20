@@ -175,7 +175,7 @@ func TestV1API_Failures(t *testing.T) {
 			appKey:         "invalid-key",
 			reqBody:        request.NotificationRequest{ApplicationID: "test-app", Message: "fail"},
 			expectedStatus: http.StatusUnauthorized,
-			expectedErrMsg: "app_key가 유효하지 않습니다 (application_id: test-app)", // auth.NewErrInvalidAppKey("test-app")
+			expectedErrMsg: "인증에 실패했습니다",
 		},
 		{
 			name:           "Failure: AppID Mismatch (Auth vs Body)",

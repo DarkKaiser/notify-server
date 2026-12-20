@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/darkkaiser/notify-server/internal/service/api/auth"
@@ -81,6 +82,7 @@ func httpLoggerHandler(c echo.Context, next echo.HandlerFunc) error {
 
 		// 민감 정보 마스킹
 		uri := maskSensitiveQueryParams(req.RequestURI)
+		referer := maskSensitiveQueryParams(req.Referer())
 
 		// 구조화된 로그 기록
 		applog.WithFields(applog.Fields{
@@ -97,7 +99,7 @@ func httpLoggerHandler(c echo.Context, next echo.HandlerFunc) error {
 			// 클라이언트 정보
 			"remote_ip":  c.RealIP(),
 			"user_agent": req.UserAgent(),
-			"referer":    req.Referer(),
+			"referer":    referer,
 
 			// 응답 정보
 			"status":    res.Status,
@@ -132,20 +134,30 @@ func httpLoggerHandler(c echo.Context, next echo.HandlerFunc) error {
 //	입력: "/api/v1/test?app_key=secret123&id=100"
 //	출력: "/api/v1/test?app_key=secr***&id=100"
 func maskSensitiveQueryParams(uri string) string {
+	if uri == "" {
+		return ""
+	}
+
 	u, err := url.Parse(uri)
 	if err != nil {
-		// 파싱 실패 시 원본 반환 (로깅 중단 방지)
-		return uri
+		// 파싱 실패 시 민감한 쿼리스트링 노출을 방지하기 위해 마스킹된 플레이스홀더를 반환합니다.
+		return "[REDACTED_INVALID_URI]"
 	}
 
 	q := u.Query()
 	masked := false
 
-	for _, param := range sensitiveQueryParams {
-		if q.Has(param) {
-			val := q.Get(param)
-			q.Set(param, strutil.Mask(val))
-			masked = true
+	for key, values := range q {
+		lowerKey := strings.ToLower(key)
+		for _, param := range sensitiveQueryParams {
+			if lowerKey == param {
+				for i, v := range values {
+					values[i] = strutil.Mask(v)
+				}
+				q[key] = values
+				masked = true
+				break
+			}
 		}
 	}
 

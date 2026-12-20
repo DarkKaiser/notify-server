@@ -228,12 +228,10 @@ func (s *Store) RecordProductSnapshot(ctx context.Context, taskID contract.TaskI
 		_ = tx.Rollback()
 	}()
 
-	existingByID, err := loadExistingProductsTx(ctx, tx, taskID)
+	prev, exists, err := loadExistingProductTx(ctx, tx, taskID, productID)
 	if err != nil {
 		return nil, err
 	}
-
-	prev, exists := existingByID[productID]
 	if !exists {
 		return nil, contract.ErrPriceHistoryProductNotFound
 	}
@@ -361,6 +359,43 @@ func (s *Store) RecordBatch(ctx context.Context, taskID contract.TaskID, items [
 	return nil
 }
 
+func loadExistingProductTx(ctx context.Context, tx *sql.Tx, taskID contract.TaskID, productID string) (existingProductState, bool, error) {
+	var (
+		state            existingProductState
+		isUnavailableInt int
+		isWatchedInt     int
+	)
+
+	err := tx.QueryRowContext(ctx, `
+		SELECT
+			name, url, image_url,
+			price, discounted_price, effective_price, discount_rate,
+			prev_effective_price,
+			lowest_price, lowest_price_at,
+			highest_price, highest_price_at,
+			is_unavailable, is_watched, last_changed_at, last_recorded_at
+		FROM products
+		WHERE task_id = ? AND product_id = ?
+	`, string(taskID), productID).Scan(
+		&state.Name, &state.URL, &state.ImageURL,
+		&state.Price, &state.DiscountedPrice, &state.EffectivePrice, &state.DiscountRate,
+		&state.PrevEffectivePrice,
+		&state.LowestPrice, &state.LowestPriceAt,
+		&state.HighestPrice, &state.HighestPriceAt,
+		&isUnavailableInt, &isWatchedInt, &state.LastChangedAt, &state.LastRecordedAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return existingProductState{}, false, nil
+		}
+		return existingProductState{}, false, apperrors.Wrap(err, apperrors.System, "단건 상품 상태 조회 실패")
+	}
+
+	state.IsUnavailable = isUnavailableInt != 0
+	state.IsWatched = isWatchedInt != 0
+	return state, true, nil
+}
+
 func loadExistingProductsTx(ctx context.Context, tx *sql.Tx, taskID contract.TaskID) (map[string]existingProductState, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT
@@ -418,13 +453,26 @@ func markUnwatchedProductsTx(
 	seenIDs map[string]struct{},
 	nowUnix int64,
 ) error {
+	// watch_list 테이블에 해당 Task의 항목이 존재하는 경우, 실제 감시 활성(enabled=1) 목록을 기준으로
+	// 감시 종료 여부를 판별합니다. (수집 도중 신규 등록되거나 일시 수집 실패로 이번 배치에서 누락된 상품을 보호)
+	activeWatchIDs, hasWatchList, err := loadActiveWatchIDsTx(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+
 	var toUnwatch []string
 	for id, state := range existingByID {
 		if !state.IsWatched {
 			continue
 		}
-		if _, stillWatched := seenIDs[id]; !stillWatched {
-			toUnwatch = append(toUnwatch, id)
+		if hasWatchList {
+			if _, activeInWatchList := activeWatchIDs[id]; !activeInWatchList {
+				toUnwatch = append(toUnwatch, id)
+			}
+		} else {
+			if _, stillWatched := seenIDs[id]; !stillWatched {
+				toUnwatch = append(toUnwatch, id)
+			}
 		}
 	}
 
@@ -449,6 +497,40 @@ func markUnwatchedProductsTx(
 	}
 
 	return nil
+}
+
+func loadActiveWatchIDsTx(ctx context.Context, tx *sql.Tx, taskID contract.TaskID) (map[string]struct{}, bool, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT product_id, enabled
+		FROM watch_list
+		WHERE task_id = ?
+	`, string(taskID))
+	if err != nil {
+		return nil, false, apperrors.Wrap(err, apperrors.System, "감시 목록 활성 상태 조회 실패")
+	}
+	defer rows.Close()
+
+	activeIDs := make(map[string]struct{})
+	hasAny := false
+	for rows.Next() {
+		hasAny = true
+		var (
+			productID string
+			enabled   int
+		)
+		if err := rows.Scan(&productID, &enabled); err != nil {
+			return nil, false, apperrors.Wrap(err, apperrors.System, "감시 목록 활성 상태 스캔 실패")
+		}
+		if enabled != 0 {
+			activeIDs[productID] = struct{}{}
+		}
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, false, apperrors.Wrap(err, apperrors.System, "감시 목록 활성 상태 순회 실패")
+	}
+
+	return activeIDs, hasAny, nil
 }
 
 func resolveLowestPrice(exists bool, prev existingProductState, item contract.ProductSnapshotInput, effectivePrice int, nowUnix int64) (int, int64) {

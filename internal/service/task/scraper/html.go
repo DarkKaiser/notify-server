@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/darkkaiser/notify-server/internal/service/task/fetcher"
 	applog "github.com/darkkaiser/notify-server/pkg/log"
 	"golang.org/x/net/html/charset"
 )
@@ -205,7 +206,7 @@ func (s *scraper) ParseHTML(ctx context.Context, r io.Reader, rawURL string, con
 	logger := applog.WithComponent(component).
 		WithContext(ctx).
 		WithFields(applog.Fields{
-			"url":          rawURL,
+			"url":          fetcher.RedactURL(rawURL),
 			"content_type": contentType,
 			"reader_type":  fmt.Sprintf("%T", r),
 		})
@@ -353,7 +354,7 @@ func (s *scraper) verifyHTMLContentType(resp *http.Response, url string, logger 
 	// 따라서 경고 로그만 남기고 HTML 파싱을 계속 진행하여, 실제 HTML 유효성은 goquery 파싱 단계에서 검증합니다.
 	if !isHTMLContentType(contentType) {
 		logger.WithFields(applog.Fields{
-			"url":            url,
+			"url":            fetcher.RedactURL(url),
 			"status_code":    resp.StatusCode,
 			"content_type":   contentType,
 			"content_length": resp.ContentLength,

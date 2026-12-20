@@ -97,8 +97,9 @@ func (s *Store) queryProducts(ctx context.Context, filter contract.ProductListFi
 
 	if q := strings.TrimSpace(filter.Query); q != "" {
 		lowerQ := strings.ToLower(q)
-		escaped := "%" + lowerQ + "%"
-		whereClauses = append(whereClauses, "(LOWER(p.name) LIKE ? OR LOWER(p.product_id) LIKE ?)")
+		replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+		escaped := "%" + replacer.Replace(lowerQ) + "%"
+		whereClauses = append(whereClauses, `(LOWER(p.name) LIKE ? ESCAPE '\' OR LOWER(p.product_id) LIKE ? ESCAPE '\')`)
 		args = append(args, escaped, escaped)
 	}
 
@@ -224,6 +225,7 @@ func (s *Store) GetProductHistory(ctx context.Context, query contract.PriceHisto
 		FROM price_history
 		WHERE ` + strings.Join(whereClauses, " AND ") + `
 		ORDER BY recorded_at ASC, id ASC
+		LIMIT 10000
 	`
 
 	rows, err := s.db.QueryContext(ctx, historySQL, args...)

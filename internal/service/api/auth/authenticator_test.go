@@ -192,7 +192,7 @@ func TestAuthenticator_Authenticate_Table(t *testing.T) {
 			appKey:        "valid-key",
 			expectedError: true,
 			checkError: func(t *testing.T, err error) {
-				checkHTTPErrorHelper(t, err, 401, "등록되지 않은 application_id입니다")
+				checkHTTPErrorHelper(t, err, 401, "인증에 실패했습니다")
 			},
 		},
 		{
@@ -201,7 +201,7 @@ func TestAuthenticator_Authenticate_Table(t *testing.T) {
 			appKey:        "invalid-key",
 			expectedError: true,
 			checkError: func(t *testing.T, err error) {
-				checkHTTPErrorHelper(t, err, 401, "app_key가 유효하지 않습니다")
+				checkHTTPErrorHelper(t, err, 401, "인증에 실패했습니다")
 			},
 			expectedLog: map[string]string{
 				"level":          "warning",
@@ -216,7 +216,7 @@ func TestAuthenticator_Authenticate_Table(t *testing.T) {
 			appKey:        "",
 			expectedError: true,
 			checkError: func(t *testing.T, err error) {
-				checkHTTPErrorHelper(t, err, 401, "app_key가 유효하지 않습니다")
+				checkHTTPErrorHelper(t, err, 401, "인증에 실패했습니다")
 			},
 			expectedLog: map[string]string{
 				"msg": "인증 실패: 제공된 App Key가 올바르지 않습니다",

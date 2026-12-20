@@ -84,7 +84,17 @@ func (t *task) executePrediction(ctx context.Context) (message string, _ any, er
 		return "", nil, newErrResultFileAbsFailed(err)
 	}
 
-	relPath, err := filepath.Rel(t.appPath, absPath)
+	// 비교 기준인 appPath 역시 심볼릭 링크 해제 및 절대 경로로 정규화합니다.
+	baseRealPath, err := filepath.EvalSymlinks(t.appPath)
+	if err != nil {
+		return "", nil, newErrResultFileAbsFailed(err)
+	}
+	baseAbsPath, err := filepath.Abs(baseRealPath)
+	if err != nil {
+		return "", nil, newErrResultFileAbsFailed(err)
+	}
+
+	relPath, err := filepath.Rel(baseAbsPath, absPath)
 	if err != nil {
 		return "", nil, newErrResultFileRelFailed(err)
 	}

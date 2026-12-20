@@ -49,6 +49,9 @@ type Service struct {
 	// taskCancelC Cancel()로 들어온 Task 취소 요청을 이벤트 루프에 전달하는 채널입니다.
 	taskCancelC chan contract.TaskInstanceID
 
+	// stopC 서비스 종료가 시작되었음을 Submit() 등 대기 중인 호출자에 알리는 채널입니다.
+	stopC chan struct{}
+
 	// taskStopWG 실행 중인 모든 Task 고루틴의 종료를 추적하며, 종료 시의 정리 작업(handleStop)에서 대기하는 데 사용합니다.
 	taskStopWG sync.WaitGroup
 
@@ -94,6 +97,7 @@ func NewService(appConfig *config.AppConfig, idGenerator contract.IDGenerator, t
 		taskSubmitC: make(chan *contract.TaskSubmitRequest, defaultQueueSize),
 		taskDoneC:   make(chan contract.TaskInstanceID, defaultQueueSize),
 		taskCancelC: make(chan contract.TaskInstanceID, defaultQueueSize),
+		stopC:       make(chan struct{}),
 
 		notificationSender: nil,
 
@@ -400,6 +404,7 @@ func (s *Service) handleStop() {
 	// 만약 running = false 설정 없이 채널을 먼저 닫으면, 다른 고루틴이 닫힌 채널에
 	// 전송을 시도해 패닉이 발생할 수 있습니다. 뮤텍스를 통해 이 순서를 보장합니다.
 	s.running = false
+	close(s.stopC)
 
 	// 현재 실행 중인 모든 Task에 취소 신호를 보냅니다.
 	// 각 Task는 신호를 받은 후 자신의 작업을 스스로 정리하고 종료합니다.
@@ -413,7 +418,7 @@ func (s *Service) handleStop() {
 	// [단계 2] 입력 채널 닫기
 	// =====================================================================
 	// [중요] taskSubmitC, taskCancelC 채널을 의도적으로 닫지 않는 이유
-	// s.running = false 플래그를 통해 이미 안전하게 외부 요청(Submit, Cancel)을 차단하고 있으므로,
+	// s.running = false 플래그와 s.stopC를 통해 안전하게 외부 요청(Submit, Cancel)을 차단하고 있으므로,
 	// 채널은 닫지 않고 열어둔 채 가비지 컬렉터(GC)가 자연스럽게 회수하도록 두는 것이
 	// Go 언어의 관례(Idiomatic Go)에 부합하고 성능상/구조적으로 안전합니다.
 	//
@@ -427,10 +432,16 @@ func (s *Service) handleStop() {
 	// 각 Task 고루틴은 종료 시 taskDoneC에 InstanceID를 전송합니다.
 	// taskDoneC의 버퍼가 가득 차면 Task 고루틴이 블로킹되므로,
 	// 별도의 고루틴에서 taskDoneC를 지속적으로 비워 고루틴들이 막히지 않도록 합니다.
-	// (taskDoneC는 아래 단계 4에서 taskStopWG.Wait() 완료 후에 닫힙니다)
+	// 대기 완료 또는 타임아웃 시 stopDrain을 닫아 드레인 고루틴이 누수되지 않고 종료되게 합니다.
+	stopDrain := make(chan struct{})
 	go func() {
-		for range s.taskDoneC {
-			// 종료 중이므로 완료 메시지는 별도 처리 없이 폐기합니다.
+		for {
+			select {
+			case <-s.taskDoneC:
+				// 종료 중이므로 완료 메시지는 별도 처리 없이 폐기합니다.
+			case <-stopDrain:
+				return
+			}
 		}
 	}()
 
@@ -452,6 +463,7 @@ func (s *Service) handleStop() {
 		// 더 이상 대기하지 않고 강제로 다음 단계(리소스 정리)를 진행합니다.
 		applog.WithComponent(component).Warn("Task 서비스 강제 종료: 고루틴 종료 대기 시간 초과 (30s)")
 	}
+	close(stopDrain)
 
 	// =====================================================================
 	// [단계 4] taskDoneC 닫기 및 리소스 정리
@@ -664,6 +676,7 @@ func (s *Service) Submit(ctx context.Context, req *contract.TaskSubmitRequest) (
 	// running 플래그를 읽을 때는 뮤텍스로 보호하여 데이터 레이스를 방지합니다.
 	s.runningMu.Lock()
 	running := s.running
+	stopC := s.stopC
 	s.runningMu.Unlock()
 
 	if !running {
@@ -675,6 +688,9 @@ func (s *Service) Submit(ctx context.Context, req *contract.TaskSubmitRequest) (
 	// 이는 작업 제출이 일시적인 큐 포화 상태에서도 ctx 타임아웃까지 재시도를 허용하기 위함입니다.
 	// (이벤트 루프가 채널을 소비하면 자연스럽게 전송이 완료됩니다)
 	select {
+	case <-stopC:
+		return ErrServiceNotRunning
+
 	case s.taskSubmitC <- req:
 		return nil
 

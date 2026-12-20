@@ -812,7 +812,7 @@ func TestWatchListHandler_RunCollectionHandler(t *testing.T) {
 			withExecutor:   true,
 			submitErr:      errors.New("queue is full"),
 			expectedStatus: http.StatusServiceUnavailable,
-			expectedErrMsg: "수집 작업을 시작할 수 없습니다: queue is full",
+			expectedErrMsg: "수집 작업을 시작할 수 없습니다. 잠시 후 다시 시도해주세요",
 		},
 	}
 

@@ -63,7 +63,7 @@ func RegisterRoutes(e *echo.Echo) {
 			return redirectToDefaultDashboard(c)
 		}
 
-		if _, err := fs.Stat(subFS, trimmed); err != nil {
+		if info, err := fs.Stat(subFS, trimmed); err != nil || info.IsDir() {
 			return echo.NewHTTPError(http.StatusNotFound, "요청한 리소스를 찾을 수 없습니다")
 		}
 

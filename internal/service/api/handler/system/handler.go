@@ -34,6 +34,9 @@ const (
 
 	// depNotificationServiceStatusHealthy 외부 의존성 상태 메시지: 정상 상태
 	depNotificationServiceStatusHealthy = "정상 작동 중"
+
+	// depNotificationServiceStatusUnhealthy 외부 의존성 상태 메시지: 비정상 상태
+	depNotificationServiceStatusUnhealthy = "서비스가 일시적으로 불안정합니다"
 )
 
 // Handler 시스템 엔드포인트 핸들러 (헬스체크, 버전 정보)
@@ -87,9 +90,14 @@ func (h *Handler) HealthCheckHandler(c echo.Context) error {
 
 	// Notification 서비스 상태 확인
 	if err := h.healthChecker.Health(); err != nil {
+		applog.WithComponentAndFields(component, applog.Fields{
+			"dependency": depNotificationService,
+			"error":      err,
+		}).Warn("헬스체크: 외부 의존성 상태 비정상")
+
 		deps[depNotificationService] = system.DependencyStatus{
 			Status:  healthStatusUnhealthy,
-			Message: err.Error(),
+			Message: depNotificationServiceStatusUnhealthy,
 		}
 	} else {
 		deps[depNotificationService] = system.DependencyStatus{
@@ -100,14 +108,16 @@ func (h *Handler) HealthCheckHandler(c echo.Context) error {
 
 	// 하나라도 unhealthy면 전체 상태를 unhealthy로 설정
 	serverStatus := healthStatusHealthy
+	httpStatus := http.StatusOK
 	for _, dep := range deps {
 		if dep.Status != healthStatusHealthy {
 			serverStatus = healthStatusUnhealthy
+			httpStatus = http.StatusServiceUnavailable
 			break
 		}
 	}
 
-	return c.JSON(http.StatusOK, system.HealthResponse{
+	return c.JSON(httpStatus, system.HealthResponse{
 		Status:       serverStatus,
 		Uptime:       uptime,
 		Dependencies: deps,

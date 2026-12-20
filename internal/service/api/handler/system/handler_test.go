@@ -78,10 +78,10 @@ func TestHandler_HealthCheckHandler(t *testing.T) {
 	t.Parallel()
 
 	// 공통 검증 로직 Helper
-	assertHealthResponse := func(t *testing.T, rec *httptest.ResponseRecorder, expectedStatus string, expectedDeps map[string]system.DependencyStatus) {
+	assertHealthResponse := func(t *testing.T, rec *httptest.ResponseRecorder, expectedCode int, expectedStatus string, expectedDeps map[string]system.DependencyStatus) {
 		t.Helper()
 
-		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, expectedCode, rec.Code)
 		assert.Equal(t, echo.MIMEApplicationJSON, rec.Header().Get(echo.HeaderContentType))
 
 		var resp system.HealthResponse
@@ -112,7 +112,7 @@ func TestHandler_HealthCheckHandler(t *testing.T) {
 						Message: depNotificationServiceStatusHealthy,
 					},
 				}
-				assertHealthResponse(t, rec, healthStatusHealthy, expectedDeps)
+				assertHealthResponse(t, rec, http.StatusOK, healthStatusHealthy, expectedDeps)
 			},
 		},
 		{
@@ -124,10 +124,10 @@ func TestHandler_HealthCheckHandler(t *testing.T) {
 				expectedDeps := map[string]system.DependencyStatus{
 					depNotificationService: {
 						Status:  healthStatusUnhealthy,
-						Message: "service stopped",
+						Message: depNotificationServiceStatusUnhealthy,
 					},
 				}
-				assertHealthResponse(t, rec, healthStatusUnhealthy, expectedDeps)
+				assertHealthResponse(t, rec, http.StatusServiceUnavailable, healthStatusUnhealthy, expectedDeps)
 			},
 		},
 		{

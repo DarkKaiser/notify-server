@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/darkkaiser/notify-server/internal/service/task/fetcher"
 	applog "github.com/darkkaiser/notify-server/pkg/log"
 )
 
@@ -85,7 +86,7 @@ func (s *scraper) executeRequest(ctx context.Context, params requestParams) (res
 	logger = applog.WithComponent(component).
 		WithContext(ctx).
 		WithFields(applog.Fields{
-			"url":    params.URL,
+			"url":    fetcher.RedactURL(params.URL),
 			"method": params.Method,
 		})
 

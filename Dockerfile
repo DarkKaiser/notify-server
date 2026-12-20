@@ -107,7 +107,7 @@ USER appuser
 
 # /health 엔드포인트로 서버 상태 확인 (HTTPS 우선, 실패 시 HTTP 폴백)
 HEALTHCHECK --interval=20s --timeout=5s --start-period=30s --retries=3 \
-    CMD wget --no-check-certificate -qO /dev/null --timeout=3 https://127.0.0.1:2443/health || wget -qO /dev/null --timeout=3 http://127.0.0.1:2443/health || exit 1
+    CMD port="${NOTIFY_NOTIFY_API__WS__LISTEN_PORT:-2443}"; wget --no-check-certificate -qO /dev/null --timeout=3 "https://127.0.0.1:${port}/health" || wget -qO /dev/null --timeout=3 "http://127.0.0.1:${port}/health" || exit 1
 
 EXPOSE 2443
 

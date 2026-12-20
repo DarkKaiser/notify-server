@@ -114,7 +114,7 @@ func RegisterDashboardRoutes(e *echo.Echo, cfg DashboardRoutesConfig) {
 
 func registerDashboardAuthRoutes(v1Group *echo.Group, authHandler *handler.DashboardAuthHandler, authMiddleware echo.MiddlewareFunc) {
 	authGroup := v1Group.Group("/auth")
-	authGroup.POST("/login", authHandler.LoginHandler, middleware.ValidateContentType(echo.MIMEApplicationJSON))
+	authGroup.POST("/login", authHandler.LoginHandler, middleware.RateLimitPerMinute(10, 10), middleware.ValidateContentType(echo.MIMEApplicationJSON))
 	authGroup.POST("/logout", authHandler.LogoutHandler)
 	authGroup.GET("/me", authHandler.MeHandler, authMiddleware)
 }

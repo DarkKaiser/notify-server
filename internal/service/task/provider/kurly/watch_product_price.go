@@ -516,8 +516,8 @@ func (t *task) recordPriceHistory(ctx context.Context, products []*product, reco
 			continue
 		}
 
-		// 최초 수집부터 연속 실패 중이며 아직 단종 확정 전인 임시 실패 객체(가격 0원)는 노이즈 방지를 위해 제외합니다.
-		if p.FetchFailedCount > 0 && !p.IsUnavailable && p.Price == 0 {
+		// 수집에 일시 실패한 상품(아직 단종 확정 전)은 이전 가격을 승계했더라도 이번 사이클 이력/확인 시각으로 기록하지 않습니다.
+		if p.FetchFailedCount > 0 && !p.IsUnavailable {
 			continue
 		}
 

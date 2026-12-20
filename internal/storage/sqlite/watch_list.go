@@ -277,12 +277,11 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 		return nil, apperrors.Wrap(err, apperrors.System, "감시 목록 등록 실패")
 	}
 
-	// 기존에 이력이 보존되어 있던 상품인지 확인하여 최저가/최고가/변동 여부 계산
-	existingMap, err := loadExistingProductsTx(ctx, tx, taskID)
+	// 기존에 이력이 보존되어 있던 상품인지 단건 조회하여 최저가/최고가/변동 여부 계산
+	prev, exists, err := loadExistingProductTx(ctx, tx, taskID, productID)
 	if err != nil {
 		return nil, err
 	}
-	prev, exists := existingMap[productID]
 
 	effectivePrice := preview.EffectivePrice
 	if !preview.IsUnavailable && effectivePrice <= 0 && preview.Price > 0 {

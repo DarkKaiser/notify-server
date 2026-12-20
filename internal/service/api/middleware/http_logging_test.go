@@ -299,7 +299,7 @@ func TestMaskSensitiveQueryParams_Unit(t *testing.T) {
 		{
 			name:     "Invalid URI",
 			input:    "://invalid-uri",
-			expected: "://invalid-uri", // 원본 반환
+			expected: "[REDACTED_INVALID_URI]",
 		},
 	}
 

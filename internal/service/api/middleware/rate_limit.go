@@ -3,6 +3,7 @@ package middleware
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	applog "github.com/darkkaiser/notify-server/pkg/log"
 	"github.com/labstack/echo/v4"
@@ -52,9 +53,13 @@ type ipRateLimiter struct {
 //   - requestsPerSecond: 초당 허용 요청 수 (예: 20)
 //   - burst: 버스트 허용량 (예: 40)
 func newIPRateLimiter(requestsPerSecond int, burst int) *ipRateLimiter {
+	return newIPRateLimiterWithRate(rate.Limit(requestsPerSecond), burst)
+}
+
+func newIPRateLimiterWithRate(r rate.Limit, burst int) *ipRateLimiter {
 	return &ipRateLimiter{
 		limiters: make(map[string]*rate.Limiter),
-		rate:     rate.Limit(requestsPerSecond),
+		rate:     r,
 		burst:    burst,
 	}
 }
@@ -131,7 +136,24 @@ func RateLimit(requestsPerSecond int, burst int) echo.MiddlewareFunc {
 		panic(fmt.Sprintf("RateLimit: burst는 양수여야 합니다 (현재값: %d)", burst))
 	}
 
-	limiter := newIPRateLimiter(requestsPerSecond, burst)
+	return newRateLimitMiddleware(rate.Limit(requestsPerSecond), burst)
+}
+
+// RateLimitPerMinute 분당 허용 요청 수 기반의 Rate Limiting 미들웨어를 반환합니다.
+// 로그인 등 브루트포스 방어가 필요한 엔드포인트에 사용합니다.
+func RateLimitPerMinute(requestsPerMinute int, burst int) echo.MiddlewareFunc {
+	if requestsPerMinute <= 0 {
+		panic(fmt.Sprintf("RateLimitPerMinute: requestsPerMinute는 양수여야 합니다 (현재값: %d)", requestsPerMinute))
+	}
+	if burst <= 0 {
+		panic(fmt.Sprintf("RateLimitPerMinute: burst는 양수여야 합니다 (현재값: %d)", burst))
+	}
+
+	return newRateLimitMiddleware(rate.Every(time.Minute/time.Duration(requestsPerMinute)), burst)
+}
+
+func newRateLimitMiddleware(r rate.Limit, burst int) echo.MiddlewareFunc {
+	limiter := newIPRateLimiterWithRate(r, burst)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {

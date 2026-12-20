@@ -63,6 +63,12 @@ func TestSessionManager_IssueAndVerifyCookie(t *testing.T) {
 	sm.nowFunc = func() time.Time { return fixedNow.Add(defaultSessionTTL + time.Second) }
 	_, err = sm.VerifyCookie(c2)
 	assert.ErrorIs(t, err, ErrUnauthorizedSession)
+
+	// 로그아웃 폐기된 토큰 거부
+	sm.nowFunc = func() time.Time { return fixedNow }
+	sm.RevokeCookie(c2)
+	_, err = sm.VerifyCookie(c2)
+	assert.ErrorIs(t, err, ErrUnauthorizedSession)
 }
 
 func TestSessionManager_SecretChangesWhenPasswordRotates(t *testing.T) {

@@ -113,11 +113,17 @@ func NewEchoServer(cfg ServerConfig) *echo.Echo {
 	e.Debug = cfg.Debug
 	e.HideBanner = true
 
-	// 보안 및 리소스 관리를 위한 HTTP 서버 타임아웃 설정
-	e.Server.ReadTimeout = defaultReadTimeout             // 요청 본문 읽기 제한
-	e.Server.ReadHeaderTimeout = defaultReadHeaderTimeout // 요청 헤더 읽기 제한
-	e.Server.WriteTimeout = defaultWriteTimeout           // 응답 쓰기 제한
-	e.Server.IdleTimeout = defaultIdleTimeout             // Keep-Alive 연결 유휴 제한
+	// 보안 및 리소스 관리를 위한 HTTP/HTTPS 서버 타임아웃 설정
+	for _, srv := range []*http.Server{e.Server, e.TLSServer} {
+		srv.ReadTimeout = defaultReadTimeout             // 요청 본문 읽기 제한
+		srv.ReadHeaderTimeout = defaultReadHeaderTimeout // 요청 헤더 읽기 제한
+		srv.WriteTimeout = defaultWriteTimeout           // 응답 쓰기 제한
+		srv.IdleTimeout = defaultIdleTimeout             // Keep-Alive 연결 유휴 제한
+	}
+
+	// X-Forwarded-For / X-Real-IP 헤더 스푸핑으로 인한 Rate Limit 우회를 방지하기 위해
+	// 기본적으로 직접 연결된 RemoteAddr만 신뢰합니다.
+	e.IPExtractor = echo.ExtractIPDirect()
 
 	// Echo 프레임워크의 내부 로그를 애플리케이션 로거로 통합합니다.
 	// 이를 통해 모든 로그가 동일한 형식과 출력 대상을 사용하게 됩니다.

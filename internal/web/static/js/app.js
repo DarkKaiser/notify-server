@@ -399,6 +399,61 @@
 
   // --- 포맷 유틸 ---
   const krwFmt = new Intl.NumberFormat('ko-KR');
+  const kstDateTimeFmt = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const kstDateFmt = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const kstTickFmt = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: '2-digit',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  function sanitizeHttpUrl(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+      const parsed = new URL(String(rawUrl), window.location.origin);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.href;
+      }
+    } catch {
+      // 잘못된 URL 무시
+    }
+    return '';
+  }
+
+  function arrayMinMax(arr) {
+    if (!arr || arr.length === 0) return { min: 0, max: 0 };
+    let min = arr[0];
+    let max = arr[0];
+    for (let i = 1; i < arr.length; i += 1) {
+      if (arr[i] < min) min = arr[i];
+      if (arr[i] > max) max = arr[i];
+    }
+    return { min, max };
+  }
+
+  function destroyChart() {
+    if (state.chart) {
+      state.chart.destroy();
+      state.chart = null;
+    }
+  }
 
   function formatKRW(val) {
     if (val == null || val <= 0) return '-';
@@ -415,15 +470,7 @@
     if (!isValidTimestamp(isoStr)) return '-';
     const d = new Date(isoStr);
 
-    const parts = new Intl.DateTimeFormat('ko-KR', {
-      timeZone: 'Asia/Seoul',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(d);
+    const parts = kstDateTimeFmt.formatToParts(d);
 
     const get = (type) => (parts.find((p) => p.type === type) || {}).value || '';
     if (compact) {
@@ -436,12 +483,7 @@
     if (!isValidTimestamp(isoStr)) return '-';
     const d = new Date(isoStr);
 
-    const parts = new Intl.DateTimeFormat('ko-KR', {
-      timeZone: 'Asia/Seoul',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(d);
+    const parts = kstDateFmt.formatToParts(d);
 
     const get = (type) => (parts.find((p) => p.type === type) || {}).value || '';
     return `${get('year')}-${get('month')}-${get('day')}`;
@@ -449,15 +491,7 @@
 
   function formatAxisTick(ms, spanMs) {
     const d = new Date(ms);
-    const parts = new Intl.DateTimeFormat('ko-KR', {
-      timeZone: 'Asia/Seoul',
-      year: '2-digit',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(d);
+    const parts = kstTickFmt.formatToParts(d);
     const get = (type) => (parts.find((p) => p.type === type) || {}).value || '';
 
     if (spanMs <= 3 * 24 * 3600 * 1000) {
@@ -934,7 +968,11 @@
   }
 
   function escapeCSVCell(val) {
-    const str = String(val ?? '');
+    let str = String(val ?? '');
+    // CSV 수식 인젝션(Formula Injection) 방어: 문자열 셀이 =, +, -, @, 탭, CR로 시작하면 선행 작은따옴표 추가
+    if (typeof val === 'string' && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
     if (/[",\r\n]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }
@@ -977,12 +1015,7 @@
   }
 
   function getTodayStamp() {
-    const parts = new Intl.DateTimeFormat('ko-KR', {
-      timeZone: 'Asia/Seoul',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(new Date());
+    const parts = kstDateFmt.formatToParts(new Date());
     const get = (type) => (parts.find((p) => p.type === type) || {}).value || '';
     return `${get('year')}${get('month')}${get('day')}`;
   }
@@ -1638,8 +1671,14 @@
       return;
     }
 
+    if (state.searchTimer) {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = null;
+    }
+
     if (reauth) {
       state.isReauthMode = true;
+      stopCollectPolling();
       stopAutoRefresh();
       els.loginOverlay.classList.add('is-reauth');
       if (els.loginSubtitle) {
@@ -2421,7 +2460,7 @@
       els.briefingBar.classList.add('hidden');
       return;
     }
-    const base = state.watchedBriefingProducts || [];
+    const base = (state.watchedBriefingProducts || []).filter((p) => p.is_watched);
 
     const changed24h = base.filter(isChangedWithin24h);
     const downCount = changed24h.filter((p) => !p.is_unavailable && p.price_change < 0).length;
@@ -2784,6 +2823,7 @@
       if (err.name === 'AbortError') return;
       if (err.status !== 401) {
         state.selectedHistory = null;
+        destroyChart();
         els.detailEmpty.classList.add('hidden');
         els.detailContent.classList.add('hidden');
         els.detailErrorMsg.textContent = err.message || '잠시 후 다시 시도해 주세요.';
@@ -3122,8 +3162,9 @@
 
         const checkCell = `<td class="col-check col-sticky-check" data-check-wrap-id="${escapeHtml(p.product_id)}" title="선택 (Shift+클릭 범위 선택)"><input type="checkbox" class="product-item-check" data-bulk-id="${escapeHtml(p.product_id)}" ${isChecked ? 'checked' : ''} aria-label="${escapeHtml(displayName)} 선택" /></td>`;
 
-        const linkHtml = p.url
-          ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="btn-inline btn-inline-primary table-ext-link" title="마켓컬리에서 보기">마켓컬리에서 보기 ↗</a>`
+        const safeUrl = sanitizeHttpUrl(p.url);
+        const linkHtml = safeUrl
+          ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn-inline btn-inline-primary table-ext-link" title="마켓컬리에서 보기">마켓컬리에서 보기 ↗</a>`
           : '';
 
         let watchBtnHtml = '';
@@ -3253,8 +3294,9 @@
               watchBtnHtml = `<button type="button" class="btn-inline btn-inline-brand table-readd-watch-btn" data-readd-id="${escapeHtml(p.product_id)}">재등록</button>`;
             }
 
-            const linkHtml = p.url
-              ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" class="btn-inline btn-inline-primary table-ext-link" title="마켓컬리에서 보기">마켓컬리에서 보기 ↗</a>`
+            const safeUrl = sanitizeHttpUrl(p.url);
+            const linkHtml = safeUrl
+              ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn-inline btn-inline-primary table-ext-link" title="마켓컬리에서 보기">마켓컬리에서 보기 ↗</a>`
               : '';
 
             const timeLabel = isValidTimestamp(p.last_changed_at) ? formatKSTDateTime(p.last_changed_at, true) : '변동 이력 없음';
@@ -3479,9 +3521,10 @@
     els.detailChecked.textContent = isValidTimestamp(p.last_checked_at) ? formatKSTDateTime(p.last_checked_at) : '수집 대기 중';
 
     applyThumbElement(els.detailThumbImg, els.detailThumbFallback, p.image_url, p.name);
-    if (p.url) {
-      els.detailThumbLink.href = p.url;
-      els.detailUrl.href = p.url;
+    const safeDetailUrl = sanitizeHttpUrl(p.url);
+    if (safeDetailUrl) {
+      els.detailThumbLink.href = safeDetailUrl;
+      els.detailUrl.href = safeDetailUrl;
       els.detailUrl.classList.remove('hidden');
       els.copyUrlBtn.classList.remove('hidden');
     } else {
@@ -3958,8 +4001,9 @@
     }
 
     const xs = points.map((pt) => pt.x);
-    let minX = xs.length > 0 ? Math.min(...xs) : Date.now() - 24 * 3600 * 1000;
-    let maxX = xs.length > 0 ? Math.max(...xs) : Date.now();
+    const xRange = arrayMinMax(xs);
+    let minX = xs.length > 0 ? xRange.min : Date.now() - 24 * 3600 * 1000;
+    let maxX = xs.length > 0 ? xRange.max : Date.now();
     if (minX === maxX) {
       minX -= 12 * 3600 * 1000;
       maxX += 12 * 3600 * 1000;
@@ -3987,8 +4031,9 @@
           inZoomPts.unshift(lastBeforeMinX);
         }
         const zPrices = inZoomPts.map((pt) => pt.effective_price);
+        const zRange = arrayMinMax(zPrices);
         const zSummary = zPrices.length > 0
-          ? ` · 최저 ${formatKRW(Math.min(...zPrices))} / 최고 ${formatKRW(Math.max(...zPrices))}`
+          ? ` · 최저 ${formatKRW(zRange.min)} / 최고 ${formatKRW(zRange.max)}`
           : '';
         els.chartZoomBadge.textContent = `확대: ${formatKSTDateTime(new Date(minX).toISOString(), true)} ~ ${formatKSTDateTime(new Date(maxX).toISOString(), true)}${zSummary}`;
         els.chartZoomBadge.classList.remove('hidden');
@@ -4061,18 +4106,16 @@
       if (!state.hiddenDatasets.has(2) && p.lowest_price > 0) yVals.push(p.lowest_price);
       if (!state.hiddenDatasets.has(3) && stats.avg_price > 0) yVals.push(stats.avg_price);
       if (yVals.length > 0) {
-        const rawMin = Math.min(...yVals);
-        const rawMax = Math.max(...yVals);
+        const yRange = arrayMinMax(yVals);
+        const rawMin = yRange.min;
+        const rawMax = yRange.max;
         const pad = Math.max(100, Math.round((rawMax - rawMin) * 0.12));
         zoomedYMin = Math.max(0, rawMin - pad);
         zoomedYMax = rawMax + pad;
       }
     }
 
-    if (state.chart) {
-      state.chart.destroy();
-      state.chart = null;
-    }
+    destroyChart();
 
     const ctx = els.chartCanvas.getContext('2d');
     const isStepped = state.chartLineMode === 'stepped';
@@ -4453,7 +4496,7 @@
         return `
           <tr tabindex="0" data-recorded-at="${escapeHtml(pt.recorded_at)}" title="클릭하면 차트에서 해당 시점을 강조 표시합니다">
             <td>${formatKSTDateTime(pt.recorded_at)}</td>
-            <td><span class="badge ${badge.cls}">${badge.text}</span></td>
+            <td><span class="badge ${badge.cls}">${escapeHtml(badge.text)}</span></td>
             <td class="num"><strong>${pt.is_unavailable ? '판매 종료' : formatKRW(pt.effective_price)}</strong></td>
             <td class="num">${pt.is_unavailable ? '-' : formatKRW(pt.price)}</td>
             <td class="num">${pt.is_unavailable ? '-' : (pt.discount_rate > 0 ? `${pt.discount_rate}%` : '-')}</td>
@@ -4923,6 +4966,7 @@
             scrollSelectedIntoView();
           } else {
             state.selectedHistory = null;
+            destroyChart();
             els.detailError.classList.add('hidden');
             els.detailContent.classList.add('hidden');
             els.detailEmpty.classList.remove('hidden');
@@ -6221,12 +6265,19 @@
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
-          if (!parsed || typeof parsed !== 'object') {
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
             throw new Error('올바른 설정 JSON 형식이 아닙니다.');
           }
           const hasPinnedArray = Array.isArray(parsed.pinnedIds);
+          if (hasPinnedArray && parsed.pinnedIds.length > 500) {
+            throw new Error('즐겨찾기 항목은 최대 500건까지 복원할 수 있습니다.');
+          }
           const desiredPinnedSet = hasPinnedArray
-            ? new Set(parsed.pinnedIds.map((id) => String(id).trim()).filter(Boolean))
+            ? new Set(
+                parsed.pinnedIds
+                  .filter((id) => typeof id === 'string' && /^\d{1,32}$/.test(id.trim()))
+                  .map((id) => id.trim())
+              )
             : null;
           const pinnedCount = desiredPinnedSet ? desiredPinnedSet.size : 0;
 
@@ -8034,6 +8085,7 @@
       if (curSelected && deletedSelectedIds.has(curSelected)) {
         state.selectedProductId = null;
         state.selectedHistory = null;
+        destroyChart();
         els.detailContent.classList.add('hidden');
         els.detailEmpty.classList.remove('hidden');
         if (state.tableDrawerOpen) {

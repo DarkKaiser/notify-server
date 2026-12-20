@@ -444,7 +444,7 @@ func (h *WatchListHandler) RunCollectionHandler(c echo.Context) error {
 			"error":      err,
 		}).Error("즉시 수집 작업 제출 실패")
 
-		return httputil.NewServiceUnavailableError("수집 작업을 시작할 수 없습니다: " + err.Error())
+		return httputil.NewServiceUnavailableError("수집 작업을 시작할 수 없습니다. 잠시 후 다시 시도해주세요")
 	}
 
 	applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{

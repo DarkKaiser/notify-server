@@ -2,7 +2,6 @@ package auth
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/darkkaiser/notify-server/internal/service/api/model/response"
@@ -33,14 +32,17 @@ var (
 		ResultCode: http.StatusUnauthorized,
 		Message:    "로그인이 필요합니다. 다시 로그인해주세요",
 	})
+
+	// ErrInvalidApplicationCredentials Application ID 또는 App Key가 유효하지 않을 때 반환하는 단일 인증 에러(401 Unauthorized)입니다.
+	ErrInvalidApplicationCredentials = echo.NewHTTPError(http.StatusUnauthorized, "인증에 실패했습니다")
 )
 
 // NewErrInvalidApplicationID 요청된 Application ID가 시스템에 등록되어 있지 않거나 식별할 수 없을 때 반환하는 인증 에러(401 Unauthorized)를 생성합니다.
-func NewErrInvalidApplicationID(id string) error {
-	return echo.NewHTTPError(http.StatusUnauthorized, fmt.Sprintf("등록되지 않은 application_id입니다 (ID: %s)", id))
+func NewErrInvalidApplicationID(_ string) error {
+	return ErrInvalidApplicationCredentials
 }
 
 // NewErrInvalidAppKey 제공된 App Key가 해당 Application ID의 인증 정보와 일치하지 않을 때 반환하는 인증 에러(401 Unauthorized)를 생성합니다.
-func NewErrInvalidAppKey(id string) error {
-	return echo.NewHTTPError(http.StatusUnauthorized, fmt.Sprintf("app_key가 유효하지 않습니다 (application_id: %s)", id))
+func NewErrInvalidAppKey(_ string) error {
+	return ErrInvalidApplicationCredentials
 }

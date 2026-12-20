@@ -108,6 +108,7 @@ func (h *DashboardAuthHandler) LoginHandler(c echo.Context) error {
 // @Success 200 {object} response.SuccessResponse "로그아웃 성공"
 // @Router /api/v1/auth/logout [post]
 func (h *DashboardAuthHandler) LogoutHandler(c echo.Context) error {
+	h.sessionManager.RevokeCookie(c)
 	h.sessionManager.ClearCookie(c)
 
 	return c.JSON(http.StatusOK, response.SuccessResponse{

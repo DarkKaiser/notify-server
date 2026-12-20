@@ -79,6 +79,12 @@ func NewAuthenticator(applicationConfigs []config.ApplicationConfig) *Authentica
 	}
 }
 
+// dummyAppKeyHash 미등록 Application ID 요청 시에도 동일한 해시·비교 연산을 수행하여 타이밍 공격을 방어하기 위한 더미 해시입니다.
+var dummyAppKeyHash = func() string {
+	h := sha256.Sum256([]byte("notify-server-dummy-app-key"))
+	return hex.EncodeToString(h[:])
+}()
+
 // Authenticate 애플리케이션 ID와 App Key를 검증하여 인증을 수행합니다.
 //
 // 인증 과정:
@@ -99,18 +105,24 @@ func (a *Authenticator) Authenticate(applicationID, appKey string) (*domain.Appl
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 
+	// 입력받은 App Key를 SHA-256으로 해시 (미등록 ID여도 동일 연산 수행으로 타이밍 차이 제거)
+	inputHash := sha256.Sum256([]byte(appKey))
+	inputHashStr := hex.EncodeToString(inputHash[:])
+
 	app, ok := a.applications[applicationID]
+	storedHash := dummyAppKeyHash
+	if ok {
+		storedHash = a.appKeyHashes[applicationID]
+	}
+
+	// Constant-Time 비교 (타이밍 공격 방어)
+	match := subtle.ConstantTimeCompare([]byte(storedHash), []byte(inputHashStr)) == 1
+
 	if !ok {
 		return nil, NewErrInvalidApplicationID(applicationID)
 	}
 
-	// 입력받은 App Key를 SHA-256으로 해시
-	inputHash := sha256.Sum256([]byte(appKey))
-	inputHashStr := hex.EncodeToString(inputHash[:])
-
-	// Constant-Time 비교 (타이밍 공격 방어)
-	storedHash := a.appKeyHashes[applicationID]
-	if subtle.ConstantTimeCompare([]byte(storedHash), []byte(inputHashStr)) != 1 {
+	if !match {
 		applog.WithComponentAndFields(component, applog.Fields{
 			"application_id": applicationID,
 			"app_title":      app.Title,

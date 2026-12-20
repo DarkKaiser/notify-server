@@ -122,8 +122,9 @@ func newNotifier(id contract.NotifierID, executor contract.TaskExecutor, args cr
 	}
 
 	// 3. 디버그 모드 설정
-	// 앱 설정에 따라 봇 API의 상세 로그 출력 여부를 결정합니다.
-	botAPI.Debug = args.AppConfig.Debug
+	// tgbotapi 라이브러리의 Debug 모드는 Bot Token이 포함된 요청 URL을 표준 로그에 평문 출력할 수 있으므로
+	// 보안상 항상 비활성화합니다.
+	botAPI.Debug = false
 
 	return newNotifierWithClient(id, &tgClient{BotAPI: botAPI}, executor, args)
 }

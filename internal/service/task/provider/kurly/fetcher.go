@@ -17,7 +17,10 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-var kurlyGoodsPathRegex = regexp.MustCompile(`^/goods/(\d+)(?:/.*)?$`)
+var (
+	kurlyGoodsPathRegex = regexp.MustCompile(`^/goods/(\d+)(?:/.*)?$`)
+	kurlyPriceRegex     = regexp.MustCompile(`^([0-9,]+)원?$`)
+)
 
 // ParseProductID 마켓컬리 상품 URL 또는 숫자 상품 코드 문자열에서 양의 정수 상품 ID를 추출합니다.
 //
@@ -295,7 +298,6 @@ func normalizeImageURL(raw string) string {
 func extractPriceDetails(productSection *goquery.Selection, targetURL string) (price, discountedPrice, discountRate int, err error) {
 	var rates []int
 	var prices []int
-	priceRegex := regexp.MustCompile(`^([0-9,]+)원?$`)
 
 	productSection.Find("span").Each(func(i int, s *goquery.Selection) {
 		text := strings.TrimSpace(s.Text())
@@ -306,7 +308,7 @@ func extractPriceDetails(productSection *goquery.Selection, targetURL string) (p
 			}
 		}
 
-		if matches := priceRegex.FindStringSubmatch(text); len(matches) == 2 {
+		if matches := kurlyPriceRegex.FindStringSubmatch(text); len(matches) == 2 {
 			priceStr := strings.ReplaceAll(matches[1], ",", "")
 			if p, err := strconv.Atoi(priceStr); err == nil && p > 0 { // 0원(총 상품금액 등) 제외
 				prices = append(prices, p)
@@ -333,6 +335,9 @@ func extractPriceDetails(productSection *goquery.Selection, targetURL string) (p
 		discountRate = 0 // 보정: 할인가만 있으면 할인율을 무시함
 	} else {
 		// 가격 요소가 2개 이상이면 첫번째가 정가, 두번째가 할인가 (DOM 상 정가가 먼저 나타남)
+		if prices[0] < prices[1] {
+			return 0, 0, 0, newErrPriceStructureInvalid(targetURL)
+		}
 		price = prices[0]
 		discountedPrice = prices[1]
 	}

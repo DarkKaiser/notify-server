@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/darkkaiser/notify-server/internal/service/task/fetcher"
 	applog "github.com/darkkaiser/notify-server/pkg/log"
 	"golang.org/x/net/html/charset"
 )
@@ -156,7 +157,7 @@ func (s *scraper) verifyJSONContentType(resp *http.Response, url string, logger 
 	// 따라서 경고 로그만 남기고 JSON 파싱을 계속 진행하여, 실제 데이터 유효성은 디코딩 단계에서 검증합니다.
 	if contentType == "" || !strings.Contains(strings.ToLower(contentType), "json") {
 		logger.WithFields(applog.Fields{
-			"url":            url,
+			"url":            fetcher.RedactURL(url),
 			"status_code":    resp.StatusCode,
 			"content_type":   contentType,
 			"content_length": resp.ContentLength,

@@ -69,6 +69,18 @@ func redactHeaders(h http.Header) http.Header {
 	return masked
 }
 
+// RedactURL URL에서 민감한 정보를 마스킹하여 안전한 문자열로 반환합니다.
+func RedactURL(rawURL string) string {
+	if rawURL == "" {
+		return ""
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "[REDACTED_INVALID_URL]"
+	}
+	return redactURL(u)
+}
+
 // redactURL URL에서 민감한 정보를 마스킹하여 안전한 문자열로 반환합니다.
 //
 // # 목적
