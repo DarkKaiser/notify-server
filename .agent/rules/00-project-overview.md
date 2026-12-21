@@ -13,12 +13,12 @@ trigger: always_on
 - **저장소**: Pure Go SQLite (`modernc.org/sqlite v1.37`, 기본 경로 `data/kurly_price_history.db`)
 - **스크래핑 / 알림 / 스케줄러**: goquery `v1.11`, `gjson`, `go-telegram-bot-api v5.5`, `robfig/cron v3` (**6필드 Cron**)
 - **대시보드 UI**: `internal/web` (`go:embed`) + 바닐라 JS + Chart.js `v4.4.8` 로컬 번들
-- **테스트 / 배포**: `testify`, `goleak`, Docker (Alpine 3.20 멀티스테이지), Jenkins
+- **테스트 / 배포**: `testify`, `goleak`, Docker (Alpine 3.20 멀티스테이지), GitHub Actions (GHCR + Docker Compose)
 
 ## 핵심 디렉토리 구조
 - `cmd/notify-server/`: 진입점(`main.go`), 설정/로거 초기화, 서비스 조립·기동 및 Graceful Shutdown
 - `internal/config/`: koanf 설정 로딩(`Load`), 유효성 검증(`validate`), 운영 권장 진단(`lint`)
-- `internal/pkg/`: 내부 공용 유틸리티 (`errors`, `idgen`, `mark`, `validator`, `version`)
+- `internal/pkg/`: 내부 공용 유틸리티 (`errors`, `mark`, `validator`, `version`)
 - `internal/service/`: 핵심 서비스 계층
   - `contract/`: 서비스 간 공유 인터페이스 및 도메인 계약 모델
   - `api/`: Echo 서버, 인증(`auth`), 미들웨어, `httputil`, 공용 모델, `v1/` 핸들러
@@ -32,7 +32,7 @@ trigger: always_on
 - `data/`, `logs/`: 런타임 SQLite DB, 스냅샷 JSON, 로테이션 로그 저장 경로 (Git 제외)
 
 ## 민감 설정 디렉토리 (`secrets/`)
-- `secrets/`는 비공개 Git 서브모듈(`.gitmodules`)로, 환경별 설정 파일(`secrets/notify-server.개발.json`, `secrets/notify-server.운영.json`)을 보관합니다.
+- `secrets/`는 비공개 Git 서브모듈(`.gitmodules`)로, 환경별 설정 파일(`secrets/notify-server.개발.json`, `secrets/notify-server.운영.json`), 운영용 `secrets/docker-compose.yml`, `secrets/NotifyAPI Application APP_KEY 생성방법.txt`를 보관합니다.
 - 로컬 실행 시 `secrets/notify-server.개발.json`이 존재하면 최우선 로드되고, 없으면 루트의 `notify-server.json`을 로드합니다. 템플릿은 `notify-server.example.json`을 참조합니다.
 
 ## 주요 실행·빌드·검증 명령어

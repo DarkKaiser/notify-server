@@ -38,7 +38,7 @@ import (
 // @description ## 주요 기능
 // @description - **알림 메시지 전송**: 외부 애플리케이션에서 텔레그램 등 등록된 알림 채널로 메시지 비동기 발송
 // @description - **마켓컬리 가격 추이 조회**: SQLite 기반 시계열 가격 변동 이력 및 KPI 요약 조회 (웹 대시보드: `/dashboard/kurly`)
-// @description - **감시 대상 관리 및 즉시 수집**: 상품 URL/코드 즉시 검증, 감시 등록·중지/재개·제거, 단건 실시간 갱신, 태그/즐겨찾기 설정 및 백그라운드 전체 수집 실행
+// @description - **감시 대상 관리 및 즉시 수집**: 상품 URL/코드 즉시 검증, 감시 등록·중지/재개·제거, 단건 실시간 갱신, 즐겨찾기(`is_pinned`) 설정 및 백그라운드 전체 수집 실행
 // @description - **시스템 모니터링**: 헬스체크(`/health`) 및 빌드 버전 정보(`/version`) 조회
 // @description
 // @description ## 인증 방법
@@ -55,7 +55,7 @@ import (
 // @description > 이후 `/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me` 엔드포인트를 별도 헤더 없이 바로 테스트할 수 있습니다.
 // @description
 // @description ## 공통 정책
-// @description - **Rate Limit**: IP당 초당 20회, 버스트 40회 (초과 시 `429 Too Many Requests`, `Retry-After: 1`)
+// @description - **Rate Limit**: 전역 IP당 초당 20회·버스트 40회, 로그인(`POST /api/v1/auth/login`) IP당 분당 10회·버스트 10회 (초과 시 `429 Too Many Requests`, `Retry-After: 1`)
 // @description - **요청 본문 제한**: 최대 `128KB` (초과 시 `413 Request Entity Too Large`)
 
 // @contact.name DarkKaiser

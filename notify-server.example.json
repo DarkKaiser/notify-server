@@ -131,7 +131,9 @@
       "tls_server": false,
       "tls_cert_file": "",
       "tls_key_file": "",
-      "listen_port": 2443
+      "listen_port": 2443,
+      "trusted_proxies": [],
+      "secure_cookie": false
     },
     "cors": {
       "allow_origins": [

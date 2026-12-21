@@ -74,7 +74,8 @@ func New(healthChecker contract.NotificationHealthChecker, buildInfo version.Inf
 // @Description - dependencies: 외부 의존성별 상태 (notification_service 등)
 // @Tags System
 // @Produce json
-// @Success 200 {object} system.HealthResponse "헬스체크 결과"
+// @Success 200 {object} system.HealthResponse "정상 상태"
+// @Failure 503 {object} system.HealthResponse "외부 의존성 비정상"
 // @Router /health [get]
 func (h *Handler) HealthCheckHandler(c echo.Context) error {
 	applog.WithComponentAndFields(component, applog.Fields{
@@ -126,7 +127,7 @@ func (h *Handler) HealthCheckHandler(c echo.Context) error {
 
 // VersionHandler godoc
 // @Summary 서버 버전 정보
-// @Description 서버의 버전(Git 태그 또는 커밋 기반), 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.
+// @Description 서버의 버전(Git 태그 또는 커밋 기반), 빌드 날짜, 빌드 번호, Go 버전(`debug: true` 모드에서만 반환)을 반환합니다.
 // @Description 디버깅 및 배포 버전 확인에 사용됩니다.
 // @Tags System
 // @Produce json

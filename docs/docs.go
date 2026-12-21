@@ -84,6 +84,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "429": {
+                        "description": "요청 속도 제한 초과 (IP당 분당 10회, 버스트 10)",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "서버 내부 오류 (세션 발급 실패)",
                         "schema": {
@@ -101,7 +107,7 @@ const docTemplate = `{
         },
         "/api/v1/auth/logout": {
             "post": {
-                "description": "브라우저의 대시보드 세션 쿠키(` + "`" + `notify_dashboard_session` + "`" + `)를 즉시 만료시킵니다.",
+                "description": "브라우저의 대시보드 세션 쿠키(` + "`" + `notify_dashboard_session` + "`" + `)를 즉시 만료시키고, 서버 측 인메모리 폐기 목록에 등록해 재사용을 차단합니다.",
                 "produces": [
                     "application/json"
                 ],
@@ -1179,7 +1185,13 @@ const docTemplate = `{
                 "summary": "서버 헬스체크",
                 "responses": {
                     "200": {
-                        "description": "헬스체크 결과",
+                        "description": "정상 상태",
+                        "schema": {
+                            "$ref": "#/definitions/system.HealthResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "외부 의존성 비정상",
                         "schema": {
                             "$ref": "#/definitions/system.HealthResponse"
                         }
@@ -1189,7 +1201,7 @@ const docTemplate = `{
         },
         "/version": {
             "get": {
-                "description": "서버의 버전(Git 태그 또는 커밋 기반), 빌드 날짜, 빌드 번호, Go 버전을 반환합니다.\n디버깅 및 배포 버전 확인에 사용됩니다.",
+                "description": "서버의 버전(Git 태그 또는 커밋 기반), 빌드 날짜, 빌드 번호, Go 버전(` + "`" + `debug: true` + "`" + ` 모드에서만 반환)을 반환합니다.\n디버깅 및 배포 버전 확인에 사용됩니다.",
                 "produces": [
                     "application/json"
                 ],
@@ -1987,7 +1999,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{"https", "http"},
 	Title:            "Notify Server API",
-	Description:      "웹 페이지 스크래핑을 통해 정보를 수집하고, 텔레그램 등의 메신저로 알림을 전송하는 서버의 REST API입니다.\n\n## 주요 기능\n- **알림 메시지 전송**: 외부 애플리케이션에서 텔레그램 등 등록된 알림 채널로 메시지 비동기 발송\n- **마켓컬리 가격 추이 조회**: SQLite 기반 시계열 가격 변동 이력 및 KPI 요약 조회 (웹 대시보드: `/dashboard/kurly`)\n- **감시 대상 관리 및 즉시 수집**: 상품 URL/코드 즉시 검증, 감시 등록·중지/재개·제거, 단건 실시간 갱신, 태그/즐겨찾기 설정 및 백그라운드 전체 수집 실행\n- **시스템 모니터링**: 헬스체크(`/health`) 및 빌드 버전 정보(`/version`) 조회\n\n## 인증 방법\n### 1. 외부 알림 발송 API (`/api/v1/notifications`, `/api/v1/notice/message`)\n설정 파일(`notify-server.json`)의 `notify_api.applications`에 등록된 애플리케이션의 `X-Application-Id` 및 `X-App-Key` 헤더를 전달합니다.\n(하위 호환성을 위해 `app_key` 쿼리 파라미터 및 요청 본문의 `application_id` 폴백도 지원합니다.)\n\n### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/auth/me`, `/api/v1/price-history/*`, `/api/v1/watch-list/*`)\n설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면\n서버가 HMAC-SHA256으로 서명된 `HttpOnly; SameSite=Strict` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.\n비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.\n\n> **Swagger UI 테스트 팁**: 먼저 `POST /api/v1/auth/login`을 실행하면 브라우저에 세션 쿠키가 자동 저장되어,\n> 이후 `/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me` 엔드포인트를 별도 헤더 없이 바로 테스트할 수 있습니다.\n\n## 공통 정책\n- **Rate Limit**: IP당 초당 20회, 버스트 40회 (초과 시 `429 Too Many Requests`, `Retry-After: 1`)\n- **요청 본문 제한**: 최대 `128KB` (초과 시 `413 Request Entity Too Large`)",
+	Description:      "웹 페이지 스크래핑을 통해 정보를 수집하고, 텔레그램 등의 메신저로 알림을 전송하는 서버의 REST API입니다.\n\n## 주요 기능\n- **알림 메시지 전송**: 외부 애플리케이션에서 텔레그램 등 등록된 알림 채널로 메시지 비동기 발송\n- **마켓컬리 가격 추이 조회**: SQLite 기반 시계열 가격 변동 이력 및 KPI 요약 조회 (웹 대시보드: `/dashboard/kurly`)\n- **감시 대상 관리 및 즉시 수집**: 상품 URL/코드 즉시 검증, 감시 등록·중지/재개·제거, 단건 실시간 갱신, 즐겨찾기(`is_pinned`) 설정 및 백그라운드 전체 수집 실행\n- **시스템 모니터링**: 헬스체크(`/health`) 및 빌드 버전 정보(`/version`) 조회\n\n## 인증 방법\n### 1. 외부 알림 발송 API (`/api/v1/notifications`, `/api/v1/notice/message`)\n설정 파일(`notify-server.json`)의 `notify_api.applications`에 등록된 애플리케이션의 `X-Application-Id` 및 `X-App-Key` 헤더를 전달합니다.\n(하위 호환성을 위해 `app_key` 쿼리 파라미터 및 요청 본문의 `application_id` 폴백도 지원합니다.)\n\n### 2. 웹 대시보드 및 가격 이력/감시 목록 API (`/api/v1/auth/me`, `/api/v1/price-history/*`, `/api/v1/watch-list/*`)\n설정 파일의 `notify_api.dashboard`(`username`, `password`) 계정으로 `POST /api/v1/auth/login`을 호출하면\n서버가 HMAC-SHA256으로 서명된 `HttpOnly; SameSite=Strict` 세션 쿠키(`notify_dashboard_session`, 7일 유효)를 발급합니다.\n비밀번호는 평문과 bcrypt 해시(`$2a$`, `$2b$`, `$2y$`)를 모두 지원합니다.\n\n> **Swagger UI 테스트 팁**: 먼저 `POST /api/v1/auth/login`을 실행하면 브라우저에 세션 쿠키가 자동 저장되어,\n> 이후 `/api/v1/price-history/*`, `/api/v1/watch-list/*`, `/api/v1/auth/me` 엔드포인트를 별도 헤더 없이 바로 테스트할 수 있습니다.\n\n## 공통 정책\n- **Rate Limit**: 전역 IP당 초당 20회·버스트 40회, 로그인(`POST /api/v1/auth/login`) IP당 분당 10회·버스트 10회 (초과 시 `429 Too Many Requests`, `Retry-After: 1`)\n- **요청 본문 제한**: 최대 `128KB` (초과 시 `413 Request Entity Too Large`)",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

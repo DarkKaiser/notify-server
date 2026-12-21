@@ -56,6 +56,7 @@ func NewDashboardAuthHandler(dashboardAuth *auth.DashboardAuthenticator, session
 // @Failure 400 {object} response.ErrorResponse "잘못된 요청 (아이디/비밀번호 누락 또는 JSON 오류)"
 // @Failure 401 {object} response.ErrorResponse "아이디 또는 비밀번호 불일치"
 // @Failure 415 {object} response.ErrorResponse "지원하지 않는 Content-Type (application/json 필요)"
+// @Failure 429 {object} response.ErrorResponse "요청 속도 제한 초과 (IP당 분당 10회, 버스트 10)"
 // @Failure 500 {object} response.ErrorResponse "서버 내부 오류 (세션 발급 실패)"
 // @Failure 503 {object} response.ErrorResponse "대시보드 계정 미설정"
 // @Router /api/v1/auth/login [post]
@@ -102,7 +103,7 @@ func (h *DashboardAuthHandler) LoginHandler(c echo.Context) error {
 
 // LogoutHandler godoc
 // @Summary 대시보드 로그아웃
-// @Description 브라우저의 대시보드 세션 쿠키(`notify_dashboard_session`)를 즉시 만료시킵니다.
+// @Description 브라우저의 대시보드 세션 쿠키(`notify_dashboard_session`)를 즉시 만료시키고, 서버 측 인메모리 폐기 목록에 등록해 재사용을 차단합니다.
 // @Tags Dashboard Auth
 // @Produce json
 // @Success 200 {object} response.SuccessResponse "로그아웃 성공"

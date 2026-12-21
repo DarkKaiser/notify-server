@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Go-1.24+-00ADD8?style=flat&logo=Go&logoColor=white" />
   <img src="https://img.shields.io/badge/Docker-Enabled-2496ED?style=flat&logo=Docker&logoColor=white">
-  <img src="https://img.shields.io/badge/Jenkins-CI%2FCD-D24939?style=flat&logo=Jenkins&logoColor=white">
+  <img src="https://img.shields.io/badge/GitHub%20Actions-CI%2FCD-2088FF?style=flat&logo=GitHub-Actions&logoColor=white">
   <img src="https://img.shields.io/badge/Alpine-3.20-0D597F?style=flat&logo=Alpine-Linux&logoColor=white">
   <a href="LICENSE">
     <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" target="_blank" />
@@ -44,9 +44,9 @@
 
 ### 가격 추이 웹 대시보드
 
-- **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`) 기반 계단형 가격 추이 그래프(`7d`~`all`), 드래그 확대, 판매 종료 음영, 다중 상품(`2~4개`) 비교 및 `상세`/`표`/`피드` 3종 보기 제공
+- **시계열 가격 변동 시각화**: Pure Go SQLite(`data/kurly_price_history.db`) 기반 곡선/계단형 가격 추이 그래프(`7d`~`all`), 드래그 확대, 판매 종료 음영, 다중 상품(`2~5개`) 비교(`원화 ₩` / `변동률 %`) 및 `상세`/`표`/`피드` 3종 보기 제공
 - **실제 변동 시각 분리 추적**: 일별 기준점(`heartbeat`)과 실제 가격·상태 변동(`change`)을 분리 추적(`last_changed_at`)해 최근 변동순 정렬과 변동 일시를 정확하게 표시
-- **감시 대상 관리 및 즉시 수집**: 웹 대시보드(`/dashboard/kurly`)에서 단건·일괄 상품 등록, 단건·일괄 실시간 가격 갱신, 감시 중지/재개/제거, 커스텀 태그·즐겨찾기 설정, 백그라운드 즉시 수집 실행 및 CSV/PNG/JSON 내보내기 지원
+- **감시 대상 관리 및 즉시 수집**: 웹 대시보드(`/dashboard/kurly`)에서 단건·일괄 상품 등록, 단건·일괄 실시간 가격 갱신, 감시 중지/재개/제거, 즐겨찾기(`is_pinned`) 설정, 백그라운드 즉시 수집 실행, 자동 갱신 주기(`수동`/`1분`/`5분`) 및 CSV/PNG/JSON 내보내기 지원
 - **단일 바이너리 내장 & 세션 인증**: `go:embed` + Chart.js v4.4.8 로컬 번들로 별도 프론트엔드 서버 없이 동작하며, `bcrypt` 지원 로그인 및 7일 유효 HMAC-SHA256 `HttpOnly; SameSite=Strict` 세션 쿠키로 보호
 
 자세한 대시보드 기능과 SQLite 저장 정책은 [DASHBOARD.md](docs/DASHBOARD.md)를 참조하세요.
@@ -94,7 +94,7 @@ graph TD
 | 로깅          | Logrus + Lumberjack (로테이션)          | v1.9+       |
 | 문서화        | Swagger (Swaggo)                        | v1.16+      |
 | 컨테이너      | Docker                                  | Alpine 3.20 |
-| CI/CD         | Jenkins                                 | Latest      |
+| CI/CD         | GitHub Actions (GHCR + SSH)             | Latest      |
 
 ## 시작하기
 
@@ -107,7 +107,7 @@ graph TD
 
 ### 저장소 클론 및 비밀 설정 준비
 
-`secrets/` 디렉터리는 환경별 설정 파일(`notify-server.개발.json`, `notify-server.운영.json`)을 관리하는 비공개 Git 서브모듈(`.gitmodules`)입니다.
+`secrets/` 디렉터리는 환경별 설정 파일(`notify-server.개발.json`, `notify-server.운영.json`), 운영용 `docker-compose.yml`, `NotifyAPI Application APP_KEY 생성방법.txt`를 관리하는 비공개 Git 서브모듈(`.gitmodules`)입니다.
 
 ```bash
 # 서브모듈을 포함해 클론
@@ -118,30 +118,41 @@ git submodule update --init --recursive
 ```
 
 > **서브모듈 접근 권한이 없는 새 환경**:
-> - **Docker 빌드**: [설정 가이드](#설정-가이드) 및 [`notify-server.example.json`](notify-server.example.json)을 참고해 `secrets/notify-server.운영.json` 파일을 직접 배치한 뒤 `docker build`를 실행하세요. (`Dockerfile`이 해당 파일을 이미지에 복사합니다.)
+> - **Docker 실행**: [`notify-server.example.json`](notify-server.example.json)을 참고해 호스트 볼륨 경로(`/usr/local/docker/notify-server/notify-server.json`)에 운영 설정 파일을 직접 배치하세요. (`Dockerfile`은 설정 파일을 이미지에 복사하지 않으며, 기동 시 `docker-entrypoint.sh`가 볼륨 내 `notify-server.json` 존재 여부와 JSON 유효성을 검증합니다.)
 > - **로컬 실행**: `secrets/notify-server.개발.json` 대신 [`notify-server.example.json`](notify-server.example.json)을 프로젝트 루트의 `notify-server.json`으로 복사해 수정해도 동일하게 로드됩니다.
 
 ### Docker로 실행
 
-#### 1. 이미지 빌드
+#### 1. 이미지 빌드 (로컬 빌드 시)
 
 ```bash
-docker build -t darkkaiser/notify-server .
+docker build -t ghcr.io/darkkaiser/notify-server:latest .
 ```
 
-#### 2. 컨테이너 실행
+#### 2. 컨테이너 실행 (`docker compose` 권장)
+
+호스트 `/usr/local/docker/notify-server/` 경로에 `notify-server.json`과 `secrets/docker-compose.yml`을 배치한 뒤 실행합니다.
+
+```bash
+cd /usr/local/docker/notify-server
+docker compose pull
+docker compose up -d --remove-orphans
+```
+
+또는 직접 `docker run`으로 실행할 수 있습니다.
 
 ```bash
 docker stop notify-server || true
 docker rm notify-server || true
 
 docker run -d --name notify-server \
+  --stop-timeout 75 \
   -e TZ=Asia/Seoul \
   -v /usr/local/docker/notify-server:/usr/local/app \
   -v /usr/local/docker/nginx-proxy-manager/letsencrypt:/etc/letsencrypt:ro \
   -p 2443:2443 \
   --restart="always" \
-  darkkaiser/notify-server:latest
+  ghcr.io/darkkaiser/notify-server:latest
 ```
 
 > **참고**:
@@ -257,16 +268,18 @@ go run ./cmd/notify-server
 | `tasks`                         | 실행할 작업 목록                                           | 아니오                |
 | `notify_api.ws.listen_port`     | API 서버 포트 (기본값: `8080`)                             | 아니오                |
 | `notify_api.ws.tls_server`      | HTTPS 사용 여부                                            | 아니오                |
-| `notify_api.ws.tls_cert_file`   | TLS 인증서 파일 경로                                       | HTTPS 사용 시 예      |
-| `notify_api.ws.tls_key_file`    | TLS 키 파일 경로                                           | HTTPS 사용 시 예      |
-| `notify_api.cors.allow_origins` | CORS 허용 도메인 목록 (`*` 단독 또는 명시적 Origin 목록)   | 예                    |
-| `notify_api.dashboard.username` | 웹 대시보드 로그인 아이디 (`password`와 쌍으로 설정)       | 대시보드 사용 시      |
-| `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원) | 대시보드 사용 시      |
-| `notify_api.applications`       | 외부 알림 API 접근 허용 애플리케이션 목록                  | 외부 알림 API 사용 시 |
+| `notify_api.ws.tls_cert_file`   | TLS 인증서 파일 경로                                                              | HTTPS 사용 시 예      |
+| `notify_api.ws.tls_key_file`    | TLS 키 파일 경로                                                                  | HTTPS 사용 시 예      |
+| `notify_api.ws.trusted_proxies` | `X-Forwarded-For` 헤더를 신뢰할 리버스 프록시 IP/CIDR 목록 (미설정 시 직접 연결 IP만 신뢰) | 아니오                |
+| `notify_api.ws.secure_cookie`   | 대시보드 세션 쿠키 `Secure` 속성 명시적 제어 (미설정 시 `tls_server` 값 따름)     | 아니오                |
+| `notify_api.cors.allow_origins` | CORS 허용 도메인 목록 (`*` 단독 또는 명시적 Origin 목록)                          | 예                    |
+| `notify_api.dashboard.username` | 웹 대시보드 로그인 아이디 (`password`와 쌍으로 설정)                              | 대시보드 사용 시      |
+| `notify_api.dashboard.password` | 웹 대시보드 로그인 비밀번호 (평문 또는 `bcrypt` 해시 지원)                        | 대시보드 사용 시      |
+| `notify_api.applications`       | 외부 알림 API 접근 허용 애플리케이션 목록                                         | 외부 알림 API 사용 시 |
 
 > **대시보드 계정 보안, 키 생성 및 환경변수 오버라이드**:
 > - `notify_api.dashboard.password`에는 `bcrypt` 해시(`$2a$`, `$2b$`, `$2y$`) 저장을 권장합니다. (예: `htpasswd -bnBC 10 "" "your-password" | tr -d ':\n'`)
-> - `notify_api.applications[].app_key`는 충분한 엔트로피의 랜덤 문자열 사용을 권장합니다. (예: `openssl rand -hex 32`)
+> - `notify_api.applications[].app_key`는 충분한 엔트로피의 랜덤 문자열 사용을 권장합니다. (예: `openssl rand -base64 32`)
 > - 모든 JSON 설정 키는 `NOTIFY_` 접두사와 이중 언더스코어(`__`) 계층 구분자를 사용한 환경변수로 덮어쓸 수 있습니다. (예: `NOTIFY_HTTP_RETRY__MAX_RETRIES`, `NOTIFY_NOTIFY_API__DASHBOARD__USERNAME`, `NOTIFY_NOTIFY_API__DASHBOARD__PASSWORD`)
 
 자세한 Task 설정은 [TASKS.md](docs/TASKS.md)를 참조하세요.
@@ -401,21 +414,21 @@ func main() {
 
 - **웹 대시보드 (마켓컬리)**: `https://api.darkkaiser.com/dashboard/kurly` (`/`·`/dashboard` 접근 시 자동 리다이렉트, 상세 가이드: [DASHBOARD.md](docs/DASHBOARD.md))
 - **Task 및 텔레그램 명령어 가이드**: [TASKS.md](docs/TASKS.md)
-- **Swagger UI**: `https://api.darkkaiser.com/swagger/index.html` (로컬: `http://localhost:2443/swagger/index.html`)
-- **Health Check**: `https://api.darkkaiser.com/health`
-- **Version Info**: `https://api.darkkaiser.com/version`
+- **Swagger UI**: `http://localhost:2443/swagger/index.html` (`debug: true` 모드에서만 활성화됩니다. 운영 환경(`debug: false`)에서는 API 스펙 노출 방지를 위해 등록되지 않습니다.)
+- **Health Check**: `https://api.darkkaiser.com/health` (의존성 비정상 시 HTTP `503 Service Unavailable`)
+- **Version Info**: `https://api.darkkaiser.com/version` (`go_version`은 `debug: true` 모드에서만 반환)
 
 ### 주요 엔드포인트
 
 | 엔드포인트                                           | 메서드 | 설명                                                              | 인증 필요        |
 | ---------------------------------------------------- | ------ | ----------------------------------------------------------------- | ---------------- |
 | `/dashboard/kurly`                                   | GET    | 마켓컬리 가격 추이 웹 대시보드 UI (`/`·`/dashboard` 리다이렉트)   | 페이지 내 로그인 |
-| `/health`                                            | GET    | 서버 상태 확인 (uptime, 의존성 상태)                              | 아니오           |
-| `/version`                                           | GET    | 빌드 정보 확인 (애플리케이션 버전, 빌드 날짜, 빌드 번호, Go 버전) | 아니오           |
+| `/health`                                            | GET    | 서버 상태 확인 (uptime, 의존성 상태, 비정상 시 `503`)             | 아니오           |
+| `/version`                                           | GET    | 빌드 정보 확인 (버전, 빌드 날짜, 빌드 번호, `debug: true` 시 Go 버전) | 아니오           |
 | `/api/v1/notifications`                              | POST   | 알림 메시지 게시 (권장)                                           | 예 (App Key)     |
 | `/api/v1/notice/message`                             | POST   | 알림 메시지 전송 (레거시, 하위 호환성 유지)                       | 예 (App Key)     |
-| `/api/v1/auth/login`                                 | POST   | 대시보드 로그인 (`HttpOnly` 서명 세션 쿠키 발급, 7일 유효)        | 아니오           |
-| `/api/v1/auth/logout`                                | POST   | 대시보드 로그아웃 (세션 쿠키 만료)                                | 아니오           |
+| `/api/v1/auth/login`                                 | POST   | 대시보드 로그인 (`HttpOnly` 서명 세션 쿠키 발급, 7일 유효, IP당 분당 10회 제한) | 아니오           |
+| `/api/v1/auth/logout`                                | POST   | 대시보드 로그아웃 (세션 쿠키 만료 및 서버 측 인메모리 폐기 등록)  | 아니오           |
 | `/api/v1/auth/me`                                    | GET    | 현재 로그인된 대시보드 세션 사용자 확인                           | 예 (세션 쿠키)   |
 | `/api/v1/price-history/:task_id/products`            | GET    | 대시보드 요약 KPI 및 필터·검색·정렬된 상품 목록 조회              | 예 (세션 쿠키)   |
 | `/api/v1/price-history/:task_id/products/:product_id` | GET   | 특정 상품의 상세 정보·기간 통계·시계열 가격 변동 이력 조회        | 예 (세션 쿠키)   |
@@ -423,13 +436,13 @@ func main() {
 | `/api/v1/watch-list/:task_id/products`               | POST   | 마켓컬리 상품 즉시 검증 후 감시 대상 등록 및 초기 이력 기록       | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products/:product_id/refresh` | POST | 특정 상품 실시간 가격 확인 및 DB 이력 즉시 반영                 | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | PATCH  | 특정 상품 감시 중지(`false`) / 감시 재개(`true`) 토글             | 예 (세션 쿠키)   |
-| `/api/v1/watch-list/:task_id/products/:product_id/preferences` | PATCH | 상품별 커스텀 태그(`tags`), 즐겨찾기(`is_pinned`) 저장 | 예 (세션 쿠키) |
+| `/api/v1/watch-list/:task_id/products/:product_id/preferences` | PATCH | 상품별 즐겨찾기(`is_pinned`) 저장 | 예 (세션 쿠키) |
 | `/api/v1/watch-list/:task_id/products/:product_id`   | DELETE | 감시 대상 제거 (`delete_history=true` 시 과거 이력 완전 삭제)     | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/run`                    | POST   | 가격 수집 작업 즉시 백그라운드 실행                               | 예 (세션 쿠키)   |
 | `/api/v1/watch-list/:task_id/status`                 | GET    | 가격 수집 작업 실행 여부 및 최근 완료 결과·실패 항목 조회         | 예 (세션 쿠키)   |
 
 > **HTTP 보호 정책 및 공통 제한**:
-> - **Rate Limit**: IP당 초당 20회, 버스트 40회 (초과 시 `429 Too Many Requests` 및 `Retry-After: 1` 반환)
+> - **Rate Limit**: 전역 IP당 초당 20회·버스트 40회, 로그인(`POST /api/v1/auth/login`) IP당 분당 10회·버스트 10회 (초과 시 `429 Too Many Requests` 및 `Retry-After: 1` 반환)
 > - **요청 본문 제한**: 최대 `128KB` (초과 시 `413 Request Entity Too Large`)
 > - **서버 타임아웃**: Read `30s` / ReadHeader `10s` / Write `65s` / Idle `120s`
 
@@ -447,7 +460,6 @@ notify-server/
 │   ├── config/                # 환경설정 로드·검증·마스킹
 │   ├── pkg/                   # 내부 공통 패키지
 │   │   ├── errors/            # 타입 기반 애플리케이션 에러 처리
-│   │   ├── idgen/             # 고유 식별자 생성 유틸리티
 │   │   ├── mark/              # 마크다운·HTML 텍스트 유틸리티
 │   │   ├── validator/         # 구조체 유효성 검증 및 한국어 메시지 번역
 │   │   └── version/           # 빌드 메타데이터(Git 커밋, 빌드 일시 등)
@@ -477,7 +489,7 @@ notify-server/
 │   └── validation/            # CORS Origin 및 파일/디렉터리 경로 검증
 ├── data/                      # 런타임 데이터 (스냅샷 JSON, kurly_price_history.db, Git 제외)
 ├── logs/                      # 로그 파일 저장소 (Git 제외)
-├── secrets/                   # 환경별 설정 파일 비공개 Git 서브모듈 (개발/운영 JSON)
+├── secrets/                   # 비공개 Git 서브모듈 (개발/운영 JSON, docker-compose.yml, APP_KEY 메모)
 ├── Makefile                   # 코드 생성·린트·테스트·빌드 자동화 타겟
 └── Dockerfile                 # 멀티스테이지 Docker 빌드 설정 (CGO_ENABLED=0)
 ```
@@ -569,19 +581,19 @@ docker build -t darkkaiser/notify-server:1.0.0 .
 
 ## CI/CD
 
-Jenkins를 통한 자동화된 빌드 및 배포 파이프라인이 구축되어 있습니다.
+GitHub Actions(`.github/workflows/deploy.yml`)를 통한 자동화된 빌드·푸시(GHCR) 및 라즈베리파이 SSH 배포 파이프라인이 구축되어 있습니다.
 
 ### 파이프라인 단계
 
-| 단계               | 설명                    | 주요 작업                                        |
-| ------------------ | ----------------------- | ------------------------------------------------ |
-| 환경 검증          | 필수 환경 변수 확인     | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`         |
-| 소스 체크아웃      | Git 소스 코드 체크아웃  | 서브모듈 포함 (`master` 브랜치)                  |
-| 테스트 & 품질 검사 | 테스트 및 커버리지 수집 | `Dockerfile` `builder` 타겟, `coverage.out` 아카이빙 |
-| 이미지 빌드        | Docker 이미지 빌드      | `latest`, `{APP_VERSION}` 태그 (`git describe`)  |
-| 컨테이너 배포      | 새 컨테이너 실행        | 기존 컨테이너 안전 교체                          |
-| 이미지 정리        | 오래된 이미지 삭제      | dangling 제거 및 최근 5개 버전만 유지            |
-| 알림 전송          | 빌드 결과 알림          | Telegram 메시지 전송                             |
+| 단계               | 설명                    | 주요 작업                                                                 |
+| ------------------ | ----------------------- | ------------------------------------------------------------------------- |
+| 환경 검증          | 필수 Secret 확인        | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`                                  |
+| 소스 체크아웃      | Git 소스 코드 체크아웃  | `master` 브랜치 (`fetch-depth: 0`, 서브모듈 불필요)                       |
+| 테스트 & 품질 검사 | 코드 생성·테스트·커버리지 | `Dockerfile` `tester` 타겟 (`linux/arm64`), `coverage-out-{run_number}` 아티팩트 30일 보관 |
+| 이미지 빌드 & 푸시 | ARM64 이미지 빌드·푸시  | `ghcr.io/darkkaiser/notify-server:latest`, `:{APP_VERSION}` 태그          |
+| SSH 원격 배포      | 라즈베리파이 컨테이너 교체 | `SSH_HOST`/`SSH_PORT`/`SSH_USER`/`SSH_KEY` 접속 후 `docker compose pull && docker compose up -d --remove-orphans` |
+| 헬스체크 & 정리    | 기동 검증 및 이미지 정리 | `/health` 최대 15회 확인, 실패 시 로그 출력, `docker image prune -f`     |
+| 알림 전송          | 빌드/배포 결과 알림     | 실패(빌드/배포) 및 배포 성공 시 Telegram 메시지 전송                      |
 
 ### 빌드 메타데이터
 
@@ -593,7 +605,7 @@ Jenkins를 통한 자동화된 빌드 및 배포 파이프라인이 구축되어
 | `GIT_COMMIT_HASH` | Git 커밋 해시 (short)       | `abc1234`              |
 | `GIT_TREE_STATE`  | Git 작업 트리 상태          | `clean` / `dirty`      |
 | `BUILD_DATE`      | 빌드 시간 (UTC)             | `2025-12-01T14:00:00Z` |
-| `BUILD_NUMBER`    | Jenkins 빌드 번호           | `100`                  |
+| `BUILD_NUMBER`    | GitHub Actions 실행 번호    | `100`                  |
 
 ### 버전 관리
 
@@ -606,16 +618,13 @@ Jenkins를 통한 자동화된 빌드 및 배포 파이프라인이 구축되어
 
 ### 롤백
 
+`/usr/local/docker/notify-server/docker-compose.yml`의 이미지 태그를 이전 버전으로 변경한 뒤 재기동합니다.
+
 ```bash
-docker stop notify-server || true
-docker rm notify-server || true
-docker run -d --name notify-server \
-  -e TZ=Asia/Seoul \
-  -v /usr/local/docker/notify-server:/usr/local/app \
-  -v /usr/local/docker/nginx-proxy-manager/letsencrypt:/etc/letsencrypt:ro \
-  -p 2443:2443 \
-  --restart="always" \
-  darkkaiser/notify-server:<이전-버전-태그>
+cd /usr/local/docker/notify-server
+# docker-compose.yml 내 image를 ghcr.io/darkkaiser/notify-server:<이전-버전-태그> 로 변경
+docker compose pull
+docker compose up -d --remove-orphans
 ```
 
 ### 로그 확인

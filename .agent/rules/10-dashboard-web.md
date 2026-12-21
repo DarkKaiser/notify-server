@@ -15,7 +15,7 @@ globs: "internal/web/static/**"
 - `js/app.js`는 최상위 IIFE(`(() => { 'use strict'; ... })()`)와 단일 중앙 `state` 객체로 동작하며 전역 스코프 오염을 피합니다.
 - 비동기 목록·상세·수집 조회 요청은 중복 응답 경합을 막기 위해 기존 `AbortController` 필드(`productsAbort`, `detailAbort`, `liveCheckAbort`, `compareAbort`, `collectStatusAbort` 등) 패턴을 따릅니다.
 - 사용자 화면 설정(`localStorage`) 키는 `notify_dashboard_*` 접두사 규칙을 유지하고, 유효성 집합(`VALID_*` `Set`)으로 검증한 뒤 반영합니다.
-- 동적 문자열(상품명, 태그, 에러 메시지 등)을 DOM에 렌더링할 때 XSS 방지를 위해 `textContent` 또는 기존 HTML 이스케이프 헬퍼를 사용합니다.
+- 동적 문자열(상품명, 에러 메시지 등)을 DOM에 렌더링할 때 XSS 방지를 위해 `textContent` 또는 기존 HTML 이스케이프 헬퍼를 사용합니다.
 
 ## 인증 및 API 연동
 - 대시보드 API(`/api/v1/auth/*`, `/api/v1/price-history/*`, `/api/v1/watch-list/*`)는 `HttpOnly; SameSite=Strict` 세션 쿠키(`notify_dashboard_session`)로 인증합니다. 토큰을 `localStorage`에 저장하거나 커스텀 인증 헤더로 우회하지 않습니다.
