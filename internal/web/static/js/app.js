@@ -1917,6 +1917,21 @@
     }
   }
 
+  function clearClientSubFilters(options = {}) {
+    state.pinnedOnly = false;
+    if (!options.keepChangedAndDir) {
+      state.changed24h = false;
+      state.priceDir = '';
+    }
+    state.minDiscOnly = false;
+    state.nearLowOnly = false;
+    state.staleOnly = false;
+    state.unavailableSub = 'all';
+    state.unwatchedSub = 'all';
+    state.clientSort = { key: '', dir: '' };
+    if (state.bulkOnly) state.bulkOnly = false;
+  }
+
   function hasActiveFilters() {
     return (
       state.status !== 'watched' ||
@@ -2657,7 +2672,14 @@
   }
 
   function getActiveBriefingMode() {
-    if (state.query || state.pinnedOnly || (isBulkSelecting() && state.bulkOnly)) {
+    if (
+      state.query ||
+      state.pinnedOnly ||
+      state.minDiscOnly ||
+      state.nearLowOnly ||
+      state.staleOnly ||
+      (isBulkSelecting() && state.bulkOnly)
+    ) {
       return '';
     }
     if (!state.changed24h) {
@@ -3180,6 +3202,9 @@
         state.pinnedOnly ||
         state.changed24h ||
         state.priceDir !== '' ||
+        state.minDiscOnly ||
+        state.nearLowOnly ||
+        state.staleOnly ||
         (state.status === 'unavailable' && state.unavailableSub !== 'all') ||
         (state.status === 'unwatched' && state.unwatchedSub !== 'all'))
     ) {
@@ -4777,6 +4802,47 @@
 
   // --- 이벤트 바인딩 ---
   function bindEvents() {
+    // 진행 중인 클라이언트 순차 일괄 작업 도중 실수로 새로고침/탭 닫기 시 이탈 경고
+    window.addEventListener('beforeunload', (e) => {
+      if (
+        state.isBulkAdding ||
+        state.isRemoving ||
+        state.isBulkProcessing ||
+        state.isImportingPrefs ||
+        state.isRetryingFailed
+      ) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    if (els.systemHealthBadge) {
+      els.systemHealthBadge.addEventListener('click', async () => {
+        if (els.systemHealthBadge.disabled) return;
+        const origText = els.systemHealthBadge.textContent;
+        els.systemHealthBadge.disabled = true;
+        els.systemHealthBadge.textContent = '상태 확인 중...';
+        try {
+          await fetchSystemStatus();
+          const health = state.systemHealth;
+          if (!health) {
+            showToast('서버 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+          } else if (health.status === 'healthy') {
+            showToast('알림 서비스 상태가 정상으로 복구되었습니다.', 'success');
+          } else {
+            const depMsg = health.dependencies?.notification_service?.message || '알림 서비스 상태를 확인해 주세요.';
+            const uptimeStr = formatUptime(health.uptime);
+            showToast(`알림 서비스 이상: ${depMsg} (서버 가동 ${uptimeStr})`, 'error', { durationMs: 6000 });
+          }
+        } finally {
+          els.systemHealthBadge.disabled = false;
+          if (state.systemHealth?.status !== 'healthy') {
+            els.systemHealthBadge.textContent = origText || '알림 서비스 이상';
+          }
+        }
+      });
+    }
+
     if (els.bootRetryBtn) {
       els.bootRetryBtn.addEventListener('click', () => {
         checkSession();
@@ -4971,11 +5037,7 @@
             closeCollectPopover();
             state.status = 'all';
             state.query = q;
-            state.pinnedOnly = false;
-            state.changed24h = false;
-            state.priceDir = '';
-            state.unavailableSub = 'all';
-            state.unwatchedSub = 'all';
+            clearClientSubFilters();
             updateFilterUI();
             await loadProducts(true, { historyMode: 'push', resetScroll: true });
             return;
@@ -5269,7 +5331,7 @@
       }
       closeAllPopovers();
       const openModalEl = getOpenModal();
-      if (openModalEl) closeModal(openModalEl);
+      if (openModalEl) closeModal(openModalEl, { force: true });
       restoreStateFromUrl();
       const nextKey = `${state.status}|${state.sort}|${state.query}`;
       const isFullView = state.view === 'table' || state.view === 'feed';
@@ -5382,16 +5444,7 @@
       state.status = 'watched';
       state.sort = 'discount_rate';
       state.query = '';
-      state.pinnedOnly = false;
-      state.changed24h = false;
-      state.priceDir = '';
-      state.minDiscOnly = false;
-      state.nearLowOnly = false;
-      state.staleOnly = false;
-      state.unavailableSub = 'all';
-      state.unwatchedSub = 'all';
-      state.clientSort = { key: '', dir: '' };
-      if (state.bulkOnly) state.bulkOnly = false;
+      clearClientSubFilters();
       updateFilterUI();
       loadProducts(true, { historyMode: 'push', resetScroll: true });
     };
@@ -5399,13 +5452,7 @@
     const searchAllForQuery = () => {
       if (!state.query) return;
       state.status = 'all';
-      state.pinnedOnly = false;
-      state.changed24h = false;
-      state.priceDir = '';
-      state.unavailableSub = 'all';
-      state.unwatchedSub = 'all';
-      state.clientSort = { key: '', dir: '' };
-      if (state.bulkOnly) state.bulkOnly = false;
+      clearClientSubFilters();
       updateFilterUI();
       loadProducts(true, { historyMode: 'push' });
     };
@@ -5581,11 +5628,7 @@
         const mode = chip.dataset.briefing;
         const activeMode = getActiveBriefingMode();
         state.query = '';
-        state.pinnedOnly = false;
-        state.unavailableSub = 'all';
-        state.unwatchedSub = 'all';
-        state.clientSort = { key: '', dir: '' };
-        if (state.bulkOnly) state.bulkOnly = false;
+        clearClientSubFilters({ keepChangedAndDir: true });
 
         if (activeMode === mode) {
           state.status = 'watched';
@@ -7741,6 +7784,35 @@
       }
     };
 
+    let bulkAllCacheLoaded = false;
+    let bulkAllCachePromise = null;
+    const ensureAllProductsCachedForBulk = () => {
+      if (bulkAllCacheLoaded) return Promise.resolve();
+      if (bulkAllCachePromise) return bulkAllCachePromise;
+      if (state.status === 'all' && !state.query && Array.isArray(state.products)) {
+        bulkAllCacheLoaded = true;
+        return Promise.resolve();
+      }
+      bulkAllCachePromise = apiFetch(`/api/v1/price-history/${TASK_ID}/products?status=all`)
+        .then((res) => {
+          const allProducts = res.data?.products || [];
+          for (const p of allProducts) {
+            state.allProductsCache.set(p.product_id, p);
+          }
+          bulkAllCacheLoaded = true;
+          if (state.addTab === 'bulk') {
+            updateBulkAddCountUI();
+          }
+        })
+        .catch(() => {
+          // 보조 조회 실패는 일괄 등록 진행을 막지 않음 (409 폴백으로 처리)
+        })
+        .finally(() => {
+          bulkAllCachePromise = null;
+        });
+      return bulkAllCachePromise;
+    };
+
     const setAddTab = (tab) => {
       if (state.isBulkAdding) return;
       state.addTab = tab;
@@ -7766,6 +7838,7 @@
         els.confirmAddBtn.classList.add('hidden');
         els.confirmBulkAddBtn.classList.remove('hidden');
         els.bulkAddTextarea.focus();
+        ensureAllProductsCachedForBulk();
       }
     };
 
@@ -8049,17 +8122,53 @@
               return;
             }
             if (err.status === 409) {
-              skippedCount++;
               const cached = state.allProductsCache.get(input);
               if (cached?.name) {
                 displayLabel = `${cached.name} (#${input})`;
               }
               const paused = await loadPausedIds();
               if (paused.has(input)) {
-                isPausedConflict = true;
-                statusText = '감시 중지됨';
-                badgeCls = 'badge-amber';
+                if (Boolean(els.bulkResumePaused?.checked)) {
+                  const resumeController = new AbortController();
+                  state.bulkAddController = resumeController;
+                  try {
+                    await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, resumeController.signal);
+                    await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(input)}`, {
+                      method: 'PATCH',
+                      signal: resumeController.signal,
+                      body: JSON.stringify({ enabled: true }),
+                    });
+                    syncProductWatchStateInCache(input, true, true);
+                    addedCount++;
+                    lastSuccessId = input;
+                    statusText = '감시 재개됨';
+                    badgeCls = 'badge-lowest';
+                  } catch (resumeErr) {
+                    if (resumeErr.name === 'AbortError' || state.bulkAddAborted) {
+                      stoppedAtIndex = i;
+                      break;
+                    }
+                    if (resumeErr.status === 401) {
+                      unauthorized = true;
+                      return;
+                    }
+                    failedCount++;
+                    state.bulkFailedInputs.push(input);
+                    statusText = resumeErr.message || '재개 실패';
+                    badgeCls = 'badge-sale';
+                  } finally {
+                    if (state.bulkAddController === resumeController) {
+                      state.bulkAddController = null;
+                    }
+                  }
+                } else {
+                  skippedCount++;
+                  isPausedConflict = true;
+                  statusText = '감시 중지됨';
+                  badgeCls = 'badge-amber';
+                }
               } else {
+                skippedCount++;
                 statusText = '이미 등록됨';
                 badgeCls = 'badge-muted';
               }
@@ -8100,7 +8209,7 @@
         if (unauthorized) {
           state.bulkAddAborted = false;
           els.confirmBulkAddBtn.textContent = '일괄 등록 시작';
-          closeModal(els.addModal);
+          closeModal(els.addModal, { force: true });
         }
       }
 
@@ -8142,13 +8251,7 @@
         }
         state.status = 'watched';
         state.query = '';
-        state.pinnedOnly = false;
-        state.changed24h = false;
-        state.priceDir = '';
-        state.unavailableSub = 'all';
-        state.unwatchedSub = 'all';
-        state.clientSort = { key: '', dir: '' };
-        if (state.bulkOnly) state.bulkOnly = false;
+        clearClientSubFilters();
         state.watchedBriefingLoaded = false;
         updateFilterUI();
         await loadProducts(false, { scrollSelected: true });
@@ -8314,20 +8417,14 @@
     const resetFiltersForWatchedJump = () => {
       state.status = 'watched';
       state.query = '';
-      state.pinnedOnly = false;
-      state.changed24h = false;
-      state.priceDir = '';
-      state.unavailableSub = 'all';
-      state.unwatchedSub = 'all';
-      state.clientSort = { key: '', dir: '' };
-      if (state.bulkOnly) state.bulkOnly = false;
+      clearClientSubFilters();
     };
 
     // 이미 감시 중인 상품 상세로 바로 이동
     els.goToExistingBtn.addEventListener('click', async () => {
       const targetId = state.lookupPreview?.product_id;
       if (!targetId) return;
-      closeModal(els.addModal);
+      closeModal(els.addModal, { force: true });
       state.selectedProductId = targetId;
       resetFiltersForWatchedJump();
       updateFilterUI();
@@ -8371,7 +8468,7 @@
         } else {
           resetFiltersForWatchedJump();
           updateFilterUI();
-          closeModal(els.addModal);
+          closeModal(els.addModal, { force: true });
           await loadProducts(false, { skipAutoDetail: true });
           if (state.view === 'table' || state.view === 'feed') {
             openTableDrawer(newProductId);
@@ -8421,7 +8518,7 @@
         } else {
           resetFiltersForWatchedJump();
           updateFilterUI();
-          closeModal(els.addModal);
+          closeModal(els.addModal, { force: true });
           await loadProducts(false, { skipAutoDetail: true });
           if (state.view === 'table' || state.view === 'feed') {
             openTableDrawer(targetId);
@@ -8773,7 +8870,7 @@
                 state.watchedBriefingLoaded = false;
               }
               setRemoveModalLocked(false);
-              closeModal(els.removeModal);
+              closeModal(els.removeModal, { force: true });
               return;
             }
             failCount++;
@@ -8806,7 +8903,7 @@
         return;
       }
 
-      closeModal(els.removeModal);
+      closeModal(els.removeModal, { force: true });
 
       if (targets.length === 1) {
         const singleTarget = targets[0];
