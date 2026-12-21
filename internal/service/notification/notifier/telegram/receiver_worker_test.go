@@ -146,12 +146,15 @@ func TestReceiverWorker_Ignore_Invalid_Updates(t *testing.T) {
 		},
 	}
 
-	// Assert: Channel drained (consumed), but Semaphore should be empty (no dispatch)
+	// Assert: Channel drained (consumed), and no command goroutines or notifications were dispatched
 	assert.Eventually(t, func() bool {
 		return len(env.updatesChan) == 0
 	}, 1*time.Second, 10*time.Millisecond, "All invalid updates should be consumed (ignored)")
 
+	env.cancel()
+	env.wg.Wait()
 	assert.Equal(t, 0, len(env.notifier.commandSemaphore), "Semaphore should remain empty as no tasks were dispatched")
+	assert.Equal(t, 0, len(env.notifier.NotificationC()), "No notification should be enqueued for ignored updates")
 }
 
 // TestReceiverWorker_Backpressure verifies that when the semaphore is full:

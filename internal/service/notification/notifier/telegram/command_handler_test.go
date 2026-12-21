@@ -128,9 +128,17 @@ func TestTelegramNotifier_DispatchCommand(t *testing.T) {
 		// Invalid Input & Routing Cases
 		// ---------------------------------------------------------------------
 		{
-			name: "Empty Message",
+			name: "Empty Message (Ignored by Receiver)",
 			commandMessage: &tgbotapi.Message{
 				Text: "",
+				Chat: &tgbotapi.Chat{ID: testTelegramChatID},
+			},
+			expectAction: false,
+		},
+		{
+			name: "Non-Command Plain Text",
+			commandMessage: &tgbotapi.Message{
+				Text: "hello",
 				Chat: &tgbotapi.Chat{ID: testTelegramChatID},
 			},
 			expectAction: true,

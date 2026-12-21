@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/darkkaiser/notify-server/internal/service/contract"
@@ -60,7 +61,7 @@ func (n *telegramNotifier) receiveAndDispatchCommands(serviceStopCtx context.Con
 			// ─────────────────────────────────────────────────────────────────
 			// 사진, 스티커, 파일 등 다른 타입의 업데이트는 무시합니다.
 			// 봇 명령어는 텍스트 메시지로만 전송되기 때문입니다.
-			if update.Message == nil || update.Message.Chat == nil {
+			if update.Message == nil || update.Message.Chat == nil || strings.TrimSpace(update.Message.Text) == "" {
 				continue
 			}
 
