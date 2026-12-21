@@ -5318,3 +5318,200 @@ body.has-bulk-bar .scroll-top-btn {
     bottom: 164px;
   }
 }
+
+/* 설정 메뉴 서버 상태 및 버전 정보 */
+.settings-server-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.settings-server-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.settings-server-val {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-server-val.is-healthy {
+  color: var(--emerald);
+}
+
+.settings-server-val.is-unhealthy {
+  color: var(--red);
+}
+
+/* 모바일 자동 갱신 제어 */
+.mobile-auto-refresh-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mobile-auto-refresh-btn {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+.mobile-auto-refresh-btn.active {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+/* 수집 실패 팝오버 헤더 액션 */
+.collect-popover-failed-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 빠른 필터 경고 칩 (수집 미갱신) */
+.quick-chip-warn {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.quick-chip-warn.active {
+  background: var(--amber-solid);
+  border-color: var(--amber-solid);
+  color: #ffffff;
+}
+
+/* 일괄 등록 사전 분석 옵션 */
+.bulk-add-options {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+/* 모달 이탈 방지 인라인 경고 */
+.dirty-close-hint {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-border);
+  color: var(--amber);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 일괄 작업 실패 리포트 모달 */
+.bulk-report-list {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bulk-report-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 12.5px;
+}
+
+.bulk-report-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bulk-report-item-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-report-item-code {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.bulk-report-item-reason {
+  font-size: 12px;
+  color: var(--red);
+  word-break: break-word;
+}
+
+/* 선택 상품 가격 추이 비교 모달 */
+.compare-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.compare-legend-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.compare-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  font-size: 12px;
+  color: var(--text-primary);
+  max-width: 240px;
+}
+
+.compare-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.compare-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-chart-wrap {
+  position: relative;
+  height: 360px;
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .compare-chart-wrap {
+    height: 280px;
+  }
+}

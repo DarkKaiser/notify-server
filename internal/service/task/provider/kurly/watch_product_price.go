@@ -321,6 +321,8 @@ fetchLoop:
 				label := p.Name
 				if label == "" {
 					label = "#" + strconv.Itoa(p.ID)
+				} else {
+					label = fmt.Sprintf("%s (#%d)", label, p.ID)
 				}
 				failedItems = append(failedItems, label)
 			} else {

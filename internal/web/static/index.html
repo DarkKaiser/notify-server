@@ -63,6 +63,7 @@
             마지막 수집 확인: <span id="last-checked-at" class="tabular-nums">-</span>
             <span id="last-checked-relative" class="meta-relative"></span>
             <span id="collect-stale-badge" class="badge badge-amber hidden" title="마지막 수집으로부터 2시간 이상 경과했습니다">수집 지연</span>
+            <button id="system-health-badge" type="button" class="badge badge-danger badge-btn hidden" title="알림 서비스 상태 이상"></button>
             <div class="collect-status-wrap">
               <button id="collect-status-badge" type="button" class="badge badge-muted badge-btn hidden" aria-haspopup="dialog" aria-expanded="false" aria-controls="collect-status-popover"></button>
               <div id="collect-status-popover" class="collect-popover hidden" role="dialog" aria-label="최근 수집 실행 상세">
@@ -78,7 +79,10 @@
                 <div id="collect-popover-failed-wrap" class="collect-popover-failed-wrap hidden">
                   <div class="collect-popover-failed-header">
                     <div class="collect-popover-failed-title">실패 상품 목록</div>
-                    <button id="collect-retry-all-btn" type="button" class="btn-inline hidden" title="실패한 모든 상품을 순차적으로 재확인합니다">전체 재확인</button>
+                    <div class="collect-popover-failed-header-actions">
+                      <button id="collect-retry-abort-btn" type="button" class="btn-inline btn-inline-danger hidden" title="진행 중인 실패 항목 재확인을 중단합니다">중단</button>
+                      <button id="collect-retry-all-btn" type="button" class="btn-inline hidden" title="실패한 모든 상품을 순차적으로 재확인합니다">전체 재확인</button>
+                    </div>
                   </div>
                   <ul id="collect-popover-failed-list" class="collect-popover-failed-list"></ul>
                 </div>
@@ -137,8 +141,27 @@
             <input id="import-prefs-file" type="file" accept=".json,application/json" class="hidden" />
             <div class="action-menu-divider" role="separator"></div>
             <button id="shortcut-help-btn" type="button" class="action-menu-item" role="menuitem" title="키보드 단축키 안내 (?)">키보드 단축키 (?)</button>
+            <div class="action-menu-divider" role="separator"></div>
+            <div id="settings-server-info" class="settings-server-info" aria-label="서버 상태 및 버전">
+              <div class="settings-server-row">
+                <span class="settings-menu-label">서버 상태</span>
+                <span id="settings-server-status" class="settings-server-val">확인 중...</span>
+              </div>
+              <div class="settings-server-row">
+                <span class="settings-menu-label">버전</span>
+                <span id="settings-server-version" class="settings-server-val tabular-nums">-</span>
+              </div>
+            </div>
             <div class="action-menu-divider mobile-only-menu-item" role="separator"></div>
             <button id="menu-refresh-btn" type="button" class="action-menu-item mobile-only-menu-item" role="menuitem">새로고침 (r)</button>
+            <div id="menu-auto-refresh-row" class="settings-menu-row mobile-only-menu-item">
+              <span class="settings-menu-label">자동 갱신</span>
+              <div class="mobile-auto-refresh-group" role="group" aria-label="모바일 자동 갱신 주기">
+                <button type="button" class="btn-inline mobile-auto-refresh-btn active" data-auto-refresh-sec="0" aria-pressed="true">수동</button>
+                <button type="button" class="btn-inline mobile-auto-refresh-btn" data-auto-refresh-sec="60" aria-pressed="false">1분</button>
+                <button type="button" class="btn-inline mobile-auto-refresh-btn" data-auto-refresh-sec="300" aria-pressed="false">5분</button>
+              </div>
+            </div>
             <div id="menu-user-row" class="settings-menu-row mobile-only-menu-item">
               <span class="settings-menu-label">계정</span>
               <span id="menu-user-badge" class="settings-menu-user"></span>
@@ -286,6 +309,9 @@
               <button type="button" id="qf-changed-24h" class="quick-chip" aria-pressed="false" title="최근 24시간 내에 가격 또는 상태가 변동된 상품만 보기"><span class="qf-label-full">24시간 변동</span><span class="qf-label-compact">24시간 변동</span> <span id="qf-count-24h" class="chip-count">0</span></button>
               <button type="button" id="qf-price-down" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 하락한 상품만 보기"><span class="qf-label-full">가격 하락</span><span class="qf-label-compact">가격 하락</span> <span id="qf-count-down" class="chip-count">0</span></button>
               <button type="button" id="qf-price-up" class="quick-chip" aria-pressed="false" title="직전 대비 가격이 상승한 상품만 보기"><span class="qf-label-full">가격 상승</span><span class="qf-label-compact">가격 상승</span> <span id="qf-count-up" class="chip-count">0</span></button>
+              <button type="button" id="qf-min-disc" class="quick-chip" aria-pressed="false" title="할인율 20% 이상인 상품만 보기"><span class="qf-label-full">할인 20%+</span><span class="qf-label-compact">할인 20%+</span> <span id="qf-count-min-disc" class="chip-count">0</span></button>
+              <button type="button" id="qf-near-low" class="quick-chip" aria-pressed="false" title="역대 최저가 대비 +5% 이내인 상품만 보기"><span class="qf-label-full">최저가 근접</span><span class="qf-label-compact">최저가 근접</span> <span id="qf-count-near-low" class="chip-count">0</span></button>
+              <button type="button" id="qf-stale" class="quick-chip quick-chip-warn hidden" aria-pressed="false" title="최신 전체 수집 시각보다 12시간 이상 확인이 지연된 감시 상품만 보기"><span class="qf-label-full">수집 미갱신</span><span class="qf-label-compact">수집 미갱신</span> <span id="qf-count-stale" class="chip-count">0</span></button>
             </div>
             <button id="reset-filters-btn" type="button" class="btn-inline btn-inline-blue reset-filters-split-btn hidden" aria-label="필터 초기화" title="필터 초기화">
               <svg class="btn-inline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -724,8 +750,19 @@
               <button id="bulk-retry-failed-btn" type="button" class="btn-inline hidden">실패 항목만 남기기</button>
             </div>
           </div>
+          <div id="bulk-add-options" class="bulk-add-options">
+            <label class="checkbox-label">
+              <input id="bulk-skip-existing" type="checkbox" checked />
+              <span>이미 감시 중인 상품 건너뛰기</span>
+            </label>
+            <label class="checkbox-label">
+              <input id="bulk-resume-paused" type="checkbox" />
+              <span>감시 중지 상품은 바로 재개</span>
+            </label>
+          </div>
           <div id="bulk-add-results" class="bulk-add-results hidden"></div>
         </div>
+        <div id="add-dirty-hint" class="dirty-close-hint hidden" role="alert">입력 중인 내용 또는 미확인 실패 결과가 있습니다. 닫으려면 다시 한번 눌러 주세요.</div>
       </div>
       <div class="modal-footer modal-footer-between">
         <label id="keep-adding-label" class="checkbox-label">
@@ -784,6 +821,7 @@
         </div>
 
         <div id="remove-modal-error" class="login-error hidden" role="alert"></div>
+        <div id="remove-dirty-hint" class="dirty-close-hint hidden" role="alert">영구 삭제 옵션 또는 확인 문구가 입력 중입니다. 취소하려면 다시 한번 눌러 주세요.</div>
       </div>
       <div class="modal-footer">
         <button id="cancel-remove-btn" type="button" class="btn btn-ghost" data-close-modal="remove-product-modal">취소</button>
@@ -925,6 +963,7 @@
       <span class="bulk-bar-divider" aria-hidden="true"></span>
 
       <div class="bulk-bar-actions">
+        <button id="bulk-compare-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled title="선택한 2~5개 상품의 가격 추이를 비교합니다">추이 비교</button>
         <button id="bulk-refresh-btn" type="button" class="bulk-act-btn bulk-act-teal" disabled title="선택한 상품을 즉시 스크래핑하여 DB에 반영합니다 (최대 20건)">실시간 갱신</button>
         <button id="bulk-export-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled aria-label="CSV 저장" title="선택한 상품 목록을 CSV 파일로 저장합니다">
           <svg class="btn-export-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -935,6 +974,9 @@
           <span>CSV 저장</span>
         </button>
         <span class="bulk-bar-action-divider" aria-hidden="true"></span>
+        <button id="bulk-pin-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled title="선택한 상품을 즐겨찾기에 고정합니다">★ 고정</button>
+        <button id="bulk-unpin-btn" type="button" class="bulk-act-btn bulk-act-neutral" disabled title="선택한 상품의 즐겨찾기를 해제합니다">☆ 해제</button>
+        <span class="bulk-bar-action-divider" aria-hidden="true"></span>
         <button id="bulk-pause-btn" type="button" class="bulk-act-btn bulk-act-warn" disabled>감시 중지</button>
         <button id="bulk-resume-btn" type="button" class="bulk-act-btn bulk-act-emerald" disabled>감시 재개</button>
         <button id="bulk-remove-btn" type="button" class="bulk-act-btn bulk-act-danger" disabled title="선택한 상품을 감시 대상 목록에서 제거합니다">감시 대상 제거</button>
@@ -943,6 +985,61 @@
       <span class="bulk-bar-divider bulk-bar-divider-close" aria-hidden="true"></span>
 
       <button id="bulk-cancel-btn" type="button" class="bulk-bar-close-btn" aria-label="전체 선택 해제 및 닫기" title="전체 선택 해제 (Esc)">✕</button>
+    </div>
+  </div>
+
+  <!-- 일괄 작업 결과 리포트 모달 -->
+  <div id="bulk-report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bulk-report-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="bulk-report-title">일괄 작업 결과 리포트</h2>
+        <button type="button" class="modal-close" data-close-modal="bulk-report-modal" aria-label="닫기">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="bulk-report-summary" class="modal-desc"></p>
+        <div id="bulk-report-list" class="bulk-report-list" aria-label="실패 항목 목록"></div>
+      </div>
+      <div class="modal-footer modal-footer-between">
+        <button id="bulk-report-copy-btn" type="button" class="btn btn-outline">실패 코드 복사</button>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="bulk-report-modal">닫기</button>
+          <button id="bulk-report-retry-btn" type="button" class="btn btn-primary hidden">실패 건 즉시 재시도</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 선택 상품 가격 추이 비교 모달 -->
+  <div id="compare-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <h2 id="compare-modal-title">선택 상품 가격 추이 비교</h2>
+        <button type="button" class="modal-close" data-close-modal="compare-modal" aria-label="닫기">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="compare-toolbar">
+          <div class="range-tabs compare-range-tabs" role="tablist" aria-label="비교 조회 기간">
+            <button type="button" class="range-btn compare-range-btn" data-compare-range="7d">7일</button>
+            <button type="button" class="range-btn compare-range-btn active" data-compare-range="30d">30일</button>
+            <button type="button" class="range-btn compare-range-btn" data-compare-range="90d">90일</button>
+            <button type="button" class="range-btn compare-range-btn" data-compare-range="180d">6개월</button>
+            <button type="button" class="range-btn compare-range-btn" data-compare-range="1y">1년</button>
+            <button type="button" class="range-btn compare-range-btn" data-compare-range="all">전체</button>
+          </div>
+          <div class="chart-line-mode-toggle" role="group" aria-label="비교 축 단위">
+            <button type="button" class="line-mode-btn compare-mode-btn active" data-compare-mode="price" aria-pressed="true">원화 (₩)</button>
+            <button type="button" class="line-mode-btn compare-mode-btn" data-compare-mode="pct" aria-pressed="false">변동률 (%)</button>
+          </div>
+        </div>
+        <div id="compare-legend-list" class="compare-legend-list"></div>
+        <div class="compare-chart-wrap">
+          <canvas id="compare-chart" role="img" aria-label="선택 상품 가격 추이 비교 차트"></canvas>
+          <div id="compare-loading-overlay" class="chart-empty-overlay hidden">비교 데이터를 불러오는 중입니다...</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="compare-modal">닫기</button>
+      </div>
     </div>
   </div>
 
