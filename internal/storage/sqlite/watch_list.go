@@ -269,18 +269,22 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 		return nil, apperrors.Wrap(err, apperrors.System, "감시 상품 중복 확인 실패")
 	}
 
+	// 기존에 이력이 보존되어 있던 상품인지 단건 조회하여 상품명/최저가/최고가/변동 여부 계산
+	prev, exists, err := loadExistingProductTx(ctx, tx, taskID, productID)
+	if err != nil {
+		return nil, err
+	}
+
 	name := strings.TrimSpace(preview.Name)
+	if name == "" && exists {
+		name = prev.Name
+	}
+
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO watch_list (task_id, product_id, name, enabled, created_at, updated_at)
 		VALUES (?, ?, ?, 1, ?, ?)
 	`, string(taskID), productID, name, nowUnix, nowUnix); err != nil {
 		return nil, apperrors.Wrap(err, apperrors.System, "감시 목록 등록 실패")
-	}
-
-	// 기존에 이력이 보존되어 있던 상품인지 단건 조회하여 최저가/최고가/변동 여부 계산
-	prev, exists, err := loadExistingProductTx(ctx, tx, taskID, productID)
-	if err != nil {
-		return nil, err
 	}
 
 	effectivePrice := preview.EffectivePrice
@@ -291,9 +295,6 @@ func (s *Store) AddWatchItem(ctx context.Context, taskID contract.TaskID, previe
 		effectivePrice = 0
 	}
 
-	if name == "" && exists {
-		name = prev.Name
-	}
 	productURL := strings.TrimSpace(preview.URL)
 	if productURL == "" && exists {
 		productURL = prev.URL

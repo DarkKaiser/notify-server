@@ -1089,12 +1089,12 @@
 
     for (let attempt = 0; ; attempt++) {
       const res = await fetch(url, {
-        credentials: 'same-origin',
+        ...options,
+        credentials: options.credentials ?? 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           ...(options.headers || {}),
         },
-        ...options,
       });
 
       if (res.status === 429 && retryOn429 && attempt < max429Retries) {
@@ -6334,12 +6334,27 @@
 
           const syncMap = new Map();
           if (desiredPinnedSet) {
-            state.allProductsCache.forEach((p, pid) => {
-              const shouldPin = desiredPinnedSet.has(pid);
-              if (Boolean(p.is_pinned) !== shouldPin) {
-                syncMap.set(pid, { is_pinned: shouldPin });
+            let fullProductList = null;
+            try {
+              const allRes = await apiFetch(`/api/v1/price-history/${TASK_ID}/products?status=all`);
+              if (Array.isArray(allRes?.data?.products)) {
+                fullProductList = allRes.data.products;
+                for (const p of fullProductList) {
+                  state.allProductsCache.set(p.product_id, p);
+                }
               }
-            });
+            } catch (fetchErr) {
+              if (fetchErr.status === 401) return;
+              // 전체 목록 조회 실패 시 현재 캐시로 폴백
+            }
+
+            const baseProducts = fullProductList || Array.from(state.allProductsCache.values());
+            for (const p of baseProducts) {
+              const shouldPin = desiredPinnedSet.has(p.product_id);
+              if (Boolean(p.is_pinned) !== shouldPin) {
+                syncMap.set(p.product_id, { is_pinned: shouldPin });
+              }
+            }
             desiredPinnedSet.forEach((pid) => {
               if (!syncMap.has(pid)) {
                 const cached = state.allProductsCache.get(pid);
@@ -6359,10 +6374,6 @@
             keepOpenOnConfirm: syncEntries.length > 0,
             onConfirm: async () => {
               if (state.isImportingPrefs) return;
-              if (desiredPinnedSet) {
-                state.pinnedIds = new Set(desiredPinnedSet);
-                savePinnedIds();
-              }
               if (typeof parsed.showHeartbeat === 'boolean') {
                 state.showHeartbeat = parsed.showHeartbeat;
                 if (els.showHeartbeatToggle) els.showHeartbeatToggle.checked = state.showHeartbeat;
@@ -6439,6 +6450,14 @@
                       const cached = state.allProductsCache.get(pid);
                       if (cached && typeof reqBody.is_pinned === 'boolean') {
                         cached.is_pinned = reqBody.is_pinned;
+                      }
+                      if (desiredPinnedSet && typeof reqBody.is_pinned === 'boolean') {
+                        if (reqBody.is_pinned) {
+                          state.pinnedIds.add(pid);
+                        } else {
+                          state.pinnedIds.delete(pid);
+                        }
+                        savePinnedIds();
                       }
                       syncedCount++;
                     } catch (syncErr) {
@@ -7295,100 +7314,108 @@
         return pausedIdSet;
       };
 
-      for (let i = 0; i < items.length; i++) {
-        if (state.bulkAddAborted) {
-          stoppedAtIndex = i;
-          break;
-        }
-        const input = items[i];
-        els.bulkAddProgress.textContent = `진행 중: ${i + 1} / ${items.length}`;
-        els.confirmBulkAddBtn.textContent = `등록 중 (${i + 1}/${items.length})...`;
-
-        let displayLabel = input;
-        let statusText = '등록 완료';
-        let badgeCls = 'badge-lowest';
-        let isPausedConflict = false;
-
-        const controller = new AbortController();
-        state.bulkAddController = controller;
-
-        try {
-          if (i > 0) {
-            await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, controller.signal);
-          }
-          const body = await apiFetch(`/api/v1/watch-list/${TASK_ID}/products`, {
-            method: 'POST',
-            signal: controller.signal,
-            body: JSON.stringify({ input }),
-          });
-          addedCount++;
-          const item = body.data?.item;
-          const pv = body.data?.preview;
-          const pid = item?.product_id || pv?.product_id || input;
-          lastSuccessId = pid || lastSuccessId;
-          const pName = pv?.name || item?.name;
-          if (pName) {
-            const priceStr = pv?.effective_price > 0 ? ` · ${formatKRW(pv.effective_price)}` : '';
-            const rateStr = pv?.discount_rate > 0 ? ` (-${pv.discount_rate}%)` : '';
-            displayLabel = `${pName} (#${pid})${priceStr}${rateStr}`;
-          }
-        } catch (err) {
-          if (err.name === 'AbortError' || state.bulkAddAborted) {
+      let unauthorized = false;
+      try {
+        for (let i = 0; i < items.length; i++) {
+          if (state.bulkAddAborted) {
             stoppedAtIndex = i;
             break;
           }
-          if (err.status === 401) {
-            state.isBulkAdding = false;
-            state.bulkAddController = null;
-            els.bulkAddTextarea.disabled = false;
-            els.tabSingleAdd.disabled = false;
-            addCloseBtns.forEach((b) => { b.disabled = false; });
-            if (els.bulkFileBtn) els.bulkFileBtn.disabled = false;
-            if (els.stopBulkAddBtn) els.stopBulkAddBtn.classList.add('hidden');
-            els.confirmBulkAddBtn.textContent = '일괄 등록 시작';
-            closeModal(els.addModal);
-            return;
-          }
-          if (err.status === 409) {
-            skippedCount++;
-            const cached = state.allProductsCache.get(input);
-            if (cached?.name) {
-              displayLabel = `${cached.name} (#${input})`;
-            }
-            const paused = await loadPausedIds();
-            if (paused.has(input)) {
-              isPausedConflict = true;
-              statusText = '감시 중지됨';
-              badgeCls = 'badge-amber';
-            } else {
-              statusText = '이미 등록됨';
-              badgeCls = 'badge-muted';
-            }
-          } else {
-            failedCount++;
-            state.bulkFailedInputs.push(input);
-            statusText = err.message || '실패';
-            badgeCls = 'badge-sale';
-          }
-        } finally {
-          if (state.bulkAddController === controller) {
-            state.bulkAddController = null;
-          }
-        }
+          const input = items[i];
+          els.bulkAddProgress.textContent = `진행 중: ${i + 1} / ${items.length}`;
+          els.confirmBulkAddBtn.textContent = `등록 중 (${i + 1}/${items.length})...`;
 
-        const row = document.createElement('div');
-        row.className = 'bulk-result-item';
-        const resumeBtnHtml = isPausedConflict
-          ? `<button type="button" class="btn-inline bulk-resume-item-btn" data-resume-id="${escapeHtml(input)}">재개</button>`
-          : '';
-        row.innerHTML = `
+          let displayLabel = input;
+          let statusText = '등록 완료';
+          let badgeCls = 'badge-lowest';
+          let isPausedConflict = false;
+
+          const controller = new AbortController();
+          state.bulkAddController = controller;
+
+          try {
+            if (i > 0) {
+              await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, controller.signal);
+            }
+            const body = await apiFetch(`/api/v1/watch-list/${TASK_ID}/products`, {
+              method: 'POST',
+              signal: controller.signal,
+              body: JSON.stringify({ input }),
+            });
+            addedCount++;
+            const item = body.data?.item;
+            const pv = body.data?.preview;
+            const pid = item?.product_id || pv?.product_id || input;
+            lastSuccessId = pid || lastSuccessId;
+            const pName = pv?.name || item?.name;
+            if (pName) {
+              const priceStr = pv?.effective_price > 0 ? ` · ${formatKRW(pv.effective_price)}` : '';
+              const rateStr = pv?.discount_rate > 0 ? ` (-${pv.discount_rate}%)` : '';
+              displayLabel = `${pName} (#${pid})${priceStr}${rateStr}`;
+            }
+          } catch (err) {
+            if (err.name === 'AbortError' || state.bulkAddAborted) {
+              stoppedAtIndex = i;
+              break;
+            }
+            if (err.status === 401) {
+              unauthorized = true;
+              return;
+            }
+            if (err.status === 409) {
+              skippedCount++;
+              const cached = state.allProductsCache.get(input);
+              if (cached?.name) {
+                displayLabel = `${cached.name} (#${input})`;
+              }
+              const paused = await loadPausedIds();
+              if (paused.has(input)) {
+                isPausedConflict = true;
+                statusText = '감시 중지됨';
+                badgeCls = 'badge-amber';
+              } else {
+                statusText = '이미 등록됨';
+                badgeCls = 'badge-muted';
+              }
+            } else {
+              failedCount++;
+              state.bulkFailedInputs.push(input);
+              statusText = err.message || '실패';
+              badgeCls = 'badge-sale';
+            }
+          } finally {
+            if (state.bulkAddController === controller) {
+              state.bulkAddController = null;
+            }
+          }
+
+          const row = document.createElement('div');
+          row.className = 'bulk-result-item';
+          const resumeBtnHtml = isPausedConflict
+            ? `<button type="button" class="btn-inline bulk-resume-item-btn" data-resume-id="${escapeHtml(input)}">재개</button>`
+            : '';
+          row.innerHTML = `
           <span class="bulk-result-input" title="${escapeHtml(displayLabel)}">${escapeHtml(displayLabel)}</span>
           <div class="bulk-result-actions">
             ${resumeBtnHtml}
             <span class="badge ${badgeCls}">${escapeHtml(statusText)}</span>
           </div>`;
-        els.bulkAddResults.appendChild(row);
-        els.bulkAddResults.scrollTop = els.bulkAddResults.scrollHeight;
+          els.bulkAddResults.appendChild(row);
+          els.bulkAddResults.scrollTop = els.bulkAddResults.scrollHeight;
+        }
+      } finally {
+        state.isBulkAdding = false;
+        state.bulkAddController = null;
+        els.bulkAddTextarea.disabled = false;
+        els.tabSingleAdd.disabled = false;
+        addCloseBtns.forEach((b) => { b.disabled = false; });
+        if (els.bulkFileBtn) els.bulkFileBtn.disabled = false;
+        if (els.stopBulkAddBtn) els.stopBulkAddBtn.classList.add('hidden');
+        if (unauthorized) {
+          state.bulkAddAborted = false;
+          els.confirmBulkAddBtn.textContent = '일괄 등록 시작';
+          closeModal(els.addModal);
+        }
       }
 
       const wasAborted = state.bulkAddAborted && stoppedAtIndex !== -1;
@@ -7397,15 +7424,8 @@
         state.bulkFailedInputs = Array.from(new Set([...state.bulkFailedInputs, ...remaining]));
       }
 
-      state.isBulkAdding = false;
       state.bulkAddAborted = false;
-      state.bulkAddController = null;
       state.bulkAddCompleted = true;
-      els.bulkAddTextarea.disabled = false;
-      els.tabSingleAdd.disabled = false;
-      addCloseBtns.forEach((b) => { b.disabled = false; });
-      if (els.bulkFileBtn) els.bulkFileBtn.disabled = false;
-      if (els.stopBulkAddBtn) els.stopBulkAddBtn.classList.add('hidden');
       els.confirmBulkAddBtn.textContent = wasAborted ? '중단됨' : '등록 완료';
       els.confirmBulkAddBtn.disabled = true;
 
@@ -8228,66 +8248,64 @@
           const failedNames = [];
           const touchedIds = new Set();
 
-          for (let i = 0; i < candidates.length; i++) {
-            if (state.bulkAborted) {
-              abortedAt = i;
-              break;
-            }
-            const p = candidates[i];
-            const controller = new AbortController();
-            state.bulkAbortController = controller;
-            triggerBtn.textContent = `${i + 1}/${candidates.length} 처리 중...`;
-            setBulkProgress(true, i, candidates.length, `${i + 1} / ${candidates.length}건 ${actionLabel} 중...`);
-            try {
-              if (i > 0) {
-                await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, controller.signal);
-              }
-              if (!p.in_watch_list && enabled) {
-                await apiFetch(`/api/v1/watch-list/${TASK_ID}/products`, {
-                  method: 'POST',
-                  signal: controller.signal,
-                  body: JSON.stringify({ input: p.product_id }),
-                });
-              } else {
-                await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(p.product_id)}`, {
-                  method: 'PATCH',
-                  signal: controller.signal,
-                  body: JSON.stringify({ enabled }),
-                });
-              }
-              successCount++;
-              syncProductWatchStateInCache(p.product_id, enabled, true);
-              state.bulkSelectedIds.delete(p.product_id);
-              touchedIds.add(p.product_id);
-              setBulkProgress(true, i + 1, candidates.length, `${i + 1} / ${candidates.length}건 ${actionLabel} 완료`);
-            } catch (err) {
-              if (err.name === 'AbortError' || state.bulkAborted) {
+          let wasAborted = false;
+          try {
+            for (let i = 0; i < candidates.length; i++) {
+              if (state.bulkAborted) {
                 abortedAt = i;
                 break;
               }
-              if (err.status === 401) {
-                state.isBulkProcessing = false;
-                state.bulkAbortController = null;
-                setBulkProgress(false);
-                triggerBtn.textContent = origText;
-                updateBulkBar();
-                return;
-              }
-              failedNames.push(p.name || p.product_id);
-            } finally {
-              if (state.bulkAbortController === controller) {
-                state.bulkAbortController = null;
+              const p = candidates[i];
+              const controller = new AbortController();
+              state.bulkAbortController = controller;
+              triggerBtn.textContent = `${i + 1}/${candidates.length} 처리 중...`;
+              setBulkProgress(true, i, candidates.length, `${i + 1} / ${candidates.length}건 ${actionLabel} 중...`);
+              try {
+                if (i > 0) {
+                  await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, controller.signal);
+                }
+                if (!p.in_watch_list && enabled) {
+                  await apiFetch(`/api/v1/watch-list/${TASK_ID}/products`, {
+                    method: 'POST',
+                    signal: controller.signal,
+                    body: JSON.stringify({ input: p.product_id }),
+                  });
+                } else {
+                  await apiFetch(`/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(p.product_id)}`, {
+                    method: 'PATCH',
+                    signal: controller.signal,
+                    body: JSON.stringify({ enabled }),
+                  });
+                }
+                successCount++;
+                syncProductWatchStateInCache(p.product_id, enabled, true);
+                state.bulkSelectedIds.delete(p.product_id);
+                touchedIds.add(p.product_id);
+                setBulkProgress(true, i + 1, candidates.length, `${i + 1} / ${candidates.length}건 ${actionLabel} 완료`);
+              } catch (err) {
+                if (err.name === 'AbortError' || state.bulkAborted) {
+                  abortedAt = i;
+                  break;
+                }
+                if (err.status === 401) {
+                  return;
+                }
+                failedNames.push(p.name || p.product_id);
+              } finally {
+                if (state.bulkAbortController === controller) {
+                  state.bulkAbortController = null;
+                }
               }
             }
+            wasAborted = state.bulkAborted && abortedAt !== -1;
+          } finally {
+            state.isBulkProcessing = false;
+            state.bulkAborted = false;
+            state.bulkAbortController = null;
+            setBulkProgress(false);
+            triggerBtn.textContent = origText;
+            updateBulkBar();
           }
-
-          const wasAborted = state.bulkAborted && abortedAt !== -1;
-          state.isBulkProcessing = false;
-          state.bulkAborted = false;
-          state.bulkAbortController = null;
-          setBulkProgress(false);
-          triggerBtn.textContent = origText;
-          updateBulkBar();
 
           if (wasAborted) {
             const remainCount = candidates.length - abortedAt;
@@ -8356,60 +8374,58 @@
             const failedNames = [];
             const refreshedIds = new Set();
 
-            for (let i = 0; i < targets.length; i++) {
-              if (state.bulkAborted) {
-                abortedAt = i;
-                break;
-              }
-              const p = targets[i];
-              const controller = new AbortController();
-              state.bulkAbortController = controller;
-              els.bulkRefreshBtn.textContent = `${i + 1}/${targets.length} 확인 중...`;
-              setBulkProgress(true, i, targets.length, `${i + 1} / ${targets.length}건 확인 중... (${p.name || p.product_id})`);
-              try {
-                if (i > 0) {
-                  await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, controller.signal);
-                }
-                const res = await apiFetch(
-                  `/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(p.product_id)}/refresh`,
-                  { method: 'POST', signal: controller.signal }
-                );
-                state.bulkSelectedIds.delete(p.product_id);
-                refreshedIds.add(p.product_id);
-                if (res.data?.updated) {
-                  updatedCount++;
-                } else {
-                  unchangedCount++;
-                }
-                setBulkProgress(true, i + 1, targets.length, `${i + 1} / ${targets.length}건 확인 완료`);
-              } catch (err) {
-                if (err.name === 'AbortError' || state.bulkAborted) {
+            let wasAborted = false;
+            try {
+              for (let i = 0; i < targets.length; i++) {
+                if (state.bulkAborted) {
                   abortedAt = i;
                   break;
                 }
-                if (err.status === 401) {
-                  state.isBulkProcessing = false;
-                  state.bulkAbortController = null;
-                  setBulkProgress(false);
-                  els.bulkRefreshBtn.textContent = origText;
-                  updateBulkBar();
-                  return;
-                }
-                failedNames.push(p.name || p.product_id);
-              } finally {
-                if (state.bulkAbortController === controller) {
-                  state.bulkAbortController = null;
+                const p = targets[i];
+                const controller = new AbortController();
+                state.bulkAbortController = controller;
+                els.bulkRefreshBtn.textContent = `${i + 1}/${targets.length} 확인 중...`;
+                setBulkProgress(true, i, targets.length, `${i + 1} / ${targets.length}건 확인 중... (${p.name || p.product_id})`);
+                try {
+                  if (i > 0) {
+                    await sleepWithSignal(RATE_LIMIT_THROTTLE_MS, controller.signal);
+                  }
+                  const res = await apiFetch(
+                    `/api/v1/watch-list/${TASK_ID}/products/${encodeURIComponent(p.product_id)}/refresh`,
+                    { method: 'POST', signal: controller.signal }
+                  );
+                  state.bulkSelectedIds.delete(p.product_id);
+                  refreshedIds.add(p.product_id);
+                  if (res.data?.updated) {
+                    updatedCount++;
+                  } else {
+                    unchangedCount++;
+                  }
+                  setBulkProgress(true, i + 1, targets.length, `${i + 1} / ${targets.length}건 확인 완료`);
+                } catch (err) {
+                  if (err.name === 'AbortError' || state.bulkAborted) {
+                    abortedAt = i;
+                    break;
+                  }
+                  if (err.status === 401) {
+                    return;
+                  }
+                  failedNames.push(p.name || p.product_id);
+                } finally {
+                  if (state.bulkAbortController === controller) {
+                    state.bulkAbortController = null;
+                  }
                 }
               }
+              wasAborted = state.bulkAborted && abortedAt !== -1;
+            } finally {
+              state.isBulkProcessing = false;
+              state.bulkAborted = false;
+              state.bulkAbortController = null;
+              setBulkProgress(false);
+              els.bulkRefreshBtn.textContent = origText;
+              updateBulkBar();
             }
-
-            const wasAborted = state.bulkAborted && abortedAt !== -1;
-            state.isBulkProcessing = false;
-            state.bulkAborted = false;
-            state.bulkAbortController = null;
-            setBulkProgress(false);
-            els.bulkRefreshBtn.textContent = origText;
-            updateBulkBar();
             state.watchedBriefingLoaded = false;
             if (state.bulkOnly && state.bulkSelectedIds.size === 0) {
               state.bulkOnly = false;

@@ -173,6 +173,10 @@ func (s *scraper) createAndSendRequest(ctx context.Context, params requestParams
 	// [4단계] HTTP 요청 전송
 	httpResp, err := s.fetcher.Do(req)
 	if err != nil {
+		if httpResp != nil && httpResp.Body != nil {
+			_ = httpResp.Body.Close()
+		}
+
 		// 컨텍스트 취소/타임아웃 여부 확인
 		if ctx.Err() != nil {
 			return nil, newErrHTTPRequestCanceled(ctx.Err(), params.URL)

@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -141,22 +143,60 @@ func (s *Service) Start(serviceStopCtx context.Context, serviceStopWG *sync.Wait
 		return nil
 	}
 
+	port := s.appConfig.NotifyAPI.WS.ListenPort
+	ln, err := s.listen(port)
+	if err != nil {
+		defer serviceStopWG.Done()
+		return err
+	}
+
 	s.running = true
 
-	go s.runEventLoop(serviceStopCtx, serviceStopWG)
+	go s.runEventLoop(serviceStopCtx, serviceStopWG, ln)
 
-	applog.WithComponent(component).Info("서비스 시작 완료: API 서비스가 정상적으로 초기화되었습니다")
+	applog.WithComponentAndFields(component, applog.Fields{
+		"port": port,
+		"tls":  s.appConfig.NotifyAPI.WS.TLSServer,
+	}).Info("서비스 시작 완료: API 서비스 리스너 바인딩 및 초기화가 완료되었습니다")
 
 	return nil
 }
 
+// listen 설정된 포트에 TCP 리스너를 동기적으로 바인딩합니다.
+// TLS가 활성화된 경우 인증서/키 페어 로드까지 선행 검증하여 기동 실패를 Start() 반환 시점에 즉시 감지합니다.
+func (s *Service) listen(port int) (net.Listener, error) {
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	if err != nil {
+		return nil, fmt.Errorf("HTTP 서버 리스너 바인딩 실패 (port=%d): %w", port, err)
+	}
+
+	if !s.appConfig.NotifyAPI.WS.TLSServer {
+		return ln, nil
+	}
+
+	cert, err := tls.LoadX509KeyPair(
+		s.appConfig.NotifyAPI.WS.TLSCertFile,
+		s.appConfig.NotifyAPI.WS.TLSKeyFile,
+	)
+	if err != nil {
+		_ = ln.Close()
+		return nil, fmt.Errorf("TLS 인증서/키 로드 실패: %w", err)
+	}
+
+	return tls.NewListener(ln, &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}), nil
+}
+
 // runEventLoop 서비스의 메인 실행 루프입니다.
 // 서버 설정, HTTP 서버 시작, Shutdown 대기를 순차적으로 수행합니다.
-func (s *Service) runEventLoop(serviceStopCtx context.Context, serviceStopWG *sync.WaitGroup) {
+func (s *Service) runEventLoop(serviceStopCtx context.Context, serviceStopWG *sync.WaitGroup, ln net.Listener) {
 	defer serviceStopWG.Done()
 
 	// 서버 설정
 	e := s.setupServer()
+	e.Listener = ln
 
 	// HTTP 서버 시작
 	httpServerDone := make(chan struct{})
@@ -241,15 +281,14 @@ func (s *Service) startHTTPServer(serviceStopCtx context.Context, e *echo.Echo, 
 	port := s.appConfig.NotifyAPI.WS.ListenPort
 	applog.WithComponentAndFields(component, applog.Fields{
 		"port": port,
-	}).Debug("HTTP 서버 가동: 리스너가 포트에 바인딩되었습니다")
+		"tls":  s.appConfig.NotifyAPI.WS.TLSServer,
+	}).Debug("HTTP 서버 가동: 사전 바인딩된 리스너로 서빙을 시작합니다")
 
+	// Start()에서 TCP/TLS 리스너가 이미 생성·검증되어 e.Listener에 주입된 상태입니다.
 	var err error
 	if s.appConfig.NotifyAPI.WS.TLSServer {
-		err = e.StartTLS(
-			fmt.Sprintf(":%d", port),
-			s.appConfig.NotifyAPI.WS.TLSCertFile,
-			s.appConfig.NotifyAPI.WS.TLSKeyFile,
-		)
+		e.TLSServer.Handler = e
+		err = e.TLSServer.Serve(e.Listener)
 	} else {
 		err = e.Start(fmt.Sprintf(":%d", port))
 	}

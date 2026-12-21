@@ -189,6 +189,12 @@ type PriceHistoryReader interface {
 	GetProductHistory(ctx context.Context, query PriceHistoryQuery) (*ProductHistoryResult, error)
 }
 
+// ProductExistenceChecker 상품 존재 여부를 시계열 이력 조회 없이 경량으로 확인하는 선택적 인터페이스입니다.
+type ProductExistenceChecker interface {
+	// ProductExists 지정한 작업·상품 ID가 저장소에 존재하는지 반환합니다.
+	ProductExists(ctx context.Context, taskID TaskID, productID string) (bool, error)
+}
+
 // PriceHistoryStore 읽기·쓰기·리소스 해제를 모두 포함하는 가격 이력 저장소 인터페이스입니다.
 type PriceHistoryStore interface {
 	PriceHistoryRecorder

@@ -264,6 +264,32 @@ func (s *Store) GetProductHistory(ctx context.Context, query contract.PriceHisto
 	}, nil
 }
 
+// ProductExists 지정한 작업·상품 ID가 products 테이블에 존재하는지 경량으로 확인합니다.
+func (s *Store) ProductExists(ctx context.Context, taskID contract.TaskID, productID string) (bool, error) {
+	if s == nil || s.db == nil {
+		return false, apperrors.New(apperrors.System, "가격 이력 저장소가 초기화되지 않았습니다")
+	}
+
+	taskID = contract.TaskID(strings.TrimSpace(string(taskID)))
+	productID = strings.TrimSpace(productID)
+	if taskID == "" || productID == "" {
+		return false, apperrors.New(apperrors.InvalidInput, "task_id와 product_id는 필수입니다")
+	}
+
+	var dummy int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT 1 FROM products WHERE task_id = ? AND product_id = ? LIMIT 1
+	`, string(taskID), productID).Scan(&dummy)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, apperrors.Wrap(err, apperrors.System, "상품 존재 여부 확인 실패")
+	}
+
+	return true, nil
+}
+
 func (s *Store) queryBaselinePoint(ctx context.Context, taskID contract.TaskID, productID string, fromUnix int64) (*contract.PriceHistoryPoint, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT

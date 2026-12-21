@@ -272,20 +272,16 @@ func TestService_Start_Failure_PortConflict(t *testing.T) {
 	defer ls.Close()
 	port := ls.Addr().(*net.TCPAddr).Port
 
-	// 2. 동일 포트로 서비스 시작 시도
+	// 2. 동일 포트로 서비스 시작 시도 -> 동기 리스너 바인딩 실패로 Start()가 즉시 에러를 반환해야 함
 	service, _, wg, ctx, _ := setupServiceHelper(t, nil)
 	service.appConfig.NotifyAPI.WS.ListenPort = port
 
-	// Expectation for Notify with ErrorNotification
-	service.notificationSender.(*mocks.MockNotificationSender).On("Notify", mock.Anything, mock.MatchedBy(func(n contract.Notification) bool {
-		return n.ErrorOccurred
-	})).Return(nil)
-
 	wg.Add(1)
 	err = service.Start(ctx, wg)
-	require.NoError(t, err) // Start 자체는 에러가 없음 (비동기 처리)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "HTTP 서버 리스너 바인딩 실패")
 
-	// 3. 에러 발생으로 인해 즉시 종료되어야 함
+	// 3. WaitGroup이 즉시 해제되고 실행 상태가 false여야 함
 	done := make(chan struct{})
 	go func() {
 		wg.Wait()
@@ -294,19 +290,12 @@ func TestService_Start_Failure_PortConflict(t *testing.T) {
 
 	select {
 	case <-done:
-		// 성공적 종료
 		service.runningMu.Lock()
 		assert.False(t, service.running)
 		service.runningMu.Unlock()
 	case <-time.After(2 * time.Second):
-		t.Fatal("포트 충돌에도 불구하고 서비스가 종료되지 않았습니다")
+		t.Fatal("포트 충돌 실패 후 WaitGroup이 해제되지 않았습니다")
 	}
-
-	// 4. 알림 전송 확인
-	mockSender := service.notificationSender.(*mocks.MockNotificationSender)
-	mockSender.AssertCalled(t, "Notify", mock.Anything, mock.MatchedBy(func(n contract.Notification) bool {
-		return n.ErrorOccurred
-	}))
 }
 
 func TestService_Start_Duplicate_Idempotency(t *testing.T) {
@@ -460,16 +449,13 @@ func TestService_Start_HTTPS_Failure(t *testing.T) {
 	appConfig.NotifyAPI.WS.TLSCertFile = "invalid/cert/path.pem"
 	appConfig.NotifyAPI.WS.TLSKeyFile = "invalid/key/path.pem"
 
-	// Mock Sender: 에러 발생 시 알림 전송 기대
-	service.notificationSender.(*mocks.MockNotificationSender).On("Notify", mock.Anything, mock.MatchedBy(func(n contract.Notification) bool {
-		return n.ErrorOccurred && strings.Contains(n.Message, "HTTP 서버 기동 실패: 치명적인 구성 오류가 발생하였습니다")
-	})).Return(nil)
-
+	// TLS 인증서/키 로드 실패 시 Start()가 동기적으로 에러를 반환해야 함
 	wg.Add(1)
 	err := service.Start(ctx, wg)
-	require.NoError(t, err) // 비동기 시작이므로 Start 자체는 성공
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "TLS 인증서/키 로드 실패")
 
-	// HTTPS 서버 시작 실패로 인해 서비스가 종료되어야 함
+	// WaitGroup이 즉시 해제되고 실행 상태가 false여야 함
 	done := make(chan struct{})
 	go func() {
 		wg.Wait()
@@ -478,16 +464,12 @@ func TestService_Start_HTTPS_Failure(t *testing.T) {
 
 	select {
 	case <-done:
-		// 성공적 종료
 		service.runningMu.Lock()
 		assert.False(t, service.running)
 		service.runningMu.Unlock()
 	case <-time.After(2 * time.Second):
-		t.Fatal("HTTPS 시작 실패에도 불구하고 서비스가 종료되지 않았습니다")
+		t.Fatal("HTTPS 시작 실패 후 WaitGroup이 해제되지 않았습니다")
 	}
-
-	// 알림 전송 확인
-	service.notificationSender.(*mocks.MockNotificationSender).AssertCalled(t, "Notify", mock.Anything, mock.Anything)
 }
 
 func TestService_Shutdown_Timeout(t *testing.T) {

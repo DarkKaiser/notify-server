@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,27 +87,6 @@ func NewStore(dbPath string) (*Store, error) {
 		return nil, apperrors.Wrap(err, apperrors.System, "가격 이력 SQLite DB 연결 확인 실패")
 	}
 
-	var pragmas []string
-	if !isMemory {
-		pragmas = []string{
-			"PRAGMA busy_timeout=5000;",
-			"PRAGMA journal_mode=WAL;",
-			"PRAGMA synchronous=NORMAL;",
-			"PRAGMA foreign_keys=ON;",
-		}
-	} else {
-		pragmas = []string{
-			"PRAGMA foreign_keys=ON;",
-		}
-	}
-
-	for _, pragma := range pragmas {
-		if _, err := db.ExecContext(ctx, pragma); err != nil {
-			_ = db.Close()
-			return nil, apperrors.Wrap(err, apperrors.System, fmt.Sprintf("가격 이력 SQLite PRAGMA 설정 실패 (%s)", pragma))
-		}
-	}
-
 	if err := initSchema(ctx, db); err != nil {
 		_ = db.Close()
 		return nil, apperrors.Wrap(err, apperrors.System, "가격 이력 SQLite 스키마 초기화 실패")
@@ -132,11 +112,25 @@ func (s *Store) Close() error {
 }
 
 func buildDSN(resolvedPath string, isMemory bool) string {
+	// modernc.org/sqlite는 _pragma 쿼리 파라미터로 전달된 PRAGMA를 커넥션 생성 시마다 자동 적용합니다.
+	// 이를 통해 커넥션이 재생성되더라도 busy_timeout, foreign_keys, synchronous 등이 초기화되지 않습니다.
+	q := url.Values{}
 	if isMemory {
-		return ":memory:"
+		q.Add("_pragma", "foreign_keys(1)")
+		return "file::memory:?" + q.Encode()
 	}
 
-	return resolvedPath
+	q.Add("_pragma", "busy_timeout(5000)")
+	q.Add("_pragma", "journal_mode(WAL)")
+	q.Add("_pragma", "synchronous(NORMAL)")
+	q.Add("_pragma", "foreign_keys(1)")
+
+	u := url.URL{
+		Scheme:   "file",
+		Opaque:   filepath.ToSlash(resolvedPath),
+		RawQuery: q.Encode(),
+	}
+	return u.String()
 }
 
 func sameKSTDate(t1Unix, t2Unix int64) bool {

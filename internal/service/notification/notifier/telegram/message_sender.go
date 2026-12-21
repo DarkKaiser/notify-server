@@ -328,6 +328,11 @@ func (n *telegramNotifier) attemptSendWithRetry(ctx context.Context, message str
 		// ----------------------------------------
 		// 3-4. 실패 처리 및 에러 분석
 		// ----------------------------------------
+		// 텔레그램 API 에러에서 HTTP 상태 코드와 Retry-After 값을 먼저 추출합니다.
+		// sanitizeTelegramError가 토큰 마스킹을 위해 에러를 errors.New로 교체하면
+		// 원본 tgbotapi.Error 타입 정보가 사라져 상태 코드 판별이 실패하기 때문입니다.
+		errCode, retryAfter := parseTelegramError(err)
+
 		err = sanitizeTelegramError(err, n.botToken)
 		lastErr = err
 		applog.WithComponentAndFields(component, applog.Fields{
@@ -338,10 +343,6 @@ func (n *telegramNotifier) attemptSendWithRetry(ctx context.Context, message str
 			"mode":           formatParseMode(messageConfig.ParseMode),
 			"message_length": len(message),
 		}).Warn("발송 실패: 텔레그램 API 호출에서 오류가 발생했습니다 (재시도 예정)")
-
-		// 텔레그램 API 에러에서 HTTP 상태 코드와 Retry-After 값을 추출합니다.
-		// 이 정보는 재시도 전략을 결정하는 데 사용됩니다.
-		errCode, retryAfter := parseTelegramError(err)
 
 		// ----------------------------------------
 		// 3-5. HTML Fallback 메커니즘

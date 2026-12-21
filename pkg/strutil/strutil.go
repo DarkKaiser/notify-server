@@ -93,56 +93,13 @@ type Integer interface {
 
 // Comma 정수를 천 단위 구분 기호(,)가 포함된 문자열로 변환합니다. (예: 1234567 -> "1,234,567")
 func Comma[T Integer](num T) string {
-	// 1. 부호 있는(Signed) 정수와 부호 없는(Unsigned) 정수 변환 처리
-	var val uint64
-	var negative bool
-
-	switch v := any(num).(type) {
-	case int, int8, int16, int32, int64:
-		// Signed Integer 처리
-		var i64 int64
-		switch val := v.(type) {
-		case int:
-			i64 = int64(val)
-		case int8:
-			i64 = int64(val)
-		case int16:
-			i64 = int64(val)
-		case int32:
-			i64 = int64(val)
-		case int64:
-			i64 = val
-		}
-
-		if i64 < 0 {
-			negative = true
-
-			// int64의 최솟값(MinInt64)은 절대값이 MaxInt64보다 1 큽니다.
-			// 단순 부호 반전(-v) 시 오버플로우가 발생하므로 2의 보수(^v + 1)를 사용합니다.
-			val = uint64(^i64 + 1)
-		} else {
-			val = uint64(i64)
-		}
-
-	case uint, uint8, uint16, uint32, uint64, uintptr:
-		// Unsigned Integer 처리
-		switch vTyped := v.(type) {
-		case uint:
-			val = uint64(vTyped)
-		case uint8:
-			val = uint64(vTyped)
-		case uint16:
-			val = uint64(vTyped)
-		case uint32:
-			val = uint64(vTyped)
-		case uint64:
-			val = vTyped
-		case uintptr:
-			val = uint64(vTyped)
-		}
+	if num < 0 {
+		// 최솟값(MinInt64 등)은 단순 부호 반전(-num) 시 오버플로우가 발생하므로
+		// 2의 보수(^uint64(num) + 1)를 사용하여 안전하게 절댓값을 계산합니다.
+		return commaUint64(^uint64(num)+1, true)
 	}
 
-	return commaUint64(val, negative)
+	return commaUint64(uint64(num), false)
 }
 
 // commaUint64 uint64 값을 천 단위 구분 기호(,)가 포함된 문자열로 포맷팅합니다.

@@ -43,15 +43,24 @@ type client interface {
 
 // tgClient tgbotapi.BotAPI를 래핑하여 client 인터페이스를 구현하는 구조체입니다.
 //
-// 이 구조체는 임베딩(Embedding)을 통해 tgbotapi.BotAPI의 모든 메서드를 상속받으며,
-// client 인터페이스에 정의되지 않은 추가 메서드(예: GetSelf)를 구현합니다.
+// Long Polling용 BotAPI와 메시지 발송용 sendAPI를 분리하여, 발송 요청이 Long Polling 타임아웃(70초)에
+// 묶여 Graceful Shutdown 대기 시간을 초과하지 않도록 합니다.
 type tgClient struct {
 	*tgbotapi.BotAPI
+	sendAPI *tgbotapi.BotAPI
 }
 
 // GetSelf 현재 봇의 사용자 정보를 반환합니다.
 func (c *tgClient) GetSelf() tgbotapi.User {
 	return c.Self
+}
+
+// Send 메시지 발송 전용 BotAPI가 설정된 경우 해당 클라이언트로 전송합니다.
+func (c *tgClient) Send(chattable tgbotapi.Chattable) (tgbotapi.Message, error) {
+	if c.sendAPI != nil {
+		return c.sendAPI.Send(chattable)
+	}
+	return c.BotAPI.Send(chattable)
 }
 
 // telegramNotifier 텔레그램을 통한 알림 발송 및 봇 명령어 처리를 담당하는 Notifier 구현체입니다.

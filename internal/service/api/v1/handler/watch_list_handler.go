@@ -494,7 +494,23 @@ func (h *WatchListHandler) RefreshProductHandler(c echo.Context) error {
 
 	// 미등록 상품에 대한 불필요한 외부 스크래핑을 방지하기 위해 DB 존재 여부를 먼저 확인합니다.
 	if h.historyReader != nil {
-		if _, err := h.historyReader.GetProductHistory(ctx, contract.PriceHistoryQuery{
+		if checker, ok := h.historyReader.(contract.ProductExistenceChecker); ok {
+			exists, err := checker.ProductExists(ctx, taskID, productID)
+			if err != nil {
+				if msg, ok := extractInvalidInputMessage(err); ok {
+					return httputil.NewBadRequestError(msg)
+				}
+				applog.WithComponentAndFields(componentWatchListHandler, applog.Fields{
+					"task_id":    taskID,
+					"product_id": productID,
+					"error":      err,
+				}).Error("단건 실시간 갱신 전 상품 존재 확인 실패")
+				return httputil.NewInternalServerError("상품 정보를 확인하는 중 오류가 발생했습니다")
+			}
+			if !exists {
+				return httputil.NewNotFoundError("해당 상품을 찾을 수 없습니다")
+			}
+		} else if _, err := h.historyReader.GetProductHistory(ctx, contract.PriceHistoryQuery{
 			TaskID:    taskID,
 			ProductID: productID,
 		}); err != nil {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	apperrors "github.com/darkkaiser/notify-server/internal/pkg/errors"
+	"github.com/darkkaiser/notify-server/internal/service/task/fetcher"
 )
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -23,7 +24,7 @@ import (
 //
 // 반환값: apperrors.ParsingFailed 타입의 에러
 func newErrJSONParseFailed(cause error, url string, offset int, snippet string) error {
-	m := fmt.Sprintf("JSON 파싱 실패: 구문 오류로 인해 응답 데이터를 변환할 수 없습니다 (URL: %s)", url)
+	m := fmt.Sprintf("JSON 파싱 실패: 구문 오류로 인해 응답 데이터를 변환할 수 없습니다 (URL: %s)", fetcher.RedactURL(url))
 
 	if len(snippet) > 0 {
 		m += fmt.Sprintf(" - 오류 위치: %d, 주변 문맥: ...%s...", offset, snippet)
@@ -42,7 +43,7 @@ func newErrJSONParseFailed(cause error, url string, offset int, snippet string) 
 //
 // 반환값: apperrors.ParsingFailed 타입의 에러
 func newErrJSONUnexpectedToken(url string) error {
-	return apperrors.New(apperrors.ParsingFailed, fmt.Sprintf("JSON 파싱 실패: 응답 데이터에 유효한 JSON 이후 불필요한 토큰이 포함되어 있습니다 (URL: %s)", url))
+	return apperrors.New(apperrors.ParsingFailed, fmt.Sprintf("JSON 파싱 실패: 응답 데이터에 유효한 JSON 이후 불필요한 토큰이 포함되어 있습니다 (URL: %s)", fetcher.RedactURL(url)))
 }
 
 // newErrUnexpectedHTMLResponse JSON API 호출 시 서버가 HTML 응답(에러 페이지, 로그인 페이지 등)을 반환했을 때 발생하는 에러를 생성합니다.
@@ -55,7 +56,7 @@ func newErrJSONUnexpectedToken(url string) error {
 //
 // 반환값: apperrors.InvalidInput 타입의 에러
 func newErrUnexpectedHTMLResponse(url, contentType string) error {
-	return apperrors.New(apperrors.InvalidInput, fmt.Sprintf("응답 형식 오류: JSON 대신 HTML이 반환되었습니다 (URL: %s, Content-Type: %s)", url, contentType))
+	return apperrors.New(apperrors.InvalidInput, fmt.Sprintf("응답 형식 오류: JSON 대신 HTML이 반환되었습니다 (URL: %s, Content-Type: %s)", fetcher.RedactURL(url), contentType))
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -72,7 +73,7 @@ func newErrUnexpectedHTMLResponse(url, contentType string) error {
 //
 // 반환값: apperrors.ParsingFailed 타입의 에러
 func newErrHTMLParseFailed(cause error, url string) error {
-	return apperrors.Wrap(cause, apperrors.ParsingFailed, fmt.Sprintf("HTML 파싱 실패: DOM 트리 생성 중 오류가 발생했습니다 (URL: %s)", url))
+	return apperrors.Wrap(cause, apperrors.ParsingFailed, fmt.Sprintf("HTML 파싱 실패: DOM 트리 생성 중 오류가 발생했습니다 (URL: %s)", fetcher.RedactURL(url)))
 }
 
 // NewErrHTMLStructureChanged 대상 페이지의 HTML 구조 변경으로 인해 예상 요소를 찾을 수 없을 때 발생하는 '논리적 파싱 실패' 에러를 생성합니다.
@@ -86,7 +87,7 @@ func newErrHTMLParseFailed(cause error, url string) error {
 // 반환값: apperrors.ExecutionFailed 타입의 에러
 func NewErrHTMLStructureChanged(url, message string) error {
 	if url != "" {
-		return apperrors.New(apperrors.ExecutionFailed, fmt.Sprintf("HTML 구조 변경: %s (URL: %s)", message, url))
+		return apperrors.New(apperrors.ExecutionFailed, fmt.Sprintf("HTML 구조 변경: %s (URL: %s)", message, fetcher.RedactURL(url)))
 	}
 	return apperrors.New(apperrors.ExecutionFailed, fmt.Sprintf("HTML 구조 변경: %s", message))
 }
@@ -139,7 +140,7 @@ func newErrHTTPRequestFailed(cause error, url string, statusCode int, body strin
 	}
 
 	// 에러 메시지 생성
-	msg := fmt.Sprintf("HTTP 요청 실패: %d %s (URL: %s)", statusCode, http.StatusText(statusCode), url)
+	msg := fmt.Sprintf("HTTP 요청 실패: %d %s (URL: %s)", statusCode, http.StatusText(statusCode), fetcher.RedactURL(url))
 	if body != "" {
 		msg += fmt.Sprintf(" - 응답: %s", body)
 	}
@@ -157,7 +158,7 @@ func newErrHTTPRequestFailed(cause error, url string, statusCode int, body strin
 //
 // 반환값: apperrors.ExecutionFailed 타입의 에러
 func newErrCreateHTTPRequest(cause error, url string) error {
-	return apperrors.Wrap(cause, apperrors.ExecutionFailed, fmt.Sprintf("HTTP 요청 생성 실패: 요청 객체 초기화 중 오류 발생 (URL: %s)", url))
+	return apperrors.Wrap(cause, apperrors.ExecutionFailed, fmt.Sprintf("HTTP 요청 생성 실패: 요청 객체 초기화 중 오류 발생 (URL: %s)", fetcher.RedactURL(url)))
 }
 
 // newErrNetworkError 네트워크 통신 장애(DNS 조회 실패, TCP 연결 타임아웃, 서버 거부 등) 발생 시 에러를 생성합니다.
@@ -170,7 +171,7 @@ func newErrCreateHTTPRequest(cause error, url string) error {
 //
 // 반환값: apperrors.Unavailable 타입의 에러 (재시도 가능)
 func newErrNetworkError(cause error, url string) error {
-	return apperrors.Wrap(cause, apperrors.Unavailable, fmt.Sprintf("네트워크 오류: 연결 실패 (URL: %s)", url))
+	return apperrors.Wrap(cause, apperrors.Unavailable, fmt.Sprintf("네트워크 오류: 연결 실패 (URL: %s)", fetcher.RedactURL(url)))
 }
 
 // newErrHTTPRequestCanceled 컨텍스트 취소 또는 타임아웃으로 인해 HTTP 요청이 중단되었을 때 에러를 생성합니다.
@@ -183,7 +184,7 @@ func newErrNetworkError(cause error, url string) error {
 //
 // 반환값: apperrors.Unavailable 타입의 에러 (재시도 가능)
 func newErrHTTPRequestCanceled(cause error, url string) error {
-	return apperrors.Wrap(cause, apperrors.Unavailable, fmt.Sprintf("요청 중단: 컨텍스트 취소 또는 타임아웃 (URL: %s)", url))
+	return apperrors.Wrap(cause, apperrors.Unavailable, fmt.Sprintf("요청 중단: 컨텍스트 취소 또는 타임아웃 (URL: %s)", fetcher.RedactURL(url)))
 }
 
 // ErrContextCanceled 스크래핑 프로세스에서 컨텍스트 취소 또는 타임아웃 발생 시 사용되는 공통 에러 인스턴스입니다.
@@ -266,7 +267,7 @@ func newErrRequestBodySizeLimitExceeded(limit int64, contentType string) error {
 //
 // 반환값: apperrors.InvalidInput 타입의 에러
 func newErrResponseBodySizeLimitExceeded(limit int64, url, contentType string) error {
-	msg := fmt.Sprintf("응답 본문 크기 초과: 수신 데이터가 허용 제한(%d 바이트)을 초과했습니다 (URL: %s)", limit, url)
+	msg := fmt.Sprintf("응답 본문 크기 초과: 수신 데이터가 허용 제한(%d 바이트)을 초과했습니다 (URL: %s)", limit, fetcher.RedactURL(url))
 	if contentType != "" {
 		msg += fmt.Sprintf(" (Content-Type: %s)", contentType)
 	}
@@ -340,7 +341,7 @@ func newErrValidationFailed(cause error, url, preview string) error {
 		errType = appErr.Type()
 	}
 
-	msg := fmt.Sprintf("응답 검증 실패 (URL: %s)", url)
+	msg := fmt.Sprintf("응답 검증 실패 (URL: %s)", fetcher.RedactURL(url))
 	if preview != "" {
 		msg += fmt.Sprintf(" - Body Snippet: %s", preview)
 	}

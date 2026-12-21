@@ -18,9 +18,13 @@ import (
 
 // 네트워크 설정
 const (
-	// defaultHTTPClientTimeout 텔레그램 API 요청의 HTTP 타임아웃 설정입니다.
+	// defaultHTTPClientTimeout 텔레그램 Long Polling(60s) 전용 HTTP 타임아웃 설정입니다.
 	// Long Polling 대기 시간(60s)보다 넉넉하게 잡아, 의도치 않은 연결 끊김(Premature Timeout)을 방지합니다.
 	defaultHTTPClientTimeout = 70 * time.Second
+
+	// defaultSendHTTPClientTimeout 텔레그램 메시지 발송 전용 HTTP 타임아웃 설정입니다.
+	// Long Polling용 70초 타임아웃을 발송과 공유하면 종료 대기(65초) 중 네트워크 행 발생 시 좀비 고루틴이 남을 수 있으므로 분리합니다.
+	defaultSendHTTPClientTimeout = 15 * time.Second
 )
 
 // 버퍼 및 대기열 제어
@@ -126,7 +130,21 @@ func newNotifier(id contract.NotifierID, executor contract.TaskExecutor, args cr
 	// 보안상 항상 비활성화합니다.
 	botAPI.Debug = false
 
-	return newNotifierWithClient(id, &tgClient{BotAPI: botAPI}, executor, args)
+	// 4. 메시지 발송 전용 BotAPI 클라이언트 분리
+	// 외부에서 HTTPClient가 주입되지 않은 경우에만 짧은 타임아웃(15초)의 발송 전용 클라이언트를 구성합니다.
+	sendAPI := botAPI
+	if args.HTTPClient == nil {
+		sendAPI = &tgbotapi.BotAPI{
+			Token:  botAPI.Token,
+			Client: &http.Client{Timeout: defaultSendHTTPClientTimeout},
+			Buffer: botAPI.Buffer,
+			Debug:  false,
+			Self:   botAPI.Self,
+		}
+		sendAPI.SetAPIEndpoint(tgbotapi.APIEndpoint)
+	}
+
+	return newNotifierWithClient(id, &tgClient{BotAPI: botAPI, sendAPI: sendAPI}, executor, args)
 }
 
 // newNotifierWithClient 외부에서 주입된 텔레그램 봇 API 클라이언트(client)를 사용하여 Notifier 인스턴스를 생성합니다.
