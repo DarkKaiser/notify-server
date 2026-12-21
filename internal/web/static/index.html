@@ -1019,12 +1019,12 @@
       <div class="modal-body">
         <div class="compare-toolbar">
           <div class="range-tabs compare-range-tabs" role="tablist" aria-label="비교 조회 기간">
-            <button type="button" class="range-btn compare-range-btn" data-compare-range="7d">7일</button>
-            <button type="button" class="range-btn compare-range-btn active" data-compare-range="30d">30일</button>
-            <button type="button" class="range-btn compare-range-btn" data-compare-range="90d">90일</button>
-            <button type="button" class="range-btn compare-range-btn" data-compare-range="180d">6개월</button>
-            <button type="button" class="range-btn compare-range-btn" data-compare-range="1y">1년</button>
-            <button type="button" class="range-btn compare-range-btn" data-compare-range="all">전체</button>
+            <button type="button" class="range-btn compare-range-btn" role="tab" aria-selected="false" data-compare-range="7d">7일</button>
+            <button type="button" class="range-btn compare-range-btn active" role="tab" aria-selected="true" data-compare-range="30d">30일</button>
+            <button type="button" class="range-btn compare-range-btn" role="tab" aria-selected="false" data-compare-range="90d">90일</button>
+            <button type="button" class="range-btn compare-range-btn" role="tab" aria-selected="false" data-compare-range="180d">6개월</button>
+            <button type="button" class="range-btn compare-range-btn" role="tab" aria-selected="false" data-compare-range="1y">1년</button>
+            <button type="button" class="range-btn compare-range-btn" role="tab" aria-selected="false" data-compare-range="all">전체</button>
           </div>
           <div class="chart-line-mode-toggle" role="group" aria-label="비교 축 단위">
             <button type="button" class="line-mode-btn compare-mode-btn active" data-compare-mode="price" aria-pressed="true">원화 (₩)</button>

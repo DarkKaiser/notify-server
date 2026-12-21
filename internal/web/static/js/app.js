@@ -1305,7 +1305,7 @@
   }
 
   function updateChartLineModeUI() {
-    document.querySelectorAll('.line-mode-btn').forEach((btn) => {
+    document.querySelectorAll('.line-mode-btn[data-line-mode]').forEach((btn) => {
       const isActive = btn.dataset.lineMode === state.chartLineMode;
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
@@ -2075,7 +2075,7 @@
       card.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
-    document.querySelectorAll('.range-btn').forEach((btn) => {
+    document.querySelectorAll('.range-btn[data-range]').forEach((btn) => {
       const isActive = btn.dataset.range === state.range;
       btn.classList.toggle('active', isActive);
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
@@ -6478,9 +6478,11 @@
     });
 
     // 기간 탭 전환
-    document.querySelectorAll('.range-btn').forEach((btn) => {
+    document.querySelectorAll('.range-btn[data-range]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.range = btn.dataset.range;
+        const nextRange = btn.dataset.range;
+        if (!VALID_RANGES.has(nextRange)) return;
+        state.range = nextRange;
         updateFilterUI();
         syncUrlState('push');
         if (state.selectedProductId) {
@@ -6490,7 +6492,7 @@
     });
 
     // 실구매가 차트 선 스타일 전환 (곡선 / 계단)
-    document.querySelectorAll('.line-mode-btn').forEach((btn) => {
+    document.querySelectorAll('.line-mode-btn[data-line-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const nextMode = btn.dataset.lineMode;
         if (!VALID_CHART_LINE_MODES.has(nextMode) || state.chartLineMode === nextMode) return;
@@ -7235,20 +7237,54 @@
       const textMuted = styles.getPropertyValue('--text-muted').trim() || '#6b7280';
       const gridColor = styles.getPropertyValue('--border-color').trim() || '#e5e7eb';
       const isPct = state.compareMode === 'pct';
+      const rangeStartMs = getRangeStartMs(state.compareRange);
 
+      const allXs = [];
       const datasets = state.compareDatasets.map((entry, idx) => {
         const color = COMPARE_PALETTE[idx % COMPARE_PALETTE.length];
-        const pts = entry.points || [];
-        const firstValid = pts.find((pt) => !pt.is_unavailable && pt.effective_price > 0);
+        const points = [];
+
+        if (entry.baseline) {
+          const baseMs = new Date(entry.baseline.recorded_at).getTime();
+          const anchorMs = rangeStartMs && rangeStartMs > baseMs ? rangeStartMs : baseMs;
+          points.push({ ...entry.baseline, x: anchorMs, isAnchor: true });
+        }
+
+        for (const pt of entry.history || []) {
+          points.push({ ...pt, x: new Date(pt.recorded_at).getTime() });
+        }
+
+        if (points.length > 0 && isValidTimestamp(entry.lastCheckedAt)) {
+          const lastPt = points[points.length - 1];
+          const checkedMs = new Date(entry.lastCheckedAt).getTime();
+          if (checkedMs > lastPt.x + 60 * 1000) {
+            points.push({
+              ...lastPt,
+              recorded_at: entry.lastCheckedAt,
+              reason: 'current',
+              x: checkedMs,
+              isSyntheticEnd: true,
+            });
+          }
+        }
+
+        const firstValid = points.find((pt) => !pt.is_unavailable && pt.effective_price > 0);
         const basePrice = firstValid ? firstValid.effective_price : 0;
-        const data = pts.map((pt) => {
-          const x = new Date(pt.recorded_at).getTime();
-          if (pt.is_unavailable || pt.effective_price <= 0) return { x, y: null };
-          const y = isPct && basePrice > 0
-            ? Number((((pt.effective_price - basePrice) / basePrice) * 100).toFixed(2))
-            : pt.effective_price;
-          return { x, y, rawPrice: pt.effective_price };
+
+        const steppedSeries = buildSteppedSeriesWithGaps(points, (pt) => {
+          if (pt.is_unavailable || pt.effective_price <= 0) return null;
+          return pt.effective_price;
         });
+
+        const data = steppedSeries.map((pt) => {
+          allXs.push(pt.x);
+          if (pt.y == null) return { x: pt.x, y: null, meta: pt.meta };
+          const y = isPct && basePrice > 0
+            ? Number((((pt.y - basePrice) / basePrice) * 100).toFixed(2))
+            : pt.y;
+          return { x: pt.x, y, rawPrice: pt.y, meta: pt.meta };
+        });
+
         return {
           label: entry.name || `#${entry.productId}`,
           data,
@@ -7258,13 +7294,16 @@
           stepped: 'before',
           fill: false,
           spanGaps: false,
-          pointRadius: 2,
+          pointRadius: (ctxArg) => {
+            const meta = ctxArg.raw?.meta;
+            if (!meta || meta.isAnchor || meta.isSyntheticEnd || meta.isGapBoundary) return 0;
+            return meta.reason === 'change' || meta.reason === 'initial' ? 3 : 1.5;
+          },
           pointHoverRadius: 5,
         };
       });
 
-      const allXs = datasets.flatMap((ds) => ds.data.map((p) => p.x));
-      const spanMs = allXs.length > 1 ? Math.max(...allXs) - Math.min(...allXs) : DAY_MS;
+      const hasValidPrice = datasets.some((ds) => ds.data.some((pt) => pt.y != null));
 
       if (els.compareLegendList) {
         els.compareLegendList.innerHTML = state.compareDatasets
@@ -7275,6 +7314,28 @@
           })
           .join('');
       }
+
+      if (els.compareLoadingOverlay) {
+        if (hasValidPrice) {
+          els.compareLoadingOverlay.classList.add('hidden');
+        } else {
+          els.compareLoadingOverlay.textContent = '선택한 기간에 표시할 유효 가격 데이터가 없습니다.';
+          els.compareLoadingOverlay.classList.remove('hidden');
+        }
+      }
+
+      if (!hasValidPrice) {
+        return;
+      }
+
+      const xRange = arrayMinMax(allXs);
+      let minX = allXs.length > 0 ? xRange.min : Date.now() - DAY_MS;
+      let maxX = allXs.length > 0 ? xRange.max : Date.now();
+      if (minX === maxX) {
+        minX -= 12 * 3600 * 1000;
+        maxX += 12 * 3600 * 1000;
+      }
+      const spanMs = maxX - minX;
 
       const ctx = els.compareChartCanvas.getContext('2d');
       state.compareChart = new Chart(ctx, {
@@ -7306,6 +7367,8 @@
           scales: {
             x: {
               type: 'linear',
+              min: minX,
+              max: maxX,
               grid: { color: gridColor, drawBorder: false },
               ticks: { color: textMuted, maxTicksLimit: 7, callback: (val) => formatAxisTick(Number(val), spanMs) },
             },
@@ -7327,8 +7390,12 @@
       if (state.compareAbort) state.compareAbort.abort();
       const controller = new AbortController();
       state.compareAbort = controller;
-      if (els.compareLoadingOverlay) els.compareLoadingOverlay.classList.remove('hidden');
+      if (els.compareLoadingOverlay) {
+        els.compareLoadingOverlay.textContent = '비교 데이터를 불러오는 중입니다...';
+        els.compareLoadingOverlay.classList.remove('hidden');
+      }
 
+      let rendered = false;
       try {
         const results = await Promise.all(
           targets.map(async (p) => {
@@ -7337,19 +7404,19 @@
               { signal: controller.signal }
             );
             const data = body.data || {};
-            const pts = [];
-            if (data.baseline) pts.push(data.baseline);
-            if (Array.isArray(data.history)) pts.push(...data.history);
             return {
               productId: p.product_id,
               name: data.product?.name || p.name || `#${p.product_id}`,
-              points: pts,
+              baseline: data.baseline || null,
+              history: Array.isArray(data.history) ? data.history : [],
+              lastCheckedAt: data.product?.last_checked_at || p.last_checked_at || null,
             };
           })
         );
         if (state.compareAbort !== controller) return;
         state.compareDatasets = results;
         renderCompareChart();
+        rendered = true;
       } catch (err) {
         if (err.name === 'AbortError') return;
         if (err.status !== 401) {
@@ -7359,7 +7426,9 @@
         if (state.compareAbort === controller) {
           state.compareAbort = null;
         }
-        if (els.compareLoadingOverlay) els.compareLoadingOverlay.classList.add('hidden');
+        if (!rendered && els.compareLoadingOverlay) {
+          els.compareLoadingOverlay.classList.add('hidden');
+        }
       }
     };
 
@@ -7368,7 +7437,9 @@
       state.compareTargets = targets.slice(0, MAX_COMPARE_COUNT);
       state.compareDatasets = [];
       document.querySelectorAll('.compare-range-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.compareRange === state.compareRange);
+        const active = btn.dataset.compareRange === state.compareRange;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
       document.querySelectorAll('.compare-mode-btn').forEach((btn) => {
         const active = btn.dataset.compareMode === state.compareMode;
@@ -7384,7 +7455,11 @@
         const nextRange = btn.dataset.compareRange;
         if (!VALID_RANGES.has(nextRange) || state.compareRange === nextRange) return;
         state.compareRange = nextRange;
-        document.querySelectorAll('.compare-range-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.compare-range-btn').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
         loadCompareData();
       });
     });
