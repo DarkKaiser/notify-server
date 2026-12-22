@@ -2082,7 +2082,7 @@ body.is-overlay-open {
 
 .products-table th,
 .products-table td {
-  padding: 10px 10px;
+  padding: 9px 8px;
   border-bottom: 1px solid var(--border-color);
   text-align: left;
   vertical-align: middle;
@@ -2260,14 +2260,14 @@ body.is-overlay-open {
 .table-product-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 190px;
-  max-width: 280px;
+  gap: 8px;
+  min-width: 170px;
+  max-width: 240px;
 }
 
 @media (min-width: 1600px) {
   .table-product-cell {
-    max-width: 300px;
+    max-width: 260px;
   }
 }
 
@@ -2343,7 +2343,11 @@ body.is-overlay-open {
 .table-actions-cell {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+}
+
+.table-actions-cell .btn-inline {
+  padding: 3px 6px;
 }
 
 .table-actions-divider {

@@ -30,7 +30,10 @@ func TestRegisterRoutes_DashboardAssets(t *testing.T) {
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code, "path=%s", p)
+			assert.Equal(t, "no-store", rec.Header().Get(echo.HeaderCacheControl), "path=%s", p)
 			assert.Contains(t, rec.Body.String(), "마켓컬리 가격 추이 대시보드", "path=%s", p)
+			assert.Contains(t, rec.Body.String(), "/dashboard/css/dashboard.css?v=", "path=%s", p)
+			assert.Contains(t, rec.Body.String(), "/dashboard/js/app.js?v=", "path=%s", p)
 		}
 	})
 

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"io/fs"
 	"net/http"
 	"path"
@@ -18,6 +20,35 @@ const (
 	kurlyDashboardPath = "/dashboard/kurly"
 )
 
+// assetVersionHash 내장 정적 파일 내용 기반의 짧은 해시(8자리)를 반환합니다.
+func assetVersionHash(subFS fs.FS, filePath string) string {
+	data, err := fs.ReadFile(subFS, filePath)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:4])
+}
+
+// buildVersionedIndexHTML index.html 내 CSS/JS 경로에 콘텐츠 해시 쿼리(?v=...)를 주입합니다.
+// 새 바이너리 배포 시 브라우저·프록시 캐시로 구버전 정적 자산이 남는 문제를 방지합니다.
+func buildVersionedIndexHTML(subFS fs.FS) ([]byte, error) {
+	raw, err := fs.ReadFile(subFS, "index.html")
+	if err != nil {
+		return nil, err
+	}
+
+	html := string(raw)
+	if cssHash := assetVersionHash(subFS, "css/dashboard.css"); cssHash != "" {
+		html = strings.ReplaceAll(html, `"/dashboard/css/dashboard.css"`, `"/dashboard/css/dashboard.css?v=`+cssHash+`"`)
+	}
+	if jsHash := assetVersionHash(subFS, "js/app.js"); jsHash != "" {
+		html = strings.ReplaceAll(html, `"/dashboard/js/app.js"`, `"/dashboard/js/app.js?v=`+jsHash+`"`)
+	}
+
+	return []byte(html), nil
+}
+
 // RegisterRoutes Echo 서버에 내장 웹 대시보드(/dashboard/kurly) 라우트를 등록합니다.
 func RegisterRoutes(e *echo.Echo) {
 	if e == nil {
@@ -29,16 +60,16 @@ func RegisterRoutes(e *echo.Echo) {
 		panic("내장 대시보드 정적 파일시스템 초기화 실패: " + err.Error())
 	}
 
+	indexHTML, err := buildVersionedIndexHTML(subFS)
+	if err != nil {
+		panic("내장 대시보드 index.html 초기화 실패: " + err.Error())
+	}
+
 	fileServer := http.FileServer(http.FS(subFS))
 
 	serveIndex := func(c echo.Context) error {
-		data, err := fs.ReadFile(subFS, "index.html")
-		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "대시보드 페이지를 불러올 수 없습니다")
-		}
-
-		c.Response().Header().Set(echo.HeaderCacheControl, "no-cache")
-		return c.HTMLBlob(http.StatusOK, data)
+		c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
+		return c.HTMLBlob(http.StatusOK, indexHTML)
 	}
 
 	redirectToDefaultDashboard := func(c echo.Context) error {

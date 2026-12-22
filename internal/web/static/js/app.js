@@ -3425,7 +3425,7 @@
 
         const safeUrl = sanitizeHttpUrl(p.url);
         const linkHtml = safeUrl
-          ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn-inline btn-inline-primary table-ext-link" title="마켓컬리에서 보기">마켓컬리에서 보기 ↗</a>`
+          ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" class="btn-inline btn-inline-primary table-ext-link" title="마켓컬리에서 보기">컬리 ↗</a>`
           : '';
 
         let watchBtnHtml = '';
