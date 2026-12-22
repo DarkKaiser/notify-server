@@ -39,6 +39,9 @@ func buildVersionedIndexHTML(subFS fs.FS) ([]byte, error) {
 	}
 
 	html := string(raw)
+	if iconHash := assetVersionHash(subFS, "favicon.svg"); iconHash != "" {
+		html = strings.ReplaceAll(html, `"/dashboard/favicon.svg"`, `"/dashboard/favicon.svg?v=`+iconHash+`"`)
+	}
 	if cssHash := assetVersionHash(subFS, "css/dashboard.css"); cssHash != "" {
 		html = strings.ReplaceAll(html, `"/dashboard/css/dashboard.css"`, `"/dashboard/css/dashboard.css?v=`+cssHash+`"`)
 	}

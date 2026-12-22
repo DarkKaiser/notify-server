@@ -32,6 +32,7 @@ func TestRegisterRoutes_DashboardAssets(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code, "path=%s", p)
 			assert.Equal(t, "no-store", rec.Header().Get(echo.HeaderCacheControl), "path=%s", p)
 			assert.Contains(t, rec.Body.String(), "마켓컬리 가격 추이 대시보드", "path=%s", p)
+			assert.Contains(t, rec.Body.String(), "/dashboard/favicon.svg?v=", "path=%s", p)
 			assert.Contains(t, rec.Body.String(), "/dashboard/css/dashboard.css?v=", "path=%s", p)
 			assert.Contains(t, rec.Body.String(), "/dashboard/js/app.js?v=", "path=%s", p)
 		}
@@ -39,6 +40,7 @@ func TestRegisterRoutes_DashboardAssets(t *testing.T) {
 
 	t.Run("정적 CSS/JS/Chart.js 자산을 정상 서빙한다", func(t *testing.T) {
 		paths := []string{
+			"/dashboard/favicon.svg",
 			"/dashboard/css/dashboard.css",
 			"/dashboard/js/app.js",
 			"/dashboard/js/vendor/chart.umd.min.js",
